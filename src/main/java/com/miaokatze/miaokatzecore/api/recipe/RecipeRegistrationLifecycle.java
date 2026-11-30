@@ -3,6 +3,9 @@
 
 package com.miaokatze.miaokatzecore.api.recipe;
 
+import java.util.List;
+import java.util.function.Supplier;
+
 import com.miaokatze.miaokatzecore.api.items.ItemOrderCatalog;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -11,6 +14,7 @@ import cpw.mods.fml.common.eventhandler.EventBus;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
+import gregtech.api.GregTechAPI;
 
 /** Internal FML adapter, separate from the consumer API and free of client-only class references. */
 public final class RecipeRegistrationLifecycle {
@@ -35,7 +39,20 @@ public final class RecipeRegistrationLifecycle {
         this.autoGtRecipes = autoGtRecipes;
     }
 
-    /** Called once from Core's loadComplete; later loadComplete handlers may still submit callbacks. */
+    /** Installs Core's early queue while Core's PostInit runs ahead of GT. */
+    public static void installNativeAssemblyLine() {
+        installNativeAssemblyLine(RecipeRegistration.NATIVE_ASSEMBLY_LINE, () -> GregTechAPI.sAfterGTPostload);
+    }
+
+    static void installNativeAssemblyLine(RecipeRegistrationEngine engine, Supplier<List<Runnable>> gtHook) {
+        if (!engine.schedule()) return;
+        List<Runnable> callbacks = gtHook.get();
+        if (callbacks == null) throw new IllegalStateException(
+            "GT postload hook unavailable: phase=native-assembly-line, ids=" + engine.registeredIds());
+        callbacks.add(() -> engine.run(null));
+    }
+
+    /** Called once from Core's loadComplete; later handlers may still submit to the first-tick pipeline. */
     public static synchronized void install(Side physicalSide) {
         if (installed != null) return;
         EventBus bus = FMLCommonHandler.instance()

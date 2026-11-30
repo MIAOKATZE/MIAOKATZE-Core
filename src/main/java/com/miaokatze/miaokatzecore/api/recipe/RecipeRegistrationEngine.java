@@ -13,6 +13,7 @@ final class RecipeRegistrationEngine {
 
     private enum State {
         OPEN,
+        SCHEDULED,
         RUNNING,
         COMPLETE,
         FAILED
@@ -20,17 +21,34 @@ final class RecipeRegistrationEngine {
 
     private final List<String> ids = new ArrayList<>();
     private final List<Entry> entries = new ArrayList<>();
+    private final String phase;
     private State state = State.OPEN;
 
+    RecipeRegistrationEngine() {
+        this("recipes");
+    }
+
+    RecipeRegistrationEngine(String phase) {
+        this.phase = phase;
+    }
+
     synchronized void register(String id, Runnable recipes, Runnable derived) {
-        if (state != State.OPEN)
-            throw new IllegalStateException("Recipe registration is closed (" + state + "): " + id);
+        if (state != State.OPEN && state != State.SCHEDULED) throw new IllegalStateException(
+            "Recipe registration is closed (" + state + "): id=" + id + ", phase=" + phase);
         if (id == null || !id.matches("[a-z0-9_.-]+"))
-            throw new IllegalArgumentException("Invalid recipe registration ID: " + id);
-        Objects.requireNonNull(recipes, "recipes");
-        if (ids.contains(id)) throw new IllegalArgumentException("Duplicate recipe registration ID: " + id);
+            throw new IllegalArgumentException("Invalid recipe registration ID: id=" + id + ", phase=" + phase);
+        Objects.requireNonNull(recipes, "Missing recipe registration callback: id=" + id + ", phase=" + phase);
+        if (ids.contains(id))
+            throw new IllegalArgumentException("Duplicate recipe registration ID: id=" + id + ", phase=" + phase);
         ids.add(id);
         entries.add(new Entry(id, recipes, derived));
+    }
+
+    /** Reserve one hook while keeping submissions open until execution begins. */
+    synchronized boolean schedule() {
+        if (state != State.OPEN) return false;
+        state = State.SCHEDULED;
+        return true;
     }
 
     synchronized boolean isComplete() {
@@ -49,7 +67,7 @@ final class RecipeRegistrationEngine {
     void run(Runnable beforeMain, Runnable gtDerived, Runnable finalizeRecipes) {
         List<Entry> batch;
         synchronized (this) {
-            if (state != State.OPEN) return;
+            if (state != State.OPEN && state != State.SCHEDULED) return;
             state = State.RUNNING;
             batch = new ArrayList<>(entries);
             entries.clear();
@@ -58,10 +76,10 @@ final class RecipeRegistrationEngine {
         try {
             // External callbacks do not hold the monitor: diagnostics remain readable from worker threads.
             if (!batch.isEmpty() && beforeMain != null) execute("miaokatzecore", "gt-before-main", beforeMain);
-            for (Entry entry : batch) execute(entry.id, "recipes", entry.recipes);
+            for (Entry entry : batch) execute(entry.id, phase, entry.recipes);
             if (!batch.isEmpty() && gtDerived != null) execute("miaokatzecore", "gt-derived", gtDerived);
             for (Entry entry : batch) if (entry.derived != null) execute(entry.id, "derived", entry.derived);
-            if (!batch.isEmpty()) execute("miaokatzecore", "finalize", finalizeRecipes);
+            if (!batch.isEmpty() && finalizeRecipes != null) execute("miaokatzecore", "finalize", finalizeRecipes);
             complete = true;
         } finally {
             synchronized (this) {

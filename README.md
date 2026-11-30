@@ -54,6 +54,7 @@ dependencies { api("com.miaokatze.miaokatzecore:miaokatzecore:<Core version>:dev
 | client.preview.PreviewRenderScope | GL/FBO/Tessellator 预览隔离和显式第三方上下文清理；调用方控制快照、恢复时机 |
 | client.preview.ModelRendererMesh | 纯 CPU 提取原生 ModelRenderer 的四边形、UV、法线与子模型姿态；不调用 GL、编译模型或开关绘制批次 |
 | api.items.NativeItemIds | 按 GTNH EndlessIDs 原生格式读写数值物品 ID，重映射时同步或清除 idExt；不查询注册表或解释物品资产 |
+| [api.recipe.RecipeRegistration](docs/sum/native-assembly-line-registration.md) | 原生装配线研究与制造的早注册，以及普通配方与派生的首 tick 注册 |
 | ui.mui2.ScrollEdges | 绘制滚动内容上下渐隐与边缘；不拥有滚动、裁剪、鼠标或控件生命周期 |
 | api.extension.ExtensionCatalog | 每实例命名空间注册、稳定快照、可关闭句柄、安装重入保护与注销失败重试 |
 | api.camera | 不可变姿态、正交投影/反投影射线、交点、缩放与旋转缓动，不引用 Minecraft 或 GL |

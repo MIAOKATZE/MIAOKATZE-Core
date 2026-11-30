@@ -15,13 +15,15 @@ import java.util.List;
  * <p>
  * Duplicate IDs and submissions after execution begins are errors. A failed callback stops the pipeline;
  * partial recipe changes are not rolled back or retried. The public contract deliberately exposes no physical
- * loading event, so Core can adjust scheduling independently of consumers.
+ * loading event for the {@link #register(String, Runnable) existing pipeline}, so Core can adjust its scheduling
+ * independently of consumers.
  *
  * @since 0.1.27
  */
 public final class RecipeRegistration {
 
     static final RecipeRegistrationEngine ENGINE = new RecipeRegistrationEngine();
+    static final RecipeRegistrationEngine NATIVE_ASSEMBLY_LINE = new RecipeRegistrationEngine("native-assembly-line");
 
     private RecipeRegistration() {}
 
@@ -32,6 +34,17 @@ public final class RecipeRegistration {
     /** The optional derived callback may be null. The main callback must not be null. */
     public static void register(String id, Runnable recipes, Runnable derived) {
         ENGINE.register(id, recipes, derived);
+    }
+
+    /**
+     * Submit native GT assembly line recipes and associated scanner or TecTech research during PostInit, before GT's
+     * PostInit handler. The callback executes once at the end of GT's postload, before other mods' LoadComplete.
+     * Use the native GT or TecTech adders inside the callback. IDs are unique independently of the late pipeline.
+     *
+     * @since 0.2.33
+     */
+    public static void registerNativeAssemblyLine(String id, Runnable recipes) {
+        NATIVE_ASSEMBLY_LINE.register(id, recipes, null);
     }
 
     /** True only after the entire pipeline, including successful finalization, has completed. */

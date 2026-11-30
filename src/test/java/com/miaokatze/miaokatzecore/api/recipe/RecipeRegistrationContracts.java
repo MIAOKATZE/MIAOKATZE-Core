@@ -30,8 +30,9 @@ public final class RecipeRegistrationContracts {
         physicalSide(Side.CLIENT);
         physicalSide(Side.SERVER);
         failedAdapterUnregisters();
+        nativeAssemblyLineHooks();
         publicApi();
-        System.out.println("RecipeRegistrationContracts: PASS (order, once, failure, empty, FML tick sides, API)");
+        System.out.println("RecipeRegistrationContracts: PASS (native assembly line, first-tick order, sides, API)");
     }
 
     private static void fixedGtStages() {
@@ -216,12 +217,76 @@ public final class RecipeRegistrationContracts {
         check(bus.removals == 1 && !engine.isComplete(), "failed adapter detaches");
     }
 
+    private static void nativeAssemblyLineHooks() {
+        RecipeRegistrationEngine early = new RecipeRegistrationEngine("native-assembly-line");
+        List<Runnable> gtHooks = new ArrayList<>();
+        List<String> calls = new ArrayList<>();
+        RecipeRegistrationLifecycle.installNativeAssemblyLine(early, () -> gtHooks);
+        early.register("first", () -> {
+            calls.add("first");
+            IllegalStateException inside = expect(
+                IllegalStateException.class,
+                () -> early.register("inside", () -> {}, null));
+            check(hasIdentity(inside, "inside"), "GT hook closes early submissions before executing consumers");
+        }, null);
+        IllegalArgumentException duplicate = expect(
+            IllegalArgumentException.class,
+            () -> early.register("first", () -> {}, null));
+        check(hasIdentity(duplicate, "first"), "duplicate early ID identifies registration phase");
+        early.register("second", () -> calls.add("second"), null);
+        RecipeRegistrationLifecycle.installNativeAssemblyLine(early, () -> gtHooks);
+        check(gtHooks.size() == 1 && calls.isEmpty(), "Core schedules one early hook without executing consumers");
+        gtHooks.get(0).run();
+        IllegalStateException late = expect(
+            IllegalStateException.class,
+            () -> early.register("late", () -> {}, null));
+        check(hasIdentity(late, "late"), "early submissions after GT are rejected");
+        gtHooks.get(0).run();
+        check(calls.equals(Arrays.asList("first", "second")), "GT hook executes the early queue in order once");
+
+        RecipeRegistrationEngine empty = new RecipeRegistrationEngine("native-assembly-line");
+        List<Runnable> emptyHooks = new ArrayList<>();
+        RecipeRegistrationLifecycle.installNativeAssemblyLine(empty, () -> emptyHooks);
+        emptyHooks.get(0).run();
+        expect(IllegalStateException.class, () -> empty.register("late", () -> {}, null));
+
+        RecipeRegistrationEngine unavailable = new RecipeRegistrationEngine("native-assembly-line");
+        unavailable.register("no_gt_hook", () -> {}, null);
+        IllegalStateException missing = expect(
+            IllegalStateException.class,
+            () -> RecipeRegistrationLifecycle.installNativeAssemblyLine(unavailable, () -> null));
+        check(missing.getMessage().contains("no_gt_hook"), "unavailable GT hook identifies submitted IDs");
+
+        RecipeRegistrationEngine broken = new RecipeRegistrationEngine("native-assembly-line");
+        List<Runnable> brokenHooks = new ArrayList<>();
+        IllegalArgumentException cause = new IllegalArgumentException("fixture");
+        broken.register("broken", () -> { throw cause; }, null);
+        broken.register("after", () -> calls.add("after"), null);
+        RecipeRegistrationLifecycle.installNativeAssemblyLine(broken, () -> brokenHooks);
+        IllegalStateException failure = expect(IllegalStateException.class, brokenHooks.get(0));
+        brokenHooks.get(0).run();
+        check(failure.getCause() == cause && hasIdentity(failure, "broken"), "early failure identifies its cause");
+        check(!broken.isComplete() && !calls.contains("after"), "early failure stops registration without replay");
+    }
+
+    private static boolean hasIdentity(Throwable failure, String id) {
+        return failure.getMessage().contains("id=" + id)
+            && failure.getMessage().contains("phase=native-assembly-line");
+    }
+
     private static void publicApi() {
         AtomicInteger called = new AtomicInteger();
         RecipeRegistration.register("two_args", () -> {
             called.incrementAndGet();
             diagnosticsDuringCallback();
         });
+        AtomicInteger early = new AtomicInteger();
+        RecipeRegistration.registerNativeAssemblyLine("two_args", early::incrementAndGet);
+        List<Runnable> gtHooks = new ArrayList<>();
+        RecipeRegistrationLifecycle.installNativeAssemblyLine(RecipeRegistration.NATIVE_ASSEMBLY_LINE, () -> gtHooks);
+        check(early.get() == 0, "public native entry only enqueues");
+        gtHooks.get(0).run();
+        check(early.get() == 1 && !RecipeRegistration.isComplete(), "early completion leaves first-tick API open");
         RecipeRegistration.register("three_args", called::incrementAndGet, null);
         check(called.get() == 0 && !RecipeRegistration.isComplete(), "public overloads only enqueue");
         check(

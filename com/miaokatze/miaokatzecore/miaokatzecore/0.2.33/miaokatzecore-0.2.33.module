@@ -1,0 +1,131 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.miaokatze.miaokatzecore",
+    "module": "miaokatzecore",
+    "version": "0.2.33",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.3.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "com.gtnewhorizons.retrofuturagradle.obfuscation": "mcp",
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 8,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "miaokatzecore-0.2.33-dev.jar",
+          "url": "miaokatzecore-0.2.33-dev.jar",
+          "size": 822944,
+          "sha512": "9f888c2bc2a805b31904804898de3dde8c5c95dbb80cf21e61476e961931a63f22092987935e1ffa396997bb88fb904cf8283ab453437890c8eafc34676fc515",
+          "sha256": "44ea87f6768939c1f3969e0ccbee5e2d273b6a417fa4f0e4376755e297ac5965",
+          "sha1": "1d29344f9012de0f44c892d56b87b7af81776233",
+          "md5": "dca4135a33486b50a6bd0a19470e4113"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "com.gtnewhorizons.retrofuturagradle.obfuscation": "mcp",
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 8,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "io.github.legacymoddingmc",
+          "module": "unimixins",
+          "version": {
+            "requires": "0.2.1"
+          },
+          "thirdPartyCompatibility": {
+            "artifactSelector": {
+              "name": "unimixins",
+              "type": "jar",
+              "extension": "jar",
+              "classifier": "dev"
+            }
+          }
+        }
+      ],
+      "dependencyConstraints": [
+        {
+          "group": "com.github.GTNewHorizons",
+          "module": "GTNHLib",
+          "version": {
+            "requires": "0.9.20"
+          },
+          "reason": "fixes duplicate mod errors in java 17 configurations using old gtnhlib"
+        }
+      ],
+      "files": [
+        {
+          "name": "miaokatzecore-0.2.33-dev.jar",
+          "url": "miaokatzecore-0.2.33-dev.jar",
+          "size": 822944,
+          "sha512": "9f888c2bc2a805b31904804898de3dde8c5c95dbb80cf21e61476e961931a63f22092987935e1ffa396997bb88fb904cf8283ab453437890c8eafc34676fc515",
+          "sha256": "44ea87f6768939c1f3969e0ccbee5e2d273b6a417fa4f0e4376755e297ac5965",
+          "sha1": "1d29344f9012de0f44c892d56b87b7af81776233",
+          "md5": "dca4135a33486b50a6bd0a19470e4113"
+        }
+      ]
+    },
+    {
+      "name": "reobfElements",
+      "attributes": {
+        "com.gtnewhorizons.retrofuturagradle.obfuscation": "srg",
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "miaokatzecore-0.2.33.jar",
+          "url": "miaokatzecore-0.2.33.jar",
+          "size": 833529,
+          "sha512": "f366f30ec28bcde50b402069c26f29caeb520729c16ddc6b836dca6a483f4cfe52685fdde39b66fed29de7c35d54350d0832272418ee85f89375dc5f7085d969",
+          "sha256": "8f7c9e95e32c25b42322bedf71e4c43080e12db3b10ddf49ff3dcc651db80ac0",
+          "sha1": "ee94a8fa1e1444d720ba45de166e80c53e4c064f",
+          "md5": "aeea4e77dfc281cce8a2b97bf5ee4d60"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "com.gtnewhorizons.retrofuturagradle.obfuscation": "mcp",
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "miaokatzecore-0.2.33-sources.jar",
+          "url": "miaokatzecore-0.2.33-sources.jar",
+          "size": 451933,
+          "sha512": "c2c273c9f1ee2c08d454cb88bb8e248f7c58c2a16252da7d5a8b69f4b8f4bcd363cacf6bcfff74f079e534477eedb882ee7adc2e5070caa5f793929f7270dfbb",
+          "sha256": "4403b571bcc37f6f84d55d5e65c30d13ff1a96abf57393a5d0ea80049a390919",
+          "sha1": "dd06509ecf26755268eaceb8b4f0a8ec64fa8109",
+          "md5": "f9c49fadb7e4bc6f604435aae972cfd0"
+        }
+      ]
+    }
+  ]
+}

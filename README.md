@@ -22,15 +22,19 @@ Rebind cycle, chart selection and pin under Options → Controls → MIAOKATZE C
 
 On authored pages, **Alt+V** cycles reading levels, **Tab** selects a chart and **V** changes its data; chart labels also accept clicks. Hold **left Shift** for the original GT structure guide. Pinned pages retain these controls and clickable web addresses. Legacy foldable descriptions keep **V** for details and **Alt+V** for animation; local preferences persist per item type, while pins last only for the open screen.
 
-客户端和服务端安装同一版 Core，具体最低版本以所用模组的依赖要求为准。
+从 Core 0.2.33 起，请手动将普通运行 JAR 放入客户端和服务端的 mods 目录。两端使用同一版 Core，最低版本以所用模组的依赖要求为准。
 
-Install the same Core version on client and server. Follow each mod's minimum-version requirement.
+Starting with Core 0.2.33, manually place the ordinary runtime JAR in the mods directory on both client and server. Use the same Core version on both sides and follow each mod's minimum-version requirement.
 
 ## 开发依赖 / Development dependency
 
 将 `<Core version>` 替换为所需的 Core 版本，具体要求见所用模组对应的 Release。
 
 Replace `<Core version>` with the Core version required by the corresponding mod release.
+
+使用本地构建或发行附件中的 dev JAR 时，GTSWN 和 GTSR 可用 `-PmiaokatzeCoreDevJar=<dev JAR path>` 指定路径。
+
+To build GTSWN or GTSR with a local or release dev JAR, pass `-PmiaokatzeCoreDevJar=<dev JAR path>`.
 
 ```groovy
 repositories { maven { url = "https://raw.githubusercontent.com/MIAOKATZE/MIAOKATZE-Core/maven/" } }

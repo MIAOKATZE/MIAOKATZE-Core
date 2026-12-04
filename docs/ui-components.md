@@ -51,3 +51,16 @@ GuidanceRenderer.card(renderer, GUIDE, box, title, detail, elapsedMillis);
 所有颜色为 ARGB；未设角色沿用默认颜色。高亮保留原来约 165–255 的 alpha 脉冲，再与调色板的 alpha 相乘并向下取整，RGB 不变，不会提高宿主配置的 alpha；点击角的普通/末相颜色分别可调。文字 alpha 0–3 被省略，避免 Minecraft 1.7 字体将这种近透明色自动当作不透明色；alpha 4–255 原样交给绘制桥。该局部边界不改变共享 `UiRenderer.text` 的合同。
 
 `GuidanceContracts` 包含旧重载/显式默认绘制序列一致、自定义九个颜色角色、alpha 边界、预留避让及绘制异常时 clip 收尾。无头合同不证明真实客户端的字体或 GL 视觉。
+
+## MUI2 的 V8 五皮肤窗口
+
+Core 0.2.34 提供猫猫、科技、工业、搪瓷和牛皮纸五套 V8 控件。Mod 建立 MUI2 窗口时选定皮肤上下文，把它传给按钮、读数、表单和槽框。在已有主屏上打开子窗时，对子面板设置主题，父屏继续使用自己的主题。例如在蓝图工作区打开猫猫风格的编辑面板时可以这样写。
+
+```java
+UiSkin.Context skin = new UiSkin.Context(V8Skins.of(BuiltinSkins.NEKO));
+editorPanel.themeOverride(skin.skin().themeId());
+```
+
+同一布局可以换用 `BuiltinSkins.SCIFI`、`INDUSTRIAL`、`ENAMEL` 或 `KRAFT`。皮肤的资源名保留 `neko` 等原标识，V8 面板主题使用 `miaoui:v8_neko` 等独立 ID。皮肤 API 位于 `com.miaokatze.miaoui.skin`，读数、表单和通用外观位于 `codegt.mui2.v7.modules`。
+
+窗口把现有按钮动作、物品或流体槽、输入草稿和服务器回执接到控件上。库存与流量应分别传库存单位和每秒单位。槽位索引、网络同步键、权限和提交动作仍由各 Mod 的原容器或会话持有。编译选择同版 Core 的 dev 工件，玩家实例安装普通运行包。

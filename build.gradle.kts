@@ -129,6 +129,14 @@ tasks.register<JavaExec>("runUiComponentContracts") {
 }
 tasks.named("check") { dependsOn("runUiComponentContracts") }
 
+tasks.register<JavaExec>("runMiaoUiContracts") {
+    group = "verification"
+    description = "Checks common MiaoUI construction with client classes and GL unavailable."
+    mainClass = "com.miaokatze.miaoui.MiaoUiContracts"
+    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
+}
+tasks.named("check") { dependsOn("runMiaoUiContracts") }
+
 tasks.register<JavaExec>("runCameraContracts") {
     group = "verification"
     mainClass = "com.miaokatze.miaokatzecore.api.camera.CameraContracts"

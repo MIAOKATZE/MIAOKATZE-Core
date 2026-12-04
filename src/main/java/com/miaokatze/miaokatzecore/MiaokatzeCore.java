@@ -53,6 +53,13 @@ public final class MiaokatzeCore {
     public void preInit(FMLPreInitializationEvent event) {
         if (!event.getSide()
             .isClient()) return;
+        try {
+            Class.forName("com.miaokatze.miaoui.client.MiaoUiClient")
+                .getMethod("install")
+                .invoke(null);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Cannot register MiaoUI client themes", exception);
+        }
         com.miaokatze.miaokatzecore.api.tooltip.TooltipPages.load(
             event.getModConfigurationDirectory()
                 .toPath()

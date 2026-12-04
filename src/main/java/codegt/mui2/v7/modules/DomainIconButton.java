@@ -358,10 +358,19 @@ public final class DomainIconButton extends Widget<DomainIconButton> implements 
             bg.draw(context, 0, 0, w, h, theme);
         }
 
-        // Keyboard focus ring (chunky 1px bright accent dotted corners inside outer border)
+        // Keyboard focus ring (chunky breathing corner brackets + clean inner frame, distinct from hover & backlight)
         if (isKeyboardFocused() && enabled) {
-            GuiDraw.drawBorderInsideXYWH(1, 1, w - 2, h - 2, tk.accentBright);
+            float fp = V8MotionClock.breath(1600L, 0.65f, 1.0f, 0L);
+            int fc = PixelDigitRenderer.withAlpha(tk.accentBright, Math.round(fp * 255f));
+            GuiDraw.drawBorderInsideXYWH(1, 1, w - 2, h - 2, fc);
+            GuiDraw.drawRect(1, 1, 4, 1, 0xEEFFFFFF);
+            GuiDraw.drawRect(1, 1, 1, 4, 0xEEFFFFFF);
+            GuiDraw.drawRect(w - 5, h - 2, 4, 1, fc);
+            GuiDraw.drawRect(w - 2, h - 5, 1, 4, fc);
         }
+
+        boolean pressedNow = enabled && hov && V8ControlSurfaces.primaryPressed();
+        int textShift = pressedNow ? 1 : (sel ? 0 : -1);
 
         String text = compactToolbarMode || label == null ? null : label.get();
         ItemStack stack = itemIcon == null ? null : itemIcon.get();
@@ -374,19 +383,21 @@ public final class DomainIconButton extends Widget<DomainIconButton> implements 
 
         int iconSize = Math.min(16, Math.min(w - 4, h - 4));
         if (hasIcon && hasText) {
-            int ix = 3;
-            int iy = (h - iconSize) / 2;
+            int ix = sel ? 6 : 3;
+            int iy = (h - iconSize) / 2 + (pressedNow ? 1 : 0);
             drawIconGraphic(context, stack, icon, ix, iy, iconSize, theme);
             int tx = ix + iconSize + 3;
             int tw = Math.max(8, w - tx - 3);
             int color = v8 ? ink : enabled ? tk.textPrimary : tk.textDisabled;
-            UiBehaviors.drawFittedSingleLine(text, tx, 1, tw, h - 2, color, shadow, Alignment.CenterLeft);
+            UiBehaviors.drawFittedSingleLine(text, tx, textShift, tw, h, color, shadow, Alignment.CenterLeft);
         } else if (hasIcon) {
             int ix = (w - iconSize) / 2;
-            int iy = (h - iconSize) / 2;
+            int iy = (h - iconSize) / 2 + (pressedNow ? 1 : 0);
             drawIconGraphic(context, stack, icon, ix, iy, iconSize, theme);
         } else if (hasText) {
-            UiBehaviors.drawFittedSingleLine(text, 3, 1, w - 6, h - 2, ink, shadow, Alignment.Center);
+            int lx = sel ? 6 : 3;
+            UiBehaviors
+                .drawFittedSingleLine(text, lx, textShift, Math.max(8, w - lx - 3), h, ink, shadow, Alignment.Center);
         }
 
         if (!enabled && !v8) {

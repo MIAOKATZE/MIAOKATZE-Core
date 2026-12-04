@@ -29,16 +29,19 @@ import com.miaokatze.miaoui.widget.MiaoSlots;
 
 import codegt.mui2.v7.modules.AePatternSlotCard;
 import codegt.mui2.v7.modules.EquipmentMaterialRow;
+import codegt.mui2.v7.modules.HeroReadoutCard;
 import codegt.mui2.v7.modules.MultiChannelVuMeter;
 import codegt.mui2.v7.modules.NixieTubeDisplay;
 import codegt.mui2.v7.modules.OptionalActionLight;
 import codegt.mui2.v7.modules.PixelMetricGaugeCard;
+import codegt.mui2.v7.modules.PixelMfdScreen;
 import codegt.mui2.v7.modules.PixelScrollFrame;
 import codegt.mui2.v7.modules.RadialWheelAppearance;
 import codegt.mui2.v7.modules.ThermalZoneBar;
 import codegt.mui2.v7.modules.TrafficLedDisplay;
 import codegt.mui2.v7.modules.V8ControlSurfaces;
 import codegt.mui2.v7.modules.V8HardwareShaders;
+import codegt.mui2.v7.modules.VfdSegmentDisplay;
 import cpw.mods.fml.common.asm.transformers.SideTransformer;
 import cpw.mods.fml.relauncher.FMLLaunchHandler;
 import cpw.mods.fml.relauncher.Side;
@@ -104,6 +107,13 @@ public final class MiaoUiContracts {
 
                 new TrafficLedDisplay(context, "traffic");
                 new NixieTubeDisplay(context, "nixie");
+                new VfdSegmentDisplay(context, "pressure").value(() -> "148.2")
+                    .unit(() -> "bar");
+                new PixelMfdScreen(context, "crt").primary(() -> "1430", () -> "K")
+                    .subChannelRatios(() -> 0.25, () -> 0.8);
+                for (HeroReadoutCard.ReadoutStyle style : HeroReadoutCard.ReadoutStyle.values()) {
+                    new HeroReadoutCard(context, "value").readoutStyle(style);
+                }
                 new MultiChannelVuMeter(context, "channels");
                 new ThermalZoneBar(context, "thermal");
                 new PixelMetricGaugeCard(context, "gauge");
@@ -125,6 +135,9 @@ public final class MiaoUiContracts {
             require(UiShaders.status() == UiShaders.Status.DISABLED, "V7 shader preference");
             require(!V8HardwareShaders.isAvailable(), "V8 shader preference");
             UiClock.setShadersEnabled(true);
+            V8HardwareShaders.setSimulatedNoGl20(true);
+            require(V8HardwareShaders.isSimulatedNoGl20() && !V8HardwareShaders.isAvailable(), "V9 GL fallback");
+            V8HardwareShaders.setSimulatedNoGl20(false);
             require(UiShaders.status() == UiShaders.Status.UNSUPPORTED, "V7 absent GL20");
             require(!V8HardwareShaders.isAvailable(), "V8 absent GL20");
         }

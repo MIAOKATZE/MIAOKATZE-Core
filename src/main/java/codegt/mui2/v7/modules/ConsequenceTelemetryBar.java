@@ -38,6 +38,8 @@ public final class ConsequenceTelemetryBar extends Widget<ConsequenceTelemetryBa
     private Supplier<String> primaryTagSupplier = () -> "";
     private Supplier<String> consequenceSupplier = () -> "";
     private Supplier<String> detailTooltipSupplier = () -> "";
+    private String lastConsequence = "";
+    private long changedAtMs;
 
     public ConsequenceTelemetryBar(UiSkin.Context skin, String name) {
         this.skin = skin;
@@ -87,14 +89,30 @@ public final class ConsequenceTelemetryBar extends Widget<ConsequenceTelemetryBa
         int bg = tone == Tone.INVALID || tone == Tone.DANGER ? (tk.light ? 0xFFFBE6E2 : 0xFF28161A)
             : (tone == Tone.FALLBACK || tone == Tone.DRAFT_CHANGE ? (tk.light ? 0xFFFFF2D4 : 0xFF231F16) : tk.chartBg);
 
-        // Chunky 2px pixel instrument casing + left beacon bar + subtle top corner ticks
-        V7ModuleSkinAssets.drawChunkyFrame(0, 0, w, h, tk.outline, accent, bg);
-        GuiDraw.drawRect(2, 2, 3, Math.max(2, h - 4), accent);
-        GuiDraw.drawRect(w - 5, 2, 3, 2, accent);
-        GuiDraw.drawRect(w - 5, h - 4, 3, 2, accent);
-
         String primary = safe(primaryTagSupplier.get());
         String consequence = safe(consequenceSupplier.get());
+        long now = V8MotionClock.nowMs();
+        if (lastConsequence.isEmpty()) {
+            lastConsequence = consequence;
+        } else if (!consequence.equals(lastConsequence)) {
+            lastConsequence = consequence;
+            changedAtMs = now;
+        }
+        float pulse = 0f;
+        if (changedAtMs > 0L) {
+            float age = V8MotionClock.elapsedScaledMs(changedAtMs);
+            if (age >= 0f && age < 240f) pulse = 1f - V8MotionClock.easeOutCubic(age / 240f);
+        }
+        float warnBreath = (tone == Tone.INVALID || tone == Tone.DANGER) ? V8MotionClock.breath(1300L, 0.78f, 1.0f, 0L)
+            : 1.0f;
+        int litAccent = PixelDigitRenderer.brighten(accent, pulse * 0.42f);
+
+        // Chunky 2px pixel instrument casing + glowing left beacon bar + corner ticks
+        V7ModuleSkinAssets.drawChunkyFrame(0, 0, w, h, tk.outline, litAccent, bg);
+        GuiDraw.drawRect(2, 2, 3, Math.max(2, h - 4), litAccent);
+        GuiDraw.drawRect(w - 5, 2, 3, 2, litAccent);
+        GuiDraw.drawRect(w - 5, h - 4, 3, 2, litAccent);
+        V8HardwareShaders.drawLampBloom(0, 0, 10, h, litAccent, (0.30f * warnBreath) + pulse * 0.45f, 1.0f);
 
         boolean stacked = (h >= 24 && w < 380) || h >= 28;
         if (stacked) {

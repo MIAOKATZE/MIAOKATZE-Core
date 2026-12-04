@@ -17,7 +17,6 @@ import com.cleanroommc.modularui.widget.Widget;
 import com.miaokatze.miaoui.core.UiBehaviors;
 import com.miaokatze.miaoui.skin.UiSkin;
 import com.miaokatze.miaoui.template.MiaoTemplates;
-import com.miaokatze.miaoui.widget.MiaoDraw;
 
 /**
  * V8 Shared Module: {@code CompactStudioFrame} ("紧凑工作室浮窗框与像素切换键").
@@ -62,7 +61,7 @@ public final class CompactStudioFrame {
                 } else {
                     V7ModuleSkinAssets.drawChunkyFrame(x, y, width, height, tk.outline, tk.bevelLight, tk.surfaceBg);
                 }
-                MiaoDraw.drawNekoEars(skin.skin(), x + 6, x + width - 20, y - 6);
+                V8ControlSurfaces.drawAnimatedEarPair(context, skin.skin(), x + 6, x + width - 20, y - 6);
                 GuiDraw.drawRect(x + 6, y + 19, Math.max(4, width - 12), 1, tk.divider);
             }
         };
@@ -171,33 +170,48 @@ public final class CompactStudioFrame {
             int w = getArea().width;
             int h = getArea().height;
             if (w < 16 || h < 12) return;
-            V7ModuleSkinAssets.SkinSet assets = V7ModuleSkinAssets.of(skin);
             V7ModuleSkinAssets.Tokens tk = V7ModuleSkinAssets.tokens(skin);
             boolean active = activeSupplier.getAsBoolean();
             boolean hov = isHovering();
-            (active && hov ? assets.btnToolSelectedHover
-                : active ? assets.btnToolSelected : hov ? assets.btnToolHover : assets.btnToolNormal)
-                    .draw(context, 0, 0, w, h, widgetTheme.getTheme());
+            boolean pressed = hov && V8ControlSurfaces.primaryPressed();
 
-            // Active glowing pixel jewel dot on left
-            int dotX = 4;
-            int dotY = (h - 4) / 2;
-            GuiDraw.drawRect(dotX, dotY, 4, 4, active ? tk.accentBright : tk.bevelDark);
-            GuiDraw.drawBorderInsideXYWH(dotX, dotY, 4, 4, tk.outline);
+            if (V8ControlSurfaces.isMounted(skin)) {
+                V8ControlSurfaces
+                    .drawButton(tk, 0, 0, w, h, true, active, hov, pressed, DomainIconButton.KeyTone.STANDARD);
+            } else {
+                V7ModuleSkinAssets.SkinSet assets = V7ModuleSkinAssets.of(skin);
+                (active && hov ? assets.btnToolSelectedHover
+                    : active ? assets.btnToolSelected : hov ? assets.btnToolHover : assets.btnToolNormal)
+                        .draw(context, 0, 0, w, h, widgetTheme.getTheme());
+            }
+
+            // Recessed physical indicator lamp well on left (unmistakable ON/OFF contrast across all 5 skins)
+            int pressShift = pressed ? 1 : (active ? 0 : -1);
+            int dotX = active ? 6 : 5;
+            int dotY = Math.max(3, (h - 5) / 2 + (pressed ? 1 : 0));
+            GuiDraw.drawRect(dotX - 1, dotY - 1, 6, 6, tk.outline);
             if (active) {
-                GuiDraw.drawRect(dotX + 1, dotY + 1, 1, 1, 0xFFFFFFFF);
-                V8HardwareShaders.drawLampBloom(dotX - 3, dotY - 3, 10, 10, tk.accentBright, 0.58f, 1.0f);
+                int litCol = tk.light ? tk.statusOnline : tk.accentBright;
+                GuiDraw.drawRect(dotX, dotY, 4, 4, litCol);
+                GuiDraw.drawRect(dotX, dotY, 2, 1, 0xEEFFFFFF);
+                V8HardwareShaders.drawLampBloom(dotX - 4, dotY - 4, 12, 12, litCol, 0.72f, 1.0f);
+            } else {
+                int offWell = tk.light ? PixelDigitRenderer.darken(tk.bevelDark, 0.72f) : 0xFF151A22;
+                GuiDraw.drawRect(dotX, dotY, 4, 4, offWell);
+                GuiDraw.drawRect(dotX + 1, dotY + 1, 1, 1, PixelDigitRenderer.withAlpha(tk.bevelLight, 0x44));
             }
 
             String lbl = labelSupplier.get();
             String combined = glyphPrefix.isEmpty() ? lbl : (w >= 46 ? glyphPrefix + " " + lbl : glyphPrefix);
+            int textX = dotX + 8;
+            int textColor = active ? tk.textPrimary : (tk.light ? tk.textMuted : tk.textPrimary);
             UiBehaviors.drawFittedSingleLine(
                 combined,
-                dotX + 6,
-                1,
-                Math.max(8, w - dotX - 8),
-                h - 2,
-                tk.textPrimary,
+                textX,
+                pressShift,
+                Math.max(8, w - textX - 3),
+                h,
+                textColor,
                 !tk.light,
                 Alignment.CenterLeft);
         }

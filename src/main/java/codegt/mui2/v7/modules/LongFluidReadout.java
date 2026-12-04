@@ -50,6 +50,8 @@ public final class LongFluidReadout extends Widget<LongFluidReadout> {
     private BooleanSupplier locked = () -> false;
     private BooleanSupplier disabled = () -> false;
     private boolean showDirectionBadge = true;
+    private long lastObservedAmount = Long.MIN_VALUE;
+    private long amountChangedAtMs;
 
     private LongFluidReadout(UiSkin.Context skin, FluidSlot slot, LongSupplier amount, LongSupplier capacity,
         Supplier<String> unit, Supplier<String> emptyText) {
@@ -203,16 +205,37 @@ public final class LongFluidReadout extends Widget<LongFluidReadout> {
         long max = capacity == null ? 0L : Math.max(0L, capacity.getAsLong());
         boolean isFull = max > 0L && cur >= max;
 
+        long now = V8MotionClock.nowMs();
+        if (lastObservedAmount == Long.MIN_VALUE) {
+            lastObservedAmount = cur;
+        } else if (cur != lastObservedAmount) {
+            lastObservedAmount = cur;
+            amountChangedAtMs = now;
+        }
+        float changeFlash = 0f;
+        if (amountChangedAtMs > 0L) {
+            float age = V8MotionClock.elapsedScaledMs(amountChangedAtMs);
+            if (age >= 0f && age < 220f) changeFlash = 1f - V8MotionClock.easeOutCubic(age / 220f);
+        }
+
         int borderCol = isLocked ? tk.rowLock : (isFull ? tk.accentBright : tk.bevelDark);
+        if (changeFlash > 0.02f) {
+            borderCol = PixelDigitRenderer.brighten(tk.seriesSecondary, changeFlash * 0.45f);
+        }
         V7ModuleSkinAssets.drawChunkyFrame(0, 0, w, h, tk.outline, borderCol, tk.insetBg);
 
-        // Micro fill bar along bottom 2px inside readout
+        // Micro fill bar along bottom 2px inside readout with subtle flow shimmer when active
         if (max > 0L && w > 8) {
             double ratio = Math.max(0.0, Math.min(1.0, cur / (double) max));
             int fillW = (int) Math.round((w - 4) * ratio);
             int barCol = isDisabled ? tk.textDisabled : (isLocked ? tk.rowLock : tk.seriesSecondary);
             if (fillW > 0) {
                 GuiDraw.drawRect(2, h - 4, fillW, 2, barCol);
+                if (!isDisabled && !isLocked && direction != FlowDirection.NONE && fillW >= 8) {
+                    int glintPos = (int) ((V8MotionClock.seconds() * 18f) % fillW);
+                    if (direction == FlowDirection.INPUT) glintPos = (fillW - 1) - glintPos;
+                    GuiDraw.drawRect(2 + glintPos, h - 4, Math.min(3, fillW - glintPos), 1, 0xCCFFFFFF);
+                }
             }
         }
 

@@ -52,9 +52,9 @@ GuidanceRenderer.card(renderer, GUIDE, box, title, detail, elapsedMillis);
 
 `GuidanceContracts` 包含旧重载/显式默认绘制序列一致、自定义九个颜色角色、alpha 边界、预留避让及绘制异常时 clip 收尾。无头合同不证明真实客户端的字体或 GL 视觉。
 
-## MUI2 的 V8 五皮肤窗口
+## MUI2 的 V9 五皮肤窗口
 
-Core 0.2.34 提供猫猫、科技、工业、搪瓷和牛皮纸五套 V8 控件。Mod 建立 MUI2 窗口时选定皮肤上下文，把它传给按钮、读数、表单和槽框。在已有主屏上打开子窗时，对子面板设置主题，父屏继续使用自己的主题。例如在蓝图工作区打开猫猫风格的编辑面板时可以这样写。
+Core 1.0.0 收录了工作台 V9 的 48 个共用组件源码，沿用 0.2.34 的皮肤上下文和主题 ID。Mod 建立窗口时选定猫猫、科技、工业、搪瓷或牛皮纸皮肤，把同一上下文传给窗口、按钮、读数、表单和槽框。在已有主屏上打开子窗时，可以只给子面板设置主题。蓝图工作区的猫猫编辑面板使用以下写法。
 
 ```java
 UiSkin.Context skin = new UiSkin.Context(V8Skins.of(BuiltinSkins.NEKO));
@@ -64,3 +64,7 @@ editorPanel.themeOverride(skin.skin().themeId());
 同一布局可以换用 `BuiltinSkins.SCIFI`、`INDUSTRIAL`、`ENAMEL` 或 `KRAFT`。皮肤的资源名保留 `neko` 等原标识，V8 面板主题使用 `miaoui:v8_neko` 等独立 ID。皮肤 API 位于 `com.miaokatze.miaoui.skin`，读数、表单和通用外观位于 `codegt.mui2.v7.modules`。
 
 窗口把现有按钮动作、物品或流体槽、输入草稿和服务器回执接到控件上。库存与流量应分别传库存单位和每秒单位。槽位索引、网络同步键、权限和提交动作仍由各 Mod 的原容器或会话持有。编译选择同版 Core 的 dev 工件，玩家实例安装普通运行包。
+
+数显提供点阵、LED、辉光管、机械翻牌、VFD、CRT 和备用液晶七种表面。同一组可比较的指标共用表面、字号、精度和单位位置。纠缠装置的核心读数共用 `HeroReadoutCard`。钻井节点的产出和深度含义不同，主屏显示上次产出，单独的 `SplitFlapCounter` 显示当前深度。CRT 的双通道可以用 `subChannelRatios` 分别绑定量程，避免两条进度共用一个比例。文字标签放在屏框上，数值、单位和可显示的符号交给数显组件排版。
+
+对已有物品、虚拟物品和流体槽，使用 `MiaoSlots` 包装原控件。原生输入框使用 `V8ControlSurfaces.skinInput`，选中、文本草稿和键盘监听由原控件持有。原版容器也可以在自己的 GUI 原点调用 `SplitFlapCounter.drawFace(width, height)`。为每个读数保留一个计数器实例，前一帧的字形和翻页进度就能接续。选做动作的亮灯可由业务条件驱动 `OptionalActionLight`。绘制遵循 `UiClock` 的着色器开关。停用着色器或系统未提供 GL20 时，组件使用像素回退。

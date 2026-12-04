@@ -12,26 +12,24 @@ import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widget.Widget;
+import com.cleanroommc.modularui.widget.sizer.Area;
 import com.miaokatze.miaoui.core.UiBehaviors;
 import com.miaokatze.miaoui.skin.UiSkin;
 
-/**
- * V8 Deluxe Shared Module: {@code TrafficLedDisplay} ("交通信号灯倒计时风格 LED 数显屏").
- *
- * <p>
- * Authentic street-intersection LED countdown board rendered in pure integer pixels:
- * deep hooded matte-black lamp cavity, full-grid unlit dark LED sockets visible behind active lamps,
- * chunky glowing dot-matrix numerals with bright pixel cores, and automatic 3-stage traffic-light
- * threshold coloring (Emerald Safe -> Amber Caution -> Crimson Critical with gentle slow pulse).
- */
+/** Hooded traffic countdown with continuous light-guide segments and a threshold signal. */
 public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
+
+    private static final float SWEEP_MS = 170f;
 
     private final UiSkin.Context skin;
     private Supplier<String> valueSupplier = () -> "02:48";
     private Supplier<String> labelSupplier = () -> "";
-    private DoubleSupplier severitySupplier = () -> 0.25; // 0..1: <0.55 green, <0.80 amber, >=0.80 red
+    private DoubleSupplier severitySupplier = () -> 0.25;
     private IntSupplier customColorSupplier;
-    private boolean reverseSeverity; // true for countdown where low ratio = red
+    private boolean reverseSeverity;
+
+    private String lastText;
+    private long changedAtMs = Long.MIN_VALUE;
 
     public TrafficLedDisplay(UiSkin.Context skin, String name) {
         this.skin = skin;
@@ -55,7 +53,7 @@ public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
         return this;
     }
 
-    /** When true, low ratio (<=0.20) turns red and high ratio (>=0.50) stays green (countdown mode). */
+    /** Countdown mode turns red at 0.20 or less and amber up to 0.45. */
     public TrafficLedDisplay countdownThresholds(boolean enable) {
         this.reverseSeverity = enable;
         return this;
@@ -63,6 +61,14 @@ public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
 
     public TrafficLedDisplay color(IntSupplier supplier) {
         this.customColorSupplier = supplier;
+        return this;
+    }
+
+    /** Optional helper for workbench replays to preview a deterministic mid-sweep frame. */
+    public TrafficLedDisplay previewSweep(long elapsedMs) {
+        String cur = valueSupplier.get();
+        lastText = cur == null ? "" : cur;
+        changedAtMs = V8MotionClock.nowMs() - Math.max(0L, elapsedMs);
         return this;
     }
 
@@ -74,24 +80,26 @@ public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
 
         double sev = Math.max(0.0, Math.min(1.0, severitySupplier.getAsDouble()));
         boolean critical;
+        boolean amber;
         int ledColor;
         if (customColorSupplier != null) {
             ledColor = customColorSupplier.getAsInt();
             critical = false;
+            amber = false;
         } else if (reverseSeverity) {
             critical = sev <= 0.20;
-            ledColor = critical ? 0xFFFF3E3E : (sev <= 0.45 ? 0xFFFFB829 : 0xFF3BF078);
+            amber = !critical && sev <= 0.45;
+            ledColor = critical ? 0xFFFF3E3E : (amber ? 0xFFFFB829 : 0xFF3BF078);
         } else {
             critical = sev >= 0.80;
-            ledColor = critical ? 0xFFFF3E3E : (sev >= 0.55 ? 0xFFFFB829 : 0xFF3BF078);
+            amber = !critical && sev >= 0.55;
+            ledColor = critical ? 0xFFFF3E3E : (amber ? 0xFFFFB829 : 0xFF3BF078);
         }
 
-        // Gentle slow pulse on critical state (respects calm industrial pacing)
-        if (critical && ((System.currentTimeMillis() / 900L) & 1L) == 1L) {
-            ledColor = 0xFFD42C2C;
-        }
-
-        PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, 0xFF06080B, ledColor, true);
+        // Keep the critical value visible throughout its pulse.
+        float critPulse = critical ? V8MotionClock.breath(1050L, 0.70f, 1.0f, 0L) : 1.0f;
+        int activeLed = critical ? PixelDigitRenderer.darken(ledColor, critPulse) : ledColor;
+        PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, 0xFF080D12, activeLed, true);
 
         int sx = 5;
         int sy = 5;
@@ -102,52 +110,39 @@ public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
 
         String text = valueSupplier.get();
         if (text == null) text = "";
-
-        // Auto-fit dot size from 4 down to 1 so large traffic boards render BIG chunky intersection LEDs!
-        int dot = 1;
-        int gap = 1;
-        int charGap = 1;
-        int rightReserve = (sw >= 96 && sh >= 20) ? 12 : 4;
-        for (int candidate = 4; candidate >= 1; candidate--) {
-            int cg = candidate >= 2 ? candidate : 1;
-            int candW = PixelDigitRenderer.measureDotMatrixWidth(text, candidate, gap, cg);
-            int candH = PixelDigitRenderer.measureDotMatrixHeight(candidate, gap);
-            if (candW <= sw - rightReserve - 6 && candH <= sh - 6) {
-                dot = candidate;
-                charGap = cg;
-                break;
-            }
+        if (lastText != null && !text.equals(lastText)) {
+            changedAtMs = V8MotionClock.nowMs();
         }
+        lastText = text;
+        float sweep = changedAtMs == Long.MIN_VALUE ? 1f
+            : V8MotionClock.clamp01(V8MotionClock.elapsedScaledMs(changedAtMs) / SWEEP_MS);
 
-        // Background full-matrix dark unlit LED socket holes snapped to the exact active LED pitch!
-        int step = dot + gap;
-        int unlitSocket = 0xFF141921;
-        int tw = PixelDigitRenderer.measureDotMatrixWidth(text, dot, gap, charGap);
-        int th = PixelDigitRenderer.measureDotMatrixHeight(dot, gap);
-        int ox = sx + Math.max(3, (sw - rightReserve - tw) / 2);
-        int oy = sy + Math.max(2, (sh - th) / 2);
+        boolean hasSignal = sw >= 96 && sh >= 24;
+        int signalWidth = hasSignal ? 13 : 0;
+        int pitch = DisplayPixelSurface.pitch(w, h);
+        SegmentReadout.draw(
+            SegmentReadout.Face.LED,
+            ReadoutText.of(text, ""),
+            sx + 4,
+            sy + 3,
+            sw - signalWidth - 8,
+            sh - 6,
+            activeLed,
+            sweep,
+            pitch,
+            new Area(sx + 2, sy + 2, sw - signalWidth - 4, sh - 3),
+            paint -> DisplayPixelSurface.draw(sx, sy, sw, sh, pitch, () -> {
+                GuiDraw.drawVerticalGradientRect(sx, sy, sw, sh, 0xFF141C24, 0xFF060A0E);
+                paint.run();
+            }));
+        GuiDraw.drawRect(sx, sy, sw, 1, 0xFF010508);
+        GuiDraw.drawRect(sx + 2, sy + 1, sw - 4, 1, 0xFF2D3640);
+        GuiDraw.drawRect(sx + 1, sy + 2, 1, sh - 4, 0xFF1E2830);
+        GuiDraw.drawRect(sx + sw - 2, sy + 2, 1, sh - 4, 0xFF111A21);
+        GuiDraw.drawRect(sx + 2, sy + sh - 1, sw - 4, 1, 0xFF202B34);
 
-        int gridStartX = sx + 2 + ((ox - (sx + 2)) % step + step) % step;
-        int gridStartY = sy + 2 + ((oy - (sy + 2)) % step + step) % step;
-        for (int gy = gridStartY; gy + dot <= sy + sh - 1; gy += step) {
-            for (int gx = gridStartX; gx + dot <= sx + sw - rightReserve; gx += step) {
-                GuiDraw.drawRect(gx, gy, dot, dot, unlitSocket);
-            }
-        }
-
-        // Additive pixel-quantized LED halo behind and over the illuminated intersection digits!
-        V8HardwareShaders.drawLampBloom(ox - 10, oy - 8, tw + 20, th + 16, ledColor, 0.52f, 2.0f);
-        PixelDigitRenderer.drawDotMatrixString(text, ox, oy, dot, gap, charGap, ledColor, unlitSocket, false);
-
-        // Side traffic signal 3-dot status pips on wide boards
-        if (sw >= 96 && sh >= 20) {
-            int px = sx + sw - 5;
-            int py = sy + (sh - 13) / 2;
-            GuiDraw.drawRect(px, py, 3, 3, critical ? 0xFFFF4242 : 0xFF281214);
-            GuiDraw.drawRect(px, py + 5, 3, 3, (!critical && ledColor == 0xFFFFB829) ? 0xFFFFB829 : 0xFF261E10);
-            GuiDraw.drawRect(px, py + 10, 3, 3, (!critical && ledColor == 0xFF3BF078) ? 0xFF3BF078 : 0xFF102618);
-            int litPy = critical ? py : (ledColor == 0xFFFFB829 ? py + 5 : py + 10);
-            V8HardwareShaders.drawLampBloom(px - 4, litPy - 4, 11, 11, ledColor, 0.72f, 1.0f);
+        if (hasSignal) {
+            drawSignal(sx + sw - 11, sy + (sh - 23) / 2, critical, amber, activeLed, critPulse);
         }
 
         if (hasLabel) {
@@ -159,9 +154,19 @@ public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
                 ly,
                 sw - 4,
                 9,
-                PixelDigitRenderer.withAlpha(ledColor, 0xDD),
+                PixelDigitRenderer.brighten(activeLed, 0.30f),
                 false,
                 Alignment.Center);
         }
+    }
+
+    private static void drawSignal(int x, int y, boolean critical, boolean amber, int lit, float pulse) {
+        PixelDigitRenderer.drawPixelBevelBox(x, y, 8, 23, 0xFF030608, 0xFF25303B, 0xFF1A2129, 0xFF0A0E12, false);
+        int currentY = y + (critical ? 3 : amber ? 10 : 17);
+        SegmentReadout.drawSignalHalo(x + 4, currentY + 2, 2f, lit, pulse);
+        GuiDraw.drawCircle(x + 2, y + 3, 4, critical ? lit : 0xFF46282A, 10);
+        GuiDraw.drawCircle(x + 2, y + 10, 4, amber ? lit : 0xFF463921, 10);
+        GuiDraw.drawCircle(x + 2, y + 17, 4, !critical && !amber ? lit : 0xFF203A2F, 10);
+        GuiDraw.drawCircle(x + 3, currentY + 0.5f, 1.8f, PixelDigitRenderer.brighten(lit, 0.7f), 8);
     }
 }

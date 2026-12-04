@@ -106,13 +106,18 @@ public final class EmptyTelemetryState extends Widget<EmptyTelemetryState> imple
         int midY = ry + radarSize / 2;
         GuiDraw.drawRect(rx + 2, midY, radarSize - 4, 1, PixelDigitRenderer.withAlpha(accent, 0x55));
         GuiDraw.drawRect(midX, ry + 2, 1, radarSize - 4, PixelDigitRenderer.withAlpha(accent, 0x55));
-        // Pulsing radar center core + orbiting sweep pixel + subtle GLSL radar glow
-        V8HardwareShaders.drawLampBloom(rx - 4, ry - 4, radarSize + 8, radarSize + 8, accent, 0.44f, 2.0f);
+        // Pulsing radar center core + smooth rotating radar sweep ray & ping blip via V8MotionClock
+        float radarBreath = V8MotionClock.breath(1800L, 0.68f, 1.0f, 0L);
+        V8HardwareShaders
+            .drawLampBloom(rx - 4, ry - 4, radarSize + 8, radarSize + 8, accent, 0.48f * radarBreath, 2.0f);
         GuiDraw.drawRect(midX - 1, midY - 1, 3, 3, accent);
-        int phase = (int) ((System.currentTimeMillis() / 350L) & 3L);
-        int px = phase == 0 ? midX + 4 : (phase == 1 ? midX + 4 : (phase == 2 ? midX - 5 : midX - 5));
-        int py = phase == 0 ? midY - 5 : (phase == 1 ? midY + 4 : (phase == 2 ? midY + 4 : midY - 5));
-        GuiDraw.drawRect(px, py, 2, 2, tk.statusOnline);
+        double angle = V8MotionClock.seconds() * 2.1;
+        int radius = Math.max(4, radarSize / 2 - 3);
+        int tipX = midX + (int) Math.round(Math.cos(angle) * radius);
+        int tipY = midY + (int) Math.round(Math.sin(angle) * radius);
+        V7ModuleSkinAssets
+            .drawPixelLine(midX, midY, tipX, tipY, PixelDigitRenderer.withAlpha(tk.statusOnline, 0xCC), 1);
+        GuiDraw.drawRect(tipX - 1, tipY - 1, 2, 2, tk.statusOnline);
 
         // High-contrast title & guidance line
         int textY = ry + radarSize + 4;
@@ -140,23 +145,27 @@ public final class EmptyTelemetryState extends Widget<EmptyTelemetryState> imple
             btnH = 17;
             btnX = (w - btnW) / 2;
             btnY = Math.min(h - btnH - 5, textY + 25);
-            PixelDigitRenderer.drawPixelKeycap(
+            boolean hov = isHovering() && context.getMouseX() >= btnX
+                && context.getMouseX() <= btnX + btnW
+                && context.getMouseY() >= btnY
+                && context.getMouseY() <= btnY + btnH;
+            V8ControlSurfaces.drawButton(
+                tk,
                 btnX,
                 btnY,
                 btnW,
                 btnH,
-                tk.surfaceBg,
-                accent,
-                PixelDigitRenderer.darken(tk.surfaceBg, 0.62f),
-                tk.outline,
+                true,
                 false,
-                true);
+                hov,
+                hov && V8ControlSurfaces.primaryPressed(),
+                DomainIconButton.KeyTone.STANDARD);
             UiBehaviors.drawFittedSingleLine(
                 actionLbl,
                 btnX + 4,
-                btnY + 3,
+                btnY + 2,
                 btnW - 8,
-                10,
+                btnH - 4,
                 tk.textPrimary,
                 !tk.light,
                 Alignment.Center);

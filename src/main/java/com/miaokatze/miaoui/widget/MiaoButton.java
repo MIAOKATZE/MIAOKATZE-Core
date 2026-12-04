@@ -175,7 +175,7 @@ public class MiaoButton extends ButtonWidget<MiaoButton> {
         if (skin.isV8()) {
             V8ControlSurfaces.texture(skinCtx, v8Face(avail, sel, hov))
                 .draw(context, 0, 0, w, h, widgetTheme);
-            pressOffset = avail && pressedNow ? 1 : 0;
+            pressOffset = avail && pressedNow ? 1 : sel ? 0 : -1;
         } else {
             pressOffset = drawLegacyFace(context, widgetTheme, skin, w, h, avail, sel, hov, isTool);
         }

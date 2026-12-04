@@ -123,10 +123,10 @@ public final class MultiChannelVuMeter extends Widget<MultiChannelVuMeter> {
             }
         }
 
-        // Chunky Minecraft-pixel bricks: 4px tall + 2px dark gap!
         int segH = barAreaH >= 72 ? 4 : 3;
         int segGap = 2;
         int segs = Math.max(4, barAreaH / (segH + segGap));
+        float timeSec = V8MotionClock.seconds();
 
         for (int i = 0; i < n; i++) {
             Channel ch = channels.get(i);
@@ -137,11 +137,19 @@ public final class MultiChannelVuMeter extends Widget<MultiChannelVuMeter> {
             GuiDraw.drawRect(bx - 1, topY - 1, barW + 2, barAreaH + 2, 0xFF06090D);
             GuiDraw.drawBorderInsideXYWH(bx - 1, topY - 1, barW + 2, barAreaH + 2, 0xFF1A2430);
 
-            double level = Math.max(0.0, Math.min(1.0, ch.level.getAsDouble()));
-            double peak = ch.peak != null ? Math.max(level, Math.min(1.0, ch.peak.getAsDouble())) : -1.0;
+            double rawLevel = Math.max(0.0, Math.min(1.0, ch.level.getAsDouble()));
+            // Subtle living signal micro-ripple (±1.5%) when channel is active so VU columns breathe naturally
+            double microRipple = rawLevel > 0.03 ? (0.015 * Math.sin(timeSec * 4.4 + i * 1.35)) : 0.0;
+            double level = Math.max(0.0, Math.min(1.0, rawLevel + microRipple));
+            double basePeak = ch.peak != null ? Math.max(level, Math.min(1.0, ch.peak.getAsDouble())) : -1.0;
+            // Gentle Peak-Hold float ripple
+            double peak = basePeak >= 0.0
+                ? Math.max(level, Math.min(1.0, basePeak - 0.012 * (0.5 + 0.5 * Math.sin(timeSec * 1.9 + i * 0.8))))
+                : -1.0;
 
             int litSegs = (int) Math.round(level * segs);
             int peakSeg = peak >= 0.0 ? Math.min(segs - 1, (int) Math.floor(peak * segs)) : -1;
+            float redPulse = V8MotionClock.breath(1100L, 0.82f, 1.0f, i * 180L);
 
             for (int s = 0; s < segs; s++) {
                 int sy = topY + barAreaH - (s + 1) * (segH + segGap) + segGap;
@@ -151,7 +159,7 @@ public final class MultiChannelVuMeter extends Widget<MultiChannelVuMeter> {
                 if (ch.accentOverride != 0 && frac < 0.85) {
                     segCol = ch.accentOverride;
                 } else if (frac >= 0.82) {
-                    segCol = 0xFFFF4D48;
+                    segCol = PixelDigitRenderer.darken(0xFFFF4D48, redPulse);
                 } else if (frac >= 0.60) {
                     segCol = 0xFFFFBE38;
                 } else {

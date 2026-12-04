@@ -216,7 +216,7 @@ public final class MiaoTemplates {
             UiSkin skin = skinCtx.skin();
             drawThemedPanelChrome(context, skin, bodyX, bodyY, bodyW, bodyH, false, widgetTheme);
             // Sculpted golden pixel cat ears fused seamlessly onto the top bezel ONLY on NEKO!
-            MiaoDraw.drawNekoEars(skin, bodyX + 4, bodyX + bodyW - 18, bodyY - 6);
+            MiaoDraw.drawNekoEars(context, skin, bodyX + 4, bodyX + bodyW - 18, bodyY - 6);
             // Slim recessed divider groove above status line
             GuiDraw.drawRect(
                 bodyX + 8,
@@ -254,7 +254,7 @@ public final class MiaoTemplates {
             public void drawBackground(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
                 UiSkin skin = skinCtx.skin();
                 drawThemedPanelChrome(context, skin, 0, bodyY, w, bodyH, true, widgetTheme.getTheme());
-                MiaoDraw.drawNekoEars(skin, 6, w - 20, 2);
+                MiaoDraw.drawNekoEars(context, skin, 6, w - 20, 2);
             }
         };
         dialog.size(w, h)
@@ -341,7 +341,7 @@ public final class MiaoTemplates {
             public void drawBackground(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
                 UiSkin skin = skinCtx.skin();
                 drawThemedPanelChrome(context, skin, 0, bodyY, w, bodyH, true, widgetTheme.getTheme());
-                MiaoDraw.drawNekoEars(skin, 6, w - 20, 2);
+                MiaoDraw.drawNekoEars(context, skin, 6, w - 20, 2);
             }
         };
         dialog.size(w, h)

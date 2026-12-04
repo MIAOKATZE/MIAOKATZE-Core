@@ -115,23 +115,28 @@ public final class SmartFilterBar extends Widget<SmartFilterBar> implements Inte
             chipW[i] = curW;
 
             boolean on = chip.active.getAsBoolean();
-            int fill = on ? (tk.light ? tk.accent : PixelDigitRenderer.darken(tk.accent, 0.45f)) : tk.surfaceBg;
-            int hiRim = on ? tk.accentBright : PixelDigitRenderer.brighten(tk.bevelDark, 0.35f);
+            boolean hov = isHovering() && context.getMouseX() >= x
+                && context.getMouseX() <= x + curW
+                && context.getMouseY() >= cy
+                && context.getMouseY() <= cy + ch;
+            int fill = on ? (tk.light ? tk.accent : PixelDigitRenderer.darken(tk.accent, 0.45f))
+                : (hov ? PixelDigitRenderer.brighten(tk.surfaceBg, tk.light ? 0.25f : 0.14f) : tk.surfaceBg);
+            int hiRim = (on || hov) ? tk.accentBright : PixelDigitRenderer.brighten(tk.bevelDark, 0.35f);
             int loSkirt = on ? PixelDigitRenderer.darken(tk.accent, 0.30f)
                 : PixelDigitRenderer.darken(tk.surfaceBg, 0.60f);
             int fg = on ? (tk.light ? 0xFFFFF8E8 : 0xFFFFFFFF) : tk.textMuted;
 
-            PixelDigitRenderer.drawPixelKeycap(x, cy, curW, ch, fill, hiRim, loSkirt, tk.outline, false, true);
+            PixelDigitRenderer.drawPixelKeycap(x, cy, curW, ch, fill, hiRim, loSkirt, tk.outline, on, true);
             int textX = x + 4;
             int textW = Math.max(10, curW - 8);
             if (chip.dotColor != 0 && curW >= 34) {
                 int dx = x + 5;
                 int dy = cy + (ch - 4) / 2;
-                GuiDraw.drawRect(dx - 1, dy - 1, 6, 6, 0x8806080C);
-                GuiDraw.drawRect(dx, dy, 4, 4, on ? chip.dotColor : PixelDigitRenderer.withAlpha(chip.dotColor, 0x77));
+                GuiDraw.drawRect(dx - 1, dy - 1, 6, 6, 0xAA06080C);
+                GuiDraw.drawRect(dx, dy, 4, 4, on ? chip.dotColor : PixelDigitRenderer.withAlpha(chip.dotColor, 0x66));
                 if (on) {
                     GuiDraw.drawRect(dx, dy, 1, 1, 0xFFFFFFFF);
-                    V8HardwareShaders.drawLampBloom(dx - 3, dy - 3, 10, 10, chip.dotColor, 0.65f, 1.0f);
+                    V8HardwareShaders.drawLampBloom(dx - 3, dy - 3, 10, 10, chip.dotColor, 0.68f, 1.0f);
                 }
                 textX = x + 12;
                 textW = Math.max(8, curW - 15);
@@ -139,7 +144,7 @@ public final class SmartFilterBar extends Widget<SmartFilterBar> implements Inte
             UiBehaviors.drawFittedSingleLine(
                 chip.label.get(),
                 textX,
-                cy + Math.max(1, (ch - 10) / 2),
+                cy + Math.max(0, (ch - (on ? 9 : 11)) / 2),
                 textW,
                 9,
                 fg,

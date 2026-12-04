@@ -13,21 +13,13 @@ import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widget.Widget;
-import com.miaokatze.miaoui.core.UiBehaviors;
 import com.miaokatze.miaoui.skin.UiSkin;
 
-/**
- * V8 Deluxe Shared Module: {@code PixelMfdScreen} ("纯粹像素多功能显示屏").
- *
- * <p>
- * Crunchy, tactile avionics / industrial control-room multifunction display (MFD):
- * 1. Stepped-corner 5-skin hardware bezel with 3x3 slotted screws & bottom bezel soft-keys ([F1][F2][F3]).
- * 2. Phosphor CRT cavity with faint tactical '+' grid dots, pixel diagonal glass glare streaks,
- * and subtle 2px scanlines.
- * 3. Asymmetric control-room layout: giant 1x-3x pixel-matrix primary readout, right-side chunky
- * segmented pixel LED sub-channels, and a chunky 2px stepped waveform with pixel-dithered underfill.
- */
+/** Five-skin phosphor CRT with a compact readout and a full telemetry screen. */
 public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Interactable {
+
+    private static final float REFRESH_SWEEP_MS = 240f;
+    private static final long NO_REFRESH = Long.MIN_VALUE;
 
     public enum MfdMode {
 
@@ -49,19 +41,24 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
 
     private final UiSkin.Context skin;
     private Supplier<String> headerSupplier = () -> "MFD-01";
-    private Supplier<String> primaryValueSupplier = () -> "54.0%";
-    private Supplier<String> primaryUnitSupplier = () -> "CORE";
-    private Supplier<String> sub1LabelSupplier = () -> "TEMP";
-    private Supplier<String> sub1ValueSupplier = () -> "1420K";
-    private Supplier<String> sub2LabelSupplier = () -> "FLOW";
-    private Supplier<String> sub2ValueSupplier = () -> "4.0k/s";
-    private Supplier<double[]> samplesSupplier = () -> new double[] { 0.35, 0.48, 0.52, 0.61, 0.58, 0.72, 0.66, 0.78,
-        0.74, 0.82, 0.69, 0.75 };
-    private DoubleSupplier fillRatioSupplier = () -> 0.54;
+    private Supplier<String> primaryValueSupplier = () -> "";
+    private Supplier<String> primaryUnitSupplier = () -> "";
+    private Supplier<String> sub1LabelSupplier = () -> "";
+    private Supplier<String> sub1ValueSupplier = () -> "";
+    private Supplier<String> sub2LabelSupplier = () -> "";
+    private Supplier<String> sub2ValueSupplier = () -> "";
+    private Supplier<double[]> samplesSupplier;
+    private DoubleSupplier sub1RatioSupplier;
+    private DoubleSupplier sub2RatioSupplier;
     private IntSupplier phosphorColorSupplier;
     private MfdMode mode = MfdMode.TELEMETRY;
     private Runnable onModeToggle;
     private boolean readoutOnly;
+
+    private String lastPrimary;
+    private long refreshAtMs = NO_REFRESH;
+    private int pressedKey = -1;
+    private long keyPressedAt;
 
     public PixelMfdScreen(UiSkin.Context skin, String name) {
         this.skin = skin;
@@ -95,7 +92,14 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
     }
 
     public PixelMfdScreen fillRatio(DoubleSupplier supplier) {
-        this.fillRatioSupplier = supplier == null ? () -> 0.0 : supplier;
+        this.sub2RatioSupplier = supplier;
+        return this;
+    }
+
+    /** Supplies the fill of each channel independently. A missing or non-finite ratio omits its strip. */
+    public PixelMfdScreen subChannelRatios(DoubleSupplier first, DoubleSupplier second) {
+        this.sub1RatioSupplier = first;
+        this.sub2RatioSupplier = second;
         return this;
     }
 
@@ -105,7 +109,11 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
     }
 
     public PixelMfdScreen mode(MfdMode mode) {
-        this.mode = mode == null ? MfdMode.TELEMETRY : mode;
+        MfdMode next = mode == null ? MfdMode.TELEMETRY : mode;
+        if (next != this.mode) {
+            this.mode = next;
+            this.refreshAtMs = V8MotionClock.nowMs();
+        }
         return this;
     }
 
@@ -124,21 +132,55 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
         return this;
     }
 
+    /** Optional helper for workbench replays to preview a deterministic mid-sweep refresh frame. */
+    public PixelMfdScreen previewRefreshSweep(long elapsedMs) {
+        lastPrimary = safe(primaryValueSupplier.get());
+        refreshAtMs = V8MotionClock.nowMs() - Math.max(0L, elapsedMs);
+        return this;
+    }
+
     @Override
     public Result onMousePressed(int mouseButton) {
         if (!readoutOnly && mouseButton == 0) {
-            mode = mode.next();
-            if (onModeToggle != null) onModeToggle.run();
+            pressedKey = keyAtMouse();
+            keyPressedAt = V8MotionClock.nowMs();
+            MfdMode next = pressedKey < 0 ? mode.next() : MfdMode.values()[pressedKey];
+            if (next != mode) {
+                mode = next;
+                refreshAtMs = keyPressedAt;
+                if (onModeToggle != null) onModeToggle.run();
+            }
             return Result.SUCCESS;
         }
         return Result.IGNORE;
+    }
+
+    private int keyAtMouse() {
+        if (getArea().height < 94) return -1;
+        int mx = getContext().getMouseX();
+        int my = getContext().getMouseY();
+        int ky = getArea().height - 17;
+        if (my < ky || my >= ky + 12) return -1;
+        int sw = getArea().width - 10;
+        int kw = softKeyWidth(sw);
+        int offset = mx - softKeyStart(5, sw, kw);
+        if (offset < 0 || offset >= kw * 3 + 6 || offset % (kw + 3) >= kw) return -1;
+        return offset / (kw + 3);
     }
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
         int w = getArea().width;
         int h = getArea().height;
-        if (w < 84 || h < 58) return;
+        if (w < (readoutOnly ? 54 : 84) || h < (readoutOnly ? 40 : 54)) return;
+
+        String pVal = safe(primaryValueSupplier.get());
+        if (lastPrimary != null && !pVal.equals(lastPrimary)) {
+            refreshAtMs = V8MotionClock.nowMs();
+        }
+        lastPrimary = pVal;
+        float refreshProgress = refreshAtMs == NO_REFRESH ? 1f
+            : V8MotionClock.clamp01(V8MotionClock.elapsedScaledMs(refreshAtMs) / REFRESH_SWEEP_MS);
 
         String skinId = V7ModuleSkinAssets.normalizeSkinId(skin);
         int defaultPhosphor = "scifi".equals(skinId) ? 0xFF7BE3FF
@@ -158,323 +200,311 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
         int sx = 5;
         int sy = 5;
         int sw = w - 10;
-        boolean showSoftKeys = !readoutOnly && h >= 104 && w >= 140;
-        int softKeyH = showSoftKeys ? 13 : 0;
-        int sh = h - 10 - softKeyH;
+        int pitch = DisplayPixelSurface.pitch(w, h);
+        boolean compact = h < 80;
+        boolean showSoftKeys = !readoutOnly && h >= 94;
+        int sh = h - 10 - (showSoftKeys ? 14 : 0);
+        CrtGlass.draw(sx, sy, sw, sh, compact, screenBg, phosphor, refreshProgress);
+        drawHeader(sx, sy, sw, phosphor, dimPhosphor);
 
-        // Tactical '+' pixel grid markers inside CRT cavity (breaks sterile flat blackness)
-        int gridCol = PixelDigitRenderer.withAlpha(phosphor, 0x1E);
-        for (int gy = sy + 20; gy < sy + sh - 18; gy += 18) {
-            for (int gx = sx + 16; gx < sx + sw - 12; gx += 22) {
-                GuiDraw.drawRect(gx - 1, gy, 3, 1, gridCol);
-                GuiDraw.drawRect(gx, gy - 1, 1, 3, gridCol);
-            }
-        }
-        // Subtle 2px CRT scanlines
-        for (int ly = sy + 1; ly < sy + sh - 1; ly += 2) {
-            GuiDraw.drawRect(sx + 1, ly, sw - 2, 1, 0x1A000000);
-        }
-        // Retro stepped pixel glass glare reflection in top-left corner
-        GuiDraw.drawRect(sx + 2, sy + 16, 2, 10, 0x18FFFFFF);
-        GuiDraw.drawRect(sx + 4, sy + 16, 6, 2, 0x14FFFFFF);
-
-        // Stepped calibration brackets (2px chunky)
-        int brk = PixelDigitRenderer.withAlpha(phosphor, 0x66);
-        GuiDraw.drawRect(sx + 2, sy + 2, 6, 2, brk);
-        GuiDraw.drawRect(sx + 2, sy + 2, 2, 6, brk);
-        GuiDraw.drawRect(sx + sw - 8, sy + 2, 6, 2, brk);
-        GuiDraw.drawRect(sx + sw - 4, sy + 2, 2, 6, brk);
-
-        // Header strip: chunky 4x4 blinking jewel pip + channel title + stepped mode tag
-        long pulse = (System.currentTimeMillis() / 750L) & 1L;
-        int pipCol = pulse == 0 ? phosphor : dimPhosphor;
-        GuiDraw.drawRect(sx + 6, sy + 5, 4, 4, pipCol);
-        GuiDraw.drawRect(sx + 6, sy + 5, 2, 1, 0xCCFFFFFF);
-        int headerWidth = readoutOnly ? sw - 22 : sw - 52;
-        UiBehaviors.drawFittedSingleLine(
-            safe(headerSupplier.get()),
-            sx + 13,
-            sy + 3,
-            Math.max(24, headerWidth),
-            9,
-            phosphor,
-            false,
-            Alignment.CenterLeft);
-        if (!readoutOnly) {
-            int tagW = 32;
-            PixelDigitRenderer.drawPixelKeycap(
-                sx + sw - tagW - 4,
-                sy + 2,
-                tagW,
-                10,
-                PixelDigitRenderer.withAlpha(phosphor, 0x30),
-                phosphor,
-                0xFF04080B,
-                0xFF040609,
-                false,
-                false);
-            UiBehaviors.drawFittedSingleLine(
-                mode.tag,
-                sx + sw - tagW - 3,
-                sy + 2,
-                tagW - 2,
-                9,
-                PixelDigitRenderer.brighten(phosphor, 0.35f),
-                false,
-                Alignment.Center);
-        }
-        // Dashed pixel divider line under header
-        for (int dx = sx + 4; dx < sx + sw - 6; dx += 4) {
-            GuiDraw.drawRect(dx, sy + 14, 3, 1, PixelDigitRenderer.withAlpha(phosphor, 0x55));
-        }
-
-        // Asymmetric middle telemetry area: dominant left hero readout (58%) + stacked chunky right sub-cards (42%)
-        int midY = sy + 17;
+        int bodyY = sy + 16;
+        int bodyBottom = sy + sh - 4;
         if (readoutOnly) {
-            drawPrimary(sx, sy, sw, sh, midY, sw - 1, sh - 19, phosphor, dimPhosphor);
+            drawPrimary(
+                sx + 6,
+                bodyY,
+                sw - 12,
+                bodyBottom - bodyY,
+                pitch,
+                compact,
+                pVal,
+                phosphor,
+                dimPhosphor,
+                1f - refreshProgress);
             return;
         }
-        int waveH = Math.max(18, Math.min(28, sh / 3));
-        int midH = Math.max(22, sh - 20 - waveH - 3);
-        boolean splitRight = sw >= 136;
-        int leftW = splitRight ? (sw * 58 / 100) : (sw - 8);
-        drawPrimary(sx, sy, sw, sh, midY, leftW, midH, phosphor, dimPhosphor);
-
-        if (splitRight) {
-            int rx = sx + leftW + 4;
-            int rw = sw - leftW - 8;
-            // Dashed vertical separator
-            for (int dy = midY; dy < midY + midH; dy += 4) {
-                GuiDraw.drawRect(rx - 2, dy, 1, 2, PixelDigitRenderer.withAlpha(phosphor, 0x44));
-            }
-            int blockH = Math.min(32, Math.max(22, (midH - 6) / 2));
-            int stackY = midY + Math.max(2, (midH - (blockH * 2 + 6)) / 2);
-            drawSubChannel(
-                rx + 1,
-                stackY,
-                rw - 2,
-                blockH,
-                safe(sub1LabelSupplier.get()),
-                safe(sub1ValueSupplier.get()),
-                0.72,
-                phosphor,
-                dimPhosphor);
-            drawSubChannel(
-                rx + 1,
-                stackY + blockH + 6,
-                rw - 2,
-                blockH,
-                safe(sub2LabelSupplier.get()),
-                safe(sub2ValueSupplier.get()),
-                Math.max(0.12, Math.min(1.0, fillRatioSupplier.getAsDouble())),
-                phosphor,
-                dimPhosphor);
-        }
-
-        // Bottom chunky stepped pixel waveform / bar spectrum with dithered phosphor underfill
-        int waveY = sy + sh - waveH - 2;
-        PixelDigitRenderer.drawPixelBevelBox(
-            sx + 3,
-            waveY,
-            sw - 6,
-            waveH,
-            0xFF04070B,
-            0xFF070C12,
-            PixelDigitRenderer.withAlpha(phosphor, 0x33),
-            0x88000000,
-            false);
-        drawBottomGraph(sx + 6, waveY + 2, sw - 12, waveH - 4, phosphor);
-
-        // Tactile hardware soft-key strip along the bottom bezel ([F1 DATA] [F2 SPEC] [F3 WARN])
-        if (showSoftKeys) {
-            int ky = sy + sh + 1;
-            MfdMode[] modes = MfdMode.values();
-            int kw = Math.min(54, (sw - 12) / 3);
-            int startX = sx + sw - (kw * 3 + 6) - 2;
-            // Left micro hardware LED cluster breaking symmetry!
-            GuiDraw.drawRect(sx + 4, ky + 3, 4, 4, phosphor);
-            GuiDraw.drawRect(sx + 10, ky + 3, 4, 4, mode == MfdMode.ALERT ? 0xFFFF4D48 : 0xFF28342E);
-            GuiDraw.drawRect(sx + 16, ky + 3, 4, 4, 0xFF28342E);
-
-            for (int i = 0; i < 3; i++) {
-                boolean active = modes[i] == mode;
-                int kx = startX + i * (kw + 3);
-                int kBg = active ? PixelDigitRenderer.darken(phosphor, 0.35f) : 0xFF1A2028;
-                int kHi = active ? phosphor : 0xFF4A5666;
-                int kLo = 0xFF0A0D12;
-                PixelDigitRenderer.drawPixelKeycap(kx, ky, kw, 11, kBg, kHi, kLo, 0xFF06080C, active, false);
-                UiBehaviors.drawFittedSingleLine(
-                    "F" + (i + 1) + " " + modes[i].tag,
-                    kx + 2,
-                    ky + 1,
-                    kw - 4,
-                    9,
-                    active ? PixelDigitRenderer.brighten(phosphor, 0.4f) : 0xFF8C9AAD,
-                    false,
-                    Alignment.Center);
-            }
-        }
-    }
-
-    private void drawPrimary(int sx, int sy, int sw, int sh, int midY, int leftW, int midH, int phosphor,
-        int dimPhosphor) {
-        String pVal = safe(primaryValueSupplier.get());
-        int textAreaH = Math.max(16, midH - 13);
-        int dot = 1;
-        int gap = 1;
-        int cGap = 1;
-        for (int cand = 3; cand >= 1; cand--) {
-            int cg = cand >= 2 ? cand : 1;
-            int cw = PixelDigitRenderer.measureDotMatrixWidth(pVal, cand, gap, cg);
-            int ch = PixelDigitRenderer.measureDotMatrixHeight(cand, gap);
-            if (cw <= leftW - 10 && ch <= textAreaH - 4) {
-                dot = cand;
-                cGap = cg;
-                break;
-            }
-        }
-        int tw = PixelDigitRenderer.measureDotMatrixWidth(pVal, dot, gap, cGap);
-        int th = PixelDigitRenderer.measureDotMatrixHeight(dot, gap);
-        int ox = sx + 4 + Math.max(1, (leftW - 8 - tw) / 2);
-        int oy = midY + Math.max(2, (textAreaH - th) / 2);
-        GuiDraw.drawRect(ox - 4, oy - 4, tw + 8, th + 8, 0x55000000);
-        GuiDraw.drawBorderInsideXYWH(ox - 4, oy - 4, tw + 8, th + 8, PixelDigitRenderer.withAlpha(phosphor, 0x33));
-        V8HardwareShaders.drawLampBloom(ox - 8, oy - 8, tw + 16, th + 16, phosphor, 0.42f, 2.0f);
-        if (tw <= leftW - 6) {
-            PixelDigitRenderer.drawDotMatrixString(
-                pVal,
-                ox,
-                oy,
-                dot,
-                gap,
-                cGap,
-                phosphor,
-                PixelDigitRenderer.withAlpha(phosphor, 0x1E),
-                true);
-        } else {
-            PixelDigitRenderer.drawScaledHeroText(pVal, sx + 4, midY, leftW - 6, textAreaH, 1.5f, phosphor, true);
-        }
-        V8HardwareShaders.drawCrtPhosphor(sx + 1, sy + 1, sw - 2, sh - 2, phosphor, 0.55f);
-        UiBehaviors.drawFittedSingleLine(
-            safe(primaryUnitSupplier.get()),
-            sx + 5,
-            midY + midH - 10,
-            leftW - 8,
-            9,
+        drawTelemetry(
+            sx + 4,
+            bodyY,
+            sw - 8,
+            bodyBottom - bodyY,
+            pitch,
+            compact,
+            pVal,
+            phosphor,
             dimPhosphor,
-            false,
-            Alignment.Center);
+            1f - refreshProgress);
+        if (showSoftKeys) drawSoftKeys(sx, sy + sh + 2, sw, phosphor);
     }
 
-    private void drawSubChannel(int x, int y, int w, int h, String label, String value, double barRatio, int bright,
-        int dim) {
-        if (w < 20 || h < 16) return;
-        PixelDigitRenderer.drawPixelBevelBox(
-            x,
-            y,
-            w,
-            h,
-            0xFF04070B,
-            PixelDigitRenderer.withAlpha(bright, 0x38),
-            0xFF060A0E,
-            PixelDigitRenderer.withAlpha(bright, 0x12),
-            false);
-        // Tiny corner LED pip
-        GuiDraw.drawRect(x + 3, y + 4, 2, 2, bright);
-        UiBehaviors
-            .drawFittedSingleLine(label, x + 7, y + 2, Math.max(12, w - 10), 8, dim, false, Alignment.CenterLeft);
-        UiBehaviors.drawFittedSingleLine(
+    private void drawHeader(int x, int y, int w, int phosphor, int dim) {
+        GuiDraw.drawRect(x + 5, y + 14, w - 10, 1, PixelDigitRenderer.withAlpha(phosphor, 0x2A));
+        float lampPulse = V8MotionClock.breath(1500L, 0.7f, 1f, 0L);
+        GuiDraw.drawRect(x + 6, y + 8, 2, 2, V8MotionClock.mixArgb(dim, phosphor, lampPulse));
+        V8HardwareShaders.drawLampBloom(x + 4, y + 6, 6, 6, phosphor, 0.18f * lampPulse, 1f);
+        int headerWidth = w - (readoutOnly ? 18 : 51);
+        CrtPanelText.drawCaption(
+            safe(headerSupplier.get()),
+            x + 12,
+            y + 4,
+            headerWidth,
+            10,
+            PixelDigitRenderer.withAlpha(phosphor, 0xCC),
+            Alignment.CenterLeft);
+        if (!readoutOnly) {
+            int tagX = x + w - 30;
+            GuiDraw.drawRect(tagX - 4, y + 7, 2, 5, dim);
+            CrtPanelText.drawLine(mode.tag, tagX, y + 5, 25, 8, phosphor, Alignment.CenterLeft);
+        }
+    }
+
+    private void drawTelemetry(int x, int y, int w, int h, int pitch, boolean compact, String primary, int phosphor,
+        int dim, float refreshPulse) {
+        String label1 = safe(sub1LabelSupplier.get());
+        String value1 = safe(sub1ValueSupplier.get());
+        String label2 = safe(sub2LabelSupplier.get());
+        String value2 = safe(sub2ValueSupplier.get());
+        double ratio1 = sub1RatioSupplier == null ? Double.NaN : sub1RatioSupplier.getAsDouble();
+        double ratio2 = sub2RatioSupplier == null ? Double.NaN : sub2RatioSupplier.getAsDouble();
+        boolean channel1 = !label1.isEmpty() || !value1.isEmpty() || Double.isFinite(ratio1);
+        boolean channel2 = !label2.isEmpty() || !value2.isEmpty() || Double.isFinite(ratio2);
+        boolean hasChannels = channel1 || channel2;
+        boolean bothChannels = channel1 && channel2;
+        if (hasChannels && compact && h < 35 && w >= 112) {
+            int leftW = w * 45 / 100;
+            drawPrimary(x, y, leftW, h, pitch, compact, primary, phosphor, dim, refreshPulse);
+            int blockH = bothChannels ? (h - 1) / 2 : h;
+            int channelY = y;
+            int channelX = x + leftW + 4;
+            int channelW = w - leftW - 4;
+            if (channel1) {
+                drawSubChannel(channelX, channelY, channelW, blockH, pitch, label1, value1, ratio1, phosphor, dim);
+                channelY += blockH + 1;
+            }
+            if (channel2)
+                drawSubChannel(channelX, channelY, channelW, blockH, pitch, label2, value2, ratio2, phosphor, dim);
+            return;
+        }
+        int channelsH = hasChannels ? (compact ? Math.min(21, Math.max(11, h / 2)) : Math.min(32, Math.max(23, h / 3)))
+            : 0;
+        int upperH = hasChannels ? h - channelsH - (compact ? 3 : 4) : h;
+        boolean hasGraph = !compact && upperH >= 16;
+        int graphW = hasGraph ? Math.max(21, w * 22 / 100) : 0;
+        int primaryW = hasGraph ? w - graphW - 5 : w;
+        drawPrimary(x, y, primaryW, upperH, pitch, compact, primary, phosphor, dim, refreshPulse);
+        if (hasGraph) {
+            int graphH = Math.min(40, upperH - 6);
+            drawGraphLane(x + primaryW + 5, y + (upperH - graphH) / 2, graphW, graphH, phosphor);
+        }
+        if (hasChannels) {
+            int cy = y + h - channelsH;
+            int gutter = 10;
+            int cw = bothChannels ? (w - gutter) / 2 : w;
+            int rule = PixelDigitRenderer.withAlpha(phosphor, 0x32);
+            GuiDraw.drawRect(x + 1, cy - 2, w - 2, 1, rule);
+            if (bothChannels) GuiDraw.drawRect(x + cw + gutter / 2, cy + 1, 1, channelsH - 2, rule);
+            if (channel1) drawSubChannel(x, cy, cw, channelsH, pitch, label1, value1, ratio1, phosphor, dim);
+            if (channel2) drawSubChannel(
+                x + (channel1 ? cw + gutter : 0),
+                cy,
+                cw,
+                channelsH,
+                pitch,
+                label2,
+                value2,
+                ratio2,
+                phosphor,
+                dim);
+        }
+    }
+
+    private void drawPrimary(int x, int y, int w, int h, int pitch, boolean compact, String value, int phosphor,
+        int dim, float refreshPulse) {
+        String unit = safe(primaryUnitSupplier.get());
+        int faceH = Math.min(readoutOnly ? 48 : 66, h);
+        int top = y + (h - faceH) / 2;
+        CrtPanelText.drawReading(
             value,
-            x + 4,
-            y + 10,
-            Math.max(12, w - 8),
-            9,
-            PixelDigitRenderer.brighten(bright, 0.25f),
-            false,
-            Alignment.CenterRight);
-        if (h >= 22) {
-            // Chunky segmented 4px pixel LED bricks instead of a flat 2px line!
-            int bw = Math.max(12, w - 8);
-            int by = y + h - 6;
-            int segW = 4;
-            int segGap = 2;
-            int segs = Math.max(4, (bw + segGap) / (segW + segGap));
-            int lit = (int) Math.round(barRatio * segs);
-            for (int i = 0; i < segs; i++) {
-                int bx = x + 4 + i * (segW + segGap);
-                if (bx + 2 > x + 4 + bw) break;
-                int cw = Math.min(segW, x + 4 + bw - bx);
-                if (i < lit) {
-                    GuiDraw.drawRect(bx, by, cw, 4, bright);
-                    GuiDraw.drawRect(bx, by, cw, 1, 0x88FFFFFF);
-                } else {
-                    GuiDraw.drawRect(bx, by, cw, 4, PixelDigitRenderer.withAlpha(bright, 0x20));
+            unit,
+            x,
+            top,
+            w,
+            faceH,
+            pitch,
+            compact,
+            phosphor,
+            PixelDigitRenderer.withAlpha(dim, 0xD8),
+            refreshPulse);
+    }
+
+    private void drawSoftKeys(int sx, int ky, int sw, int phosphor) {
+        MfdMode[] modes = MfdMode.values();
+        int kw = softKeyWidth(sw);
+        int startX = softKeyStart(sx, sw, kw);
+        GuiDraw.drawRect(sx - 1, ky - 2, sw + 2, 14, 0xFF11161A);
+        GuiDraw.drawRect(sx, ky - 2, sw, 1, 0xFF343D40);
+        PixelDigitRenderer.drawDitherStrip(sx + 2, ky, sw - 4, 2, 0x18CBD5D6, 0x00000000, 2);
+        for (int i = 0; i < modes.length; i++) {
+            boolean active = modes[i] == mode;
+            boolean pressed = i == pressedKey && V8MotionClock.elapsedScaledMs(keyPressedAt) < 155f;
+            int kx = startX + i * (kw + 3);
+            int faceY = ky + (pressed ? 1 : 0);
+            int faceH = pressed ? 10 : 11;
+            int kBg = active ? V8MotionClock.mixArgb(0xFF252D31, phosphor, 0.17f) : 0xFF252D31;
+            GuiDraw.drawRect(kx, ky + 2, kw, 10, 0xFF06090B);
+            PixelDigitRenderer
+                .drawPixelKeycap(kx, faceY, kw, faceH, kBg, 0xFF687577, 0xFF0B0F13, 0xFF050709, pressed, true);
+            GuiDraw.drawRect(kx + 1, faceY + faceH - 1, kw - 2, 1, 0xFF090C0E);
+            GuiDraw.drawRect(kx + 2, ky + 11, kw - 4, 1, 0xC5000000);
+            if (active) {
+                GuiDraw.drawRect(kx + 3, faceY + 4, 2, 3, phosphor);
+                GuiDraw.drawRect(kx + 3, faceY + 4, 1, 1, PixelDigitRenderer.brighten(phosphor, 0.5f));
+            }
+            String key = "F" + (i + 1);
+            String caption = key + " " + modes[i].tag;
+            int keyTextW = kw - 12;
+            if (CrtPanelText.captionWidth(caption) <= keyTextW) key = caption;
+            CrtPanelText.drawCaption(
+                key,
+                kx + 8,
+                faceY + (pressed ? 2 : 3),
+                keyTextW,
+                7,
+                active ? PixelDigitRenderer.brighten(phosphor, 0.35f) : 0xFFACB8B8,
+                Alignment.CenterLeft);
+        }
+    }
+
+    private static int softKeyWidth(int glassW) {
+        return Math.min(54, (glassW - 10) / 3);
+    }
+
+    private static int softKeyStart(int glassX, int glassW, int keyW) {
+        return glassX + (glassW - keyW * 3 - 6) / 2;
+    }
+
+    private static void drawSubChannel(int x, int y, int w, int h, int pitch, String label, String value, double ratio,
+        int bright, int dim) {
+        if (h < 8) return;
+        int innerW = w - 4;
+        int valueColor = PixelDigitRenderer.brighten(bright, 0.27f);
+        boolean hasMatrix = Double.isFinite(ratio) && h >= 11;
+        int dot = h >= 26 ? 4 : (h >= 16 ? 2 : 1);
+        int gap = dot >= 4 ? 2 : 1;
+        int matrixH = hasMatrix ? dot * 2 + gap : 0;
+        int preferredLabel = CrtPanelText.captionWidth(label);
+        int preferredValue = CrtPanelText.preferredWidth(value);
+        boolean stacked = !label.isEmpty() && !value.isEmpty()
+            && preferredLabel + preferredValue + 4 > innerW
+            && h - matrixH >= 16;
+        int textH = stacked ? 16 : 8;
+        int textToMatrix = hasMatrix && h >= textH + matrixH + 2 ? 2 : 0;
+        int top = y + Math.max(0, (h - textH - matrixH - textToMatrix) / 2);
+        if (!stacked) {
+            int labelW = value.isEmpty() ? innerW
+                : Math.min(preferredLabel, Math.max(innerW / 3, innerW - preferredValue - 2));
+            int textGap = labelW > 0 && !value.isEmpty() ? 2 : 0;
+            CrtPanelText.drawCaption(label, x + 2, top, labelW, textH, dim, Alignment.CenterLeft);
+            CrtPanelText.drawLine(
+                value,
+                x + 2 + labelW + textGap,
+                top,
+                innerW - labelW - textGap,
+                textH,
+                valueColor,
+                Alignment.CenterRight);
+        } else {
+            CrtPanelText.drawCaption(label, x + 2, top, innerW, 8, dim, Alignment.CenterLeft);
+            CrtPanelText.drawLine(value, x + 2, top + 8, innerW, 8, valueColor, Alignment.CenterRight);
+        }
+        if (hasMatrix) {
+            drawRatioMatrix(x + 2, top + textH + textToMatrix, innerW, dot, gap, pitch, ratio, bright);
+        }
+    }
+
+    private static void drawRatioMatrix(int x, int y, int w, int dot, int gap, int pitch, double ratio, int tint) {
+        int step = dot + gap;
+        int columns = (w + gap) / step;
+        if (columns <= 0) return;
+        int lit = (int) Math.round(normalize(ratio) * columns * 2);
+        int matrixW = columns * step - gap;
+        int matrixH = dot + step;
+        int on = PixelDigitRenderer.brighten(tint, 0.08f);
+        int core = PixelDigitRenderer.brighten(tint, 0.45f);
+        int off = CrtPanelText.darkCell(tint, 0f);
+        int reflected = CrtPanelText.darkCell(tint, CrtPanelText.reflectedLight());
+        GuiDraw.drawRect(x - 1, y - 1, matrixW + 2, matrixH + 2, 0x4D020405);
+        DisplayPixelSurface.draw(x, y, matrixW, matrixH, Math.min(pitch, gap), () -> {
+            for (int col = 0; col < columns; col++) {
+                for (int row = 0; row < 2; row++) {
+                    int px = x + col * step;
+                    int py = y + row * step;
+                    boolean active = col * 2 + row < lit;
+                    boolean nearLit = col * 2 + 1 - row < lit || (col > 0 && (col - 1) * 2 + row < lit);
+                    GuiDraw.drawRect(px, py, dot, dot, active ? on : (nearLit ? reflected : off));
+                    if (active && dot >= 2) GuiDraw.drawRect(px, py, dot - gap, dot - gap, core);
                 }
             }
+        });
+    }
+
+    private void drawGraphLane(int x, int y, int w, int h, int phosphor) {
+        int axes = PixelDigitRenderer.withAlpha(phosphor, 0x53);
+        int reticle = PixelDigitRenderer.withAlpha(phosphor, 0x28);
+        GuiDraw.drawRect(x, y, 1, h, axes);
+        GuiDraw.drawRect(x, y + h - 1, w, 1, axes);
+        for (int gy = y + 2; gy < y + h - 2; gy += Math.max(4, (h - 5) / 3)) {
+            GuiDraw.drawRect(x + 1, gy, 2, 1, axes);
+            for (int gx = x + 5; gx < x + w - 1; gx += 5) GuiDraw.drawRect(gx, gy, 1, 1, reticle);
         }
+        drawBottomGraph(x + 3, y + 2, w - 4, h - 4, PixelDigitRenderer.darken(phosphor, 0.78f));
     }
 
     private void drawBottomGraph(int x, int y, int w, int h, int phosphor) {
-        if (w < 12 || h < 8) return;
+        GuiDraw.drawRect(x, y + h / 2, w, 1, PixelDigitRenderer.withAlpha(phosphor, 0x24));
         double[] data = samplesSupplier != null ? samplesSupplier.get() : null;
         if (data == null || data.length == 0) return;
 
-        // Dashed horizontal midline
-        for (int dx = x; dx < x + w - 4; dx += 4) {
-            GuiDraw.drawRect(dx, y + h / 2, 2, 1, PixelDigitRenderer.withAlpha(phosphor, 0x2A));
+        if (mode == MfdMode.SPECTRUM) {
+            int n = Math.min(data.length, Math.max(1, w / 4));
+            int fill = PixelDigitRenderer.withAlpha(phosphor, 0xA0);
+            for (int i = 0; i < n; i++) {
+                int index = n == 1 ? 0 : (int) ((long) i * (data.length - 1) / (n - 1));
+                double value = data[index];
+                if (!Double.isFinite(value)) continue;
+                int bh = (int) Math.round(normalize(value) * (h - 1));
+                if (bh == 0) continue;
+                int bx = x + i * w / n;
+                int bw = x + (i + 1) * w / n - bx - 2;
+                GuiDraw.drawRect(bx, y + h - bh, bw, bh, fill);
+                GuiDraw.drawRect(bx, y + h - bh, bw, 1, phosphor);
+            }
+            return;
         }
 
-        if (mode == MfdMode.SPECTRUM) {
-            int n = data.length;
-            int gap = 2;
-            int bw = Math.max(4, (w - gap * (n - 1)) / n);
-            for (int i = 0; i < n; i++) {
-                int bx = x + i * (bw + gap);
-                if (bx + bw > x + w) break;
-                double v = Math.max(0.08, Math.min(1.0, data[i]));
-                int bh = Math.max(3, (int) Math.round(v * h));
-                PixelDigitRenderer.drawDitherStrip(
-                    bx,
-                    y + h - bh,
-                    bw,
-                    bh,
-                    PixelDigitRenderer.withAlpha(phosphor, 0xCC),
-                    PixelDigitRenderer.withAlpha(phosphor, 0x88),
-                    2);
-                GuiDraw.drawRect(bx, y + h - bh, bw, 2, PixelDigitRenderer.brighten(phosphor, 0.45f));
+        int prevX = -1;
+        int prevY = -1;
+        for (int i = 0; i < data.length; i++) {
+            double value = data[i];
+            if (!Double.isFinite(value)) {
+                prevX = -1;
+                continue;
             }
-        } else {
-            // Chunky 2px stepped pixel oscilloscope trace + 2x2 pixel-dithered area underfill!
-            int prevX = -1;
-            int prevY = -1;
-            int n = data.length;
-            int fillCol = PixelDigitRenderer.withAlpha(phosphor, 0x2C);
-            for (int i = 0; i < n; i++) {
-                double v = Math.max(0.0, Math.min(1.0, data[i]));
-                int px = x + (n == 1 ? w / 2 : i * (w - 4) / (n - 1));
-                int py = y + h - 2 - (int) Math.round(v * (h - 4));
-                if (prevX >= 0) {
-                    // Dithered pixel underfill column between prevX and px
-                    int midH = Math.max(1, (y + h) - ((prevY + py) / 2));
-                    PixelDigitRenderer.drawDitherStrip(
-                        prevX,
-                        (prevY + py) / 2,
-                        Math.max(2, px - prevX),
-                        midH,
-                        fillCol,
-                        0x00000000,
-                        2);
-                    // Chunky 2px pixel line!
-                    V7ModuleSkinAssets.drawPixelLine(prevX, prevY, px, py, phosphor, 2);
-                }
-                prevX = px;
-                prevY = py;
-            }
-            if (prevX >= 0) {
-                GuiDraw.drawRect(prevX - 2, prevY - 2, 5, 5, PixelDigitRenderer.withAlpha(phosphor, 0x55));
-                GuiDraw.drawRect(prevX - 1, prevY - 1, 3, 3, PixelDigitRenderer.brighten(phosphor, 0.55f));
-            }
+            int px = x + 2 + (data.length == 1 ? (w - 4) / 2 : (int) ((long) i * (w - 5) / (data.length - 1)));
+            int py = y + h - 3 - (int) Math.round(normalize(value) * (h - 5));
+            if (prevX >= 0) V7ModuleSkinAssets.drawPixelLine(prevX, prevY, px, py, phosphor, 2);
+            else GuiDraw.drawRect(px - 1, py - 1, 2, 2, phosphor);
+            prevX = px;
+            prevY = py;
         }
+        if (prevX >= 0) {
+            GuiDraw.drawRect(prevX - 2, prevY - 2, 5, 5, PixelDigitRenderer.withAlpha(phosphor, 0x42));
+            GuiDraw.drawRect(prevX - 1, prevY - 1, 3, 3, PixelDigitRenderer.brighten(phosphor, 0.45f));
+        }
+    }
+
+    private static double normalize(double ratio) {
+        return Math.max(0.0, Math.min(1.0, ratio));
     }
 
     private static String safe(String s) {

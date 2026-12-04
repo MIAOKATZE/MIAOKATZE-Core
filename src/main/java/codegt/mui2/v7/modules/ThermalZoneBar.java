@@ -33,6 +33,11 @@ public final class ThermalZoneBar extends Widget<ThermalZoneBar> {
     private DoubleSupplier targetRatioSupplier = () -> -1.0;
     private Supplier<String> zoneLabelSupplier = () -> "";
 
+    private double displayedRatio = Double.NaN;
+    private long lastFrameMs;
+    private String lastValueText = "";
+    private long valueChangedAtMs;
+
     public ThermalZoneBar(UiSkin.Context skin, String name) {
         this.skin = skin;
         name(name);
@@ -84,16 +89,40 @@ public final class ThermalZoneBar extends Widget<ThermalZoneBar> {
         // Subtle 2x2 pixel texture strip on bottom frame edge
         PixelDigitRenderer.drawDitherStrip(3, h - 4, w - 6, 2, 0x22000000, 0x00000000, 2);
 
-        double ratio = Math.max(0.0, Math.min(1.0, ratioSupplier.getAsDouble()));
+        double targetVal = Math.max(0.0, Math.min(1.0, ratioSupplier.getAsDouble()));
+        long now = V8MotionClock.nowMs();
+        if (!Double.isFinite(displayedRatio) || lastFrameMs == 0L || V8MotionClock.isPinned()) {
+            displayedRatio = targetVal;
+        } else {
+            float dt = Math.min(0.25f, Math.max(0.001f, (now - lastFrameMs) * 0.001f));
+            displayedRatio += (targetVal - displayedRatio) * (1.0 - Math.exp(-dt * 10.0));
+        }
+        lastFrameMs = now;
+        double ratio = displayedRatio;
+
+        String valText = safe(valueTextSupplier.get());
+        if (lastValueText.isEmpty()) {
+            lastValueText = valText;
+        } else if (!valText.equals(lastValueText)) {
+            lastValueText = valText;
+            valueChangedAtMs = now;
+        }
+        float valFlash = 0f;
+        if (valueChangedAtMs > 0L) {
+            float age = V8MotionClock.elapsedScaledMs(valueChangedAtMs);
+            if (age >= 0f && age < 220f) valFlash = 1f - V8MotionClock.easeOutCubic(age / 220f);
+        }
+
         int zoneColor = ratio < 0.22 ? 0xFF56C8FF
             : (ratio < 0.62 ? 0xFF42E088 : (ratio < 0.84 ? 0xFFFFB838 : 0xFFFF4D48));
+        float hotBreath = ratio >= 0.72 ? V8MotionClock.breath(1300L, 0.84f, 1.0f, 0L) : 1.0f;
 
         int pad = 5;
         int readoutW = Math.min(64, Math.max(46, w / 4));
         int leftW = w - pad * 2 - readoutW - 5;
 
         // Top line: indicator pip + title (left) + zone status pill (right)
-        GuiDraw.drawRect(pad, 5, 3, 3, zoneColor);
+        GuiDraw.drawRect(pad, 5, 3, 3, PixelDigitRenderer.brighten(zoneColor, valFlash * 0.45f));
         GuiDraw.drawRect(pad, 5, 1, 1, 0xCCFFFFFF);
         String zoneLbl = zoneLabelSupplier.get();
         UiBehaviors.drawFittedSingleLine(
@@ -129,16 +158,17 @@ public final class ThermalZoneBar extends Widget<ThermalZoneBar> {
             PixelDigitRenderer.withAlpha(tk.bevelLight, 0x44),
             0xFF0B1016,
             true);
-        V8HardwareShaders.drawLampBloom(rx, 3, readoutW, h - 6, zoneColor, 0.34f, 2.0f);
-        GuiDraw.drawRect(rx + 2, 6, 2, Math.max(4, h - 12), zoneColor);
+        V8HardwareShaders
+            .drawLampBloom(rx, 3, readoutW, h - 6, zoneColor, (0.34f * hotBreath) + valFlash * 0.35f, 2.0f);
+        GuiDraw.drawRect(rx + 2, 6, 2, Math.max(4, h - 12), PixelDigitRenderer.brighten(zoneColor, valFlash * 0.45f));
         GuiDraw.drawRect(rx + 2, 6, 1, 2, 0xBBFFFFFF);
         UiBehaviors.drawFittedSingleLine(
-            safe(valueTextSupplier.get()),
+            valText,
             rx + 5,
             4,
             readoutW - 8,
             h - 8,
-            PixelDigitRenderer.brighten(zoneColor, 0.20f),
+            PixelDigitRenderer.brighten(zoneColor, 0.20f + valFlash * 0.25f),
             false,
             Alignment.Center);
 

@@ -16,6 +16,7 @@ import com.cleanroommc.modularui.widget.Widget;
 import com.miaokatze.miaoui.skin.UiSkin;
 
 import codegt.mui2.v7.modules.V8ControlGlyphs;
+import codegt.mui2.v7.modules.V8ControlSurfaces;
 
 /** Low-level tinted 12x12 pixel icon renderer, sculpted Neko ear silhouette helper and custom-draw canvas. */
 public final class MiaoDraw {
@@ -80,23 +81,19 @@ public final class MiaoDraw {
      * Renders ONLY on skins with hasEarSilhouette() (i.e. NEKO); other 4 skins remain clean material frames.
      */
     public static void drawNekoEars(UiSkin skin, int leftX, int rightX, int topY) {
+        drawNekoEars(null, skin, leftX, rightX, topY);
+    }
+
+    public static void drawNekoEars(GuiContext context, UiSkin skin, int leftX, int rightX, int topY) {
         if (!skin.decor()
             .hasEarSilhouette()) return;
+        if (skin.isV8()) {
+            V8ControlSurfaces.drawAnimatedEarPair(context, skin, leftX, rightX, topY);
+            return;
+        }
         UITexture ear = skin.decor()
             .earCap();
         if (ear == null) return;
-        if (skin.isV8()) {
-            ear.draw(null, leftX, topY, 14, 8, null);
-            GL11.glPushMatrix();
-            try {
-                GL11.glTranslatef(rightX + 14, topY, 0);
-                GL11.glScalef(-1, 1, 1);
-                ear.draw(null, 0, 0, 14, 8, null);
-            } finally {
-                GL11.glPopMatrix();
-            }
-            return;
-        }
         drawTextureQuad(ear, leftX, topY, 14, 8, 1f, 1f, 1f, 1f, false);
         drawTextureQuad(ear, rightX, topY, 14, 8, 1f, 1f, 1f, 1f, true);
     }

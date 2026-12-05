@@ -39,6 +39,7 @@ import codegt.mui2.v7.modules.PixelScrollFrame;
 import codegt.mui2.v7.modules.RadialWheelAppearance;
 import codegt.mui2.v7.modules.ThermalZoneBar;
 import codegt.mui2.v7.modules.TrafficLedDisplay;
+import codegt.mui2.v7.modules.V7ModuleSkinAssets;
 import codegt.mui2.v7.modules.V8ControlSurfaces;
 import codegt.mui2.v7.modules.V8HardwareShaders;
 import codegt.mui2.v7.modules.VfdSegmentDisplay;
@@ -92,6 +93,18 @@ public final class MiaoUiContracts {
                     "Native theme isolation");
 
                 UiSkin.Context context = new UiSkin.Context(v8);
+                V7ModuleSkinAssets.Tokens classic = V7ModuleSkinAssets.tokens(new UiSkin.Context(base));
+                V7ModuleSkinAssets.Tokens mounted = V7ModuleSkinAssets.tokens(context);
+                if (base == BuiltinSkins.NEKO) {
+                    require(classic.surfaceBg == 0xFFFFF5D4 && classic.insetBg == 0xFFEBD29A, "Classic Neko paper");
+                    require(
+                        mounted.surfaceBg == 0xFFE4D7B7 && mounted.insetBg == 0xFFD3BE96
+                            && mounted.accent == 0xFF85490C
+                            && mounted.textMuted == 0xFF66421D,
+                        "V9 Neko paper and ink");
+                } else {
+                    require(classic == mounted, "Shared palette for " + base.id());
+                }
                 ItemSlot item = new ItemSlot();
                 PhantomItemSlot pattern = new PhantomItemSlot();
                 FluidSlot fluid = new FluidSlot();

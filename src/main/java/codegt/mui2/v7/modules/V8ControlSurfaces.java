@@ -142,7 +142,7 @@ public final class V8ControlSurfaces {
                         + "/"
                         + kind.name()
                             .toLowerCase(Locale.ROOT));
-                return new PixelSurface(id, key, kind, V7ModuleSkinAssets.tokens(skin), 0, 0, 1, 1)
+                return new PixelSurface(id, key, kind, V7ModuleSkinAssets.v8Tokens(skin), 0, 0, 1, 1)
                     .register(key.toString());
             });
     }
@@ -151,7 +151,7 @@ public final class V8ControlSurfaces {
     public static IDrawable buttonFace(UiSkin.Context skin, ButtonWidget<?> owner, BooleanSupplier available,
         BooleanSupplier selected, DomainIconButton.KeyTone tone) {
         return (context, x, y, w, h, theme) -> drawButton(
-            V7ModuleSkinAssets.tokens(skin),
+            V7ModuleSkinAssets.v8Tokens(skin),
             x,
             y,
             w,
@@ -165,7 +165,7 @@ public final class V8ControlSurfaces {
 
     /** Keep the native document, selection and key handlers while drawing the active V8 input face. */
     public static <W extends BaseTextFieldWidget<W>> W skinInput(UiSkin.Context skin, W field) {
-        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.tokens(skin);
+        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.v8Tokens(skin);
         field.disableHoverBackground();
         field.background((context, x, y, w, h, theme) -> {
             field.setTextColor(field.isEnabled() ? colors.textPrimary : colors.textDisabled);
@@ -186,7 +186,7 @@ public final class V8ControlSurfaces {
     /** Renders a linear meter from the widget's existing animated value and semantic fill colors. */
     public static void progressBar(UiSkin.Context skin, int x, int y, int w, int h, float fraction, int fill,
         int shade) {
-        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.tokens(skin);
+        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.v8Tokens(skin);
         paint(V7ModuleSkinAssets.normalizeSkinId(skin), colors, Surface.PROGRESS_TRACK, x, y, w, h);
         int pad = h >= 7 ? 2 : 1;
         int innerWidth = Math.max(0, w - 2 * pad);
@@ -334,9 +334,14 @@ public final class V8ControlSurfaces {
             || surface == Surface.BUTTON_SUCCESS_HOVER;
 
         // Distinct raised keycap face clearly separated from both panel body & recessed input wells!
-        int normalFace = colors.light ? PixelDigitRenderer.brighten(colors.surfaceBg, 0.34f)
-            : PixelDigitRenderer.brighten(colors.surfaceBg, 0.14f);
-        int face = hover ? PixelDigitRenderer.brighten(normalFace, colors.light ? 0.38f : 0.17f) : normalFace;
+        float normalLift = colors.light ? 0.34f : 0.14f;
+        float hoverLift = colors.light ? 0.38f : 0.17f;
+        if (colors == V7ModuleSkinAssets.V9_NEKO) {
+            normalLift = 0.20f;
+            hoverLift = 0.18f;
+        }
+        int normalFace = PixelDigitRenderer.brighten(colors.surfaceBg, normalLift);
+        int face = hover ? PixelDigitRenderer.brighten(normalFace, hoverLift) : normalFace;
         int rim = hover ? colors.accentBright : colors.bevelLight;
         int skirt = colors.bevelDark;
         int outline = colors.outline;
@@ -567,7 +572,9 @@ public final class V8ControlSurfaces {
         boolean readOnly = surface == Surface.INPUT_READ_ONLY;
 
         int wellBg;
-        if (colors.light) {
+        if (focused && colors == V7ModuleSkinAssets.V9_NEKO) {
+            wellBg = PixelDigitRenderer.brighten(colors.surfaceBg, 0.16f);
+        } else if (colors.light) {
             wellBg = readOnly ? PixelDigitRenderer.darken(colors.insetBg, 0.92f)
                 : (focused ? 0xFFFFFCF0 : PixelDigitRenderer.darken(colors.insetBg, 0.98f));
         } else {

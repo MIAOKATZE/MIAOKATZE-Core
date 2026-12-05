@@ -166,35 +166,10 @@ public final class V7ModuleSkinAssets {
     private static final Map<String, SkinSet> CACHE = new HashMap<String, SkinSet>();
     private static final Map<String, SkinSet> V8_CACHE = new HashMap<String, SkinSet>();
     private static final Map<String, Tokens> TOKENS = new HashMap<String, Tokens>();
+    static final Tokens V9_NEKO = nekoPalette(0xFFF1D99B, 0xFFE4D7B7, 0xFFD3BE96, 0xFF85490C, 0xFF66421D);
 
     static {
-        TOKENS.put(
-            "neko",
-            new Tokens(
-                true,
-                0xFF4A280A,
-                0xFFFFEBAA,
-                0xFFA46418,
-                0xFFFFF5D4,
-                0xFFEBD29A,
-                0xFFFFF8DC,
-                0x55986E34,
-                0xFF5A3412,
-                0xFFD47A10,
-                0xFFFFB82E,
-                0xFFC85408,
-                0xFF2878A8,
-                0xFFC93B2B,
-                0xFF3E6FB0,
-                0xFF2E8FAE,
-                0xFF341A06,
-                0xFF6B461E,
-                0xFF70583A,
-                0xE6341C08,
-                0xFFFFF0C2,
-                0xDD382412,
-                0xEEB8781C,
-                0xFFE8A428));
+        TOKENS.put("neko", nekoPalette(0xFFFFEBAA, 0xFFFFF5D4, 0xFFEBD29A, 0xFFD47A10, 0xFF6B461E));
         TOKENS.put(
             "scifi",
             new Tokens(
@@ -307,6 +282,34 @@ public final class V7ModuleSkinAssets {
 
     private V7ModuleSkinAssets() {}
 
+    private static Tokens nekoPalette(int bevelLight, int surfaceBg, int insetBg, int accent, int textMuted) {
+        return new Tokens(
+            true,
+            0xFF4A280A,
+            bevelLight,
+            0xFFA46418,
+            surfaceBg,
+            insetBg,
+            0xFFFFF8DC,
+            0x55986E34,
+            0xFF5A3412,
+            accent,
+            0xFFFFB82E,
+            0xFFC85408,
+            0xFF2878A8,
+            0xFFC93B2B,
+            0xFF3E6FB0,
+            0xFF2E8FAE,
+            0xFF341A06,
+            textMuted,
+            0xFF70583A,
+            0xE6341C08,
+            0xFFFFF0C2,
+            0xDD382412,
+            0xEEB8781C,
+            0xFFE8A428);
+    }
+
     public static String normalizeSkinId(UiSkin.Context skin) {
         if (skin == null || skin.skin() == null
             || skin.skin()
@@ -326,7 +329,13 @@ public final class V7ModuleSkinAssets {
     }
 
     public static Tokens tokens(UiSkin.Context skin) {
-        return TOKENS.get(normalizeSkinId(skin));
+        return V8ControlSurfaces.isMounted(skin) ? v8Tokens(skin) : TOKENS.get(normalizeSkinId(skin));
+    }
+
+    // V8Skins builds its surfaces before the opt-in skin exists, using a context with the base skin's ID.
+    static Tokens v8Tokens(UiSkin.Context skin) {
+        String id = normalizeSkinId(skin);
+        return "neko".equals(id) ? V9_NEKO : TOKENS.get(id);
     }
 
     /** Chunky 2px Bresenham pixel line used by charts, node edges, and wheel spokes. */

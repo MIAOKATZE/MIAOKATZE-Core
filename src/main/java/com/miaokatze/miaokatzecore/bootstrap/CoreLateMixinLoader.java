@@ -30,10 +30,14 @@ public final class CoreLateMixinLoader implements ILateMixinLoader {
             return Collections.emptyList();
         }
         List<String> mixins = new ArrayList<>();
+        if (loadedMods.contains("modularui2")) mixins.addAll(
+            Arrays.asList(
+                "typography.MixinPanelTheme",
+                "typography.MixinPanelPainter",
+                "typography.MixinChildPanelPainter"));
         if (loadedMods.contains("betterquesting"))
             mixins.addAll(Arrays.asList("bq.MixinNetQuestSync", "bq.MixinNetChapterSync"));
-        if (loadedMods.contains("chromatictooltips"))
-            mixins.addAll(Arrays.asList("tooltip.MixinTooltipHandler"));
+        if (loadedMods.contains("chromatictooltips")) mixins.addAll(Arrays.asList("tooltip.MixinTooltipHandler"));
         return mixins;
     }
 }

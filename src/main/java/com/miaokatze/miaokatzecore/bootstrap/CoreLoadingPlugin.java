@@ -33,6 +33,7 @@ public final class CoreLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLo
         List<String> mixins = new ArrayList<>(
             Arrays.asList(
                 "render.TessellatorAccessor",
+                "typography.MixinUnicodeFont",
                 "render.MixinTessellatorCapture",
                 "camera.MixinEntityRenderer",
                 "camera.MixinRenderGlobal",
@@ -45,6 +46,10 @@ public final class CoreLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLo
                 "camera.MixinAngelicaChunkRenderer",
                 "camera.slice.shader.MixinSliceShaderReload"));
         // Probe the resource without loading an optional renderer class during early bootstrap.
+        if (getClass().getClassLoader()
+            .getResource("com/gtnewhorizons/angelica/client/font/BatchingFontRenderer.class") != null) {
+            mixins.add("typography.MixinBatchedFont");
+        }
         if (getClass().getClassLoader()
             .getResource("com/gtnewhorizons/angelica/rendering/FpsReducer.class") != null) {
             mixins.add("camera.MixinAngelicaFpsReducer");

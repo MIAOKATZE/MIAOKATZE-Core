@@ -340,7 +340,8 @@ public final class DualAxisHistoryChart extends Widget<DualAxisHistoryChart> imp
                     9,
                     tk.seriesPrimary,
                     !tk.light,
-                    Alignment.CenterRight);
+                    Alignment.CenterRight,
+                    false);
             }
             if (rightAxis != null && rn >= 2) {
                 int width = w - right - 5;
@@ -353,7 +354,8 @@ public final class DualAxisHistoryChart extends Widget<DualAxisHistoryChart> imp
                     9,
                     tk.seriesSecondary,
                     !tk.light,
-                    Alignment.CenterLeft);
+                    Alignment.CenterLeft,
+                    false);
             }
         }
 
@@ -572,7 +574,7 @@ public final class DualAxisHistoryChart extends Widget<DualAxisHistoryChart> imp
     }
 
     private static int axisMargin(AxisTicks ticks, int minimum, int limit) {
-        return ticks == null || !ticks.adaptive ? minimum : Math.max(minimum, Math.min(limit, ticks.width + 7));
+        return ticks == null ? minimum : Math.max(minimum, Math.min(limit, ticks.width + 8));
     }
 
     private static String tickValue(AxisSpec axis, AxisTicks ticks, int index, int available) {

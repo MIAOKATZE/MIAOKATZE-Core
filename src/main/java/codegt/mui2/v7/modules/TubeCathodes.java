@@ -623,6 +623,8 @@ final class TubeCathodes {
         }
 
         void addPaths(float[][] paths, float x, float y, float w, float h, float radius, float strength) {
+            // Keep the wire's round halo inside the counter of a tiny digit such as 0 or 8.
+            float spread = Math.max(.4f, Math.min(1f, Math.min(w, h) / 12f));
             for (float[] path : paths) {
                 for (int p = 2; p < path.length; p += 2) {
                     addCapsule(
@@ -631,7 +633,7 @@ final class TubeCathodes {
                         x + path[p] * w,
                         y + path[p + 1] * h,
                         radius,
-                        1f,
+                        spread,
                         strength);
                 }
             }

@@ -104,6 +104,8 @@ public final class SplitFlapCounter extends Widget<SplitFlapCounter> {
         while (before >= 0 || after >= 0) {
             int oldDigit = before < 0 ? 0 : previous.charAt(before--) - '0';
             int newDigit = after < 0 ? 0 : next.charAt(after--) - '0';
+            if (oldDigit == ReadoutText.FIGURE_SPACE - '0') oldDigit = 0;
+            if (newDigit == ReadoutText.FIGURE_SPACE - '0') newDigit = 0;
             if (oldDigit < 0 || oldDigit > 9 || newDigit < 0 || newDigit > 9) return false;
             if ((oldDigit + carry) % 10 != newDigit) return false;
             carry = (oldDigit + carry) / 10;
@@ -118,7 +120,8 @@ public final class SplitFlapCounter extends Widget<SplitFlapCounter> {
 
     /** Draws at the current GUI origin for a native container that owns its slots and pointer events. */
     public void drawFace(int w, int h) {
-        if (w < 54 || h < 28) return;
+        if (w < 20 || h < 12) return;
+        boolean mini = h < 32 || w < 54;
 
         V7ModuleSkinAssets.Tokens tk = V7ModuleSkinAssets.tokens(skin);
         PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, 0xFF0A0D12, tk.accentBright, false);
@@ -129,23 +132,28 @@ public final class SplitFlapCounter extends Widget<SplitFlapCounter> {
             UiBehaviors.drawFittedSingleLine(title, 6, 4, w - 12, 9, 0xFFDDE3EC, false, Alignment.CenterLeft);
         }
 
-        String text = displayValue(
-            ReadoutText.of(valueSupplier.get(), unitSupplier.get())
-                .onFace());
+        ReadoutText reading = ReadoutText.of(valueSupplier.get(), unitSupplier.get());
+        String text = displayValue((mini ? reading.miniField() : reading).onFace());
         syncFlips(text);
 
         int n = text.length();
-        int padX = 6;
-        int availY = hasTitle ? 15 : 5;
+        int padX = mini ? 3 : 6;
+        int availY = hasTitle ? 15 : (mini ? 2 : 5);
         int availW = w - padX * 2;
         int cellsW = availW;
-        int availH = h - availY - 5;
-        int gap = Math.min(cellsW >= n * 19 ? 3 : 2, Math.max(0, (cellsW - n * 8) / Math.max(1, n - 1)));
-        int flapW = Math.min(26, (cellsW - gap * (n - 1)) / n);
+        int availH = h - availY - (mini ? 3 : 5);
+        int gapWidth = PixelDigitRenderer.bezelDetailWidth(w, h) - padX * 2;
+        int gap = Math.min(gapWidth >= n * 19 ? 3 : 2, Math.max(0, (cellsW - n * 8) / Math.max(1, n - 1)));
+        int spaces = 0;
+        if (mini) for (int i = 0; i < n; i++) if (text.charAt(i) == ' ') spaces++;
+        int leaves = n - spaces;
+        int spacer = 2;
+        int flapW = Math.min(26, (cellsW - gap * (n - 1) - spaces * spacer) / Math.max(1, leaves));
+        if (mini) flapW = Math.min(flapW, Math.max(7, Math.round(availH / 1.48f)));
         boolean drawLeaves = flapW >= 7;
         int flapH = Math.min(availH, drawLeaves ? Math.round(flapW * 1.48f) : 20);
         int flapY = availY + (availH - flapH) / 2;
-        int totalW = drawLeaves ? n * flapW + gap * (n - 1) : cellsW;
+        int totalW = drawLeaves ? leaves * flapW + spaces * spacer + gap * (n - 1) : cellsW;
         int startX = padX + (availW - totalW) / 2;
 
         // Recessed mechanical carousel housing behind all flaps
@@ -153,6 +161,7 @@ public final class SplitFlapCounter extends Widget<SplitFlapCounter> {
         GuiDraw.drawBorderInsideXYWH(startX - 3, flapY - 2, totalW + 6, flapH + 4, 0xFF1F2630);
 
         if (drawLeaves) {
+            final int tileW = flapW;
             int pitch = DisplayPixelSurface.pitch(w, h);
             DisplayPixelSurface.draw(
                 startX,
@@ -160,23 +169,37 @@ public final class SplitFlapCounter extends Widget<SplitFlapCounter> {
                 totalW,
                 flapH + 1,
                 pitch,
-                () -> drawLeaves(text, startX, flapY, flapW, flapH, gap, pitch));
+                () -> drawLeaves(text, startX, flapY, tileW, flapH, gap, pitch, mini, spacer));
         } else {
             ReadoutText
                 .drawFaceText(text, startX, flapY, totalW, flapH, 0xFFF7F3E8, ReadoutText.Face.FLAP, Alignment.Center);
         }
     }
 
-    private void drawLeaves(String text, int x, int y, int w, int h, int gap, int pitch) {
+    private void drawLeaves(String text, int x, int y, int w, int h, int gap, int pitch, boolean mini, int spacer) {
+        int accent = text.length() - 1;
+        if (mini) {
+            for (int j = accent; j >= 0; j--) {
+                if (Character.isDigit(text.charAt(j))) {
+                    accent = j;
+                    break;
+                }
+            }
+        }
         for (int i = 0; i < text.length(); i++) {
             char ch = text.charAt(i);
+            if (mini && ch == ' ') {
+                x += spacer + gap;
+                continue;
+            }
             Flip flip = flips[i];
             boolean hasPrevious = flip != null;
             char previous = hasPrevious ? flip.previous : ch;
             float elapsed = hasPrevious ? V8MotionClock.elapsedScaledMs(flip.start) - flip.delayMs : FLIP_MS;
             char face = elapsed <= 0f ? previous : ch;
-            boolean accentFlap = highlightLastFlap && i == text.length() - 1 && text.length() >= 2 && ch != '%';
-            drawFlapTile(x + i * (w + gap), y, w, h, pitch, face, previous, elapsed, accentFlap);
+            boolean accentFlap = highlightLastFlap && i == accent && text.length() >= 2 && ch != '%';
+            drawFlapTile(x, y, w, h, pitch, face, previous, elapsed, accentFlap);
+            x += w + gap;
         }
     }
 

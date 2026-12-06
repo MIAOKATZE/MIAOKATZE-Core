@@ -4,13 +4,8 @@
 package codegt.mui2.v7.modules;
 
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import org.lwjgl.opengl.GL11;
@@ -18,12 +13,11 @@ import org.lwjgl.opengl.GL11;
 import com.cleanroommc.modularui.widget.sizer.Area;
 import com.miaokatze.miaoui.core.UiClock;
 
-/** Solid LCD strokes and the optical segments used by the LED and VFD displays. */
+/** Optical segments shared by the LED and VFD displays. */
 final class SegmentReadout {
 
     enum Face {
 
-        LCD(0.64f, 112, 9),
         LED(0.58f, 52, 10),
         VFD(0.49f, 52, 11);
 
@@ -61,9 +55,6 @@ final class SegmentReadout {
         TOP | LEFT_TOP | MID | RIGHT_BOTTOM | BOTTOM, TOP | LEFT_TOP | LEFT_BOTTOM | BOTTOM | RIGHT_BOTTOM | MID,
         TOP | RIGHT_TOP | RIGHT_BOTTOM, 0xFF, TOP | LEFT_TOP | MID | RIGHT_TOP | RIGHT_BOTTOM | BOTTOM };
     private static final int[] DIGIT_ELECTRODES = { TOP, RIGHT_TOP, RIGHT_BOTTOM, BOTTOM, LEFT_BOTTOM, LEFT_TOP, MID };
-    private static final int LCD_FRAME_X = 4;
-    private static final int LCD_FRAME_Y = 3;
-
     private static final float DIAG = 0.70710678f;
     private static final float[] CIRCLE_X = { 1, DIAG, 0, -DIAG, -1, -DIAG, 0, DIAG };
     private static final float[] CIRCLE_Y = { 0, DIAG, 1, DIAG, 0, -DIAG, -1, -DIAG };
@@ -72,8 +63,8 @@ final class SegmentReadout {
     // luminous shape is drawn in decreasing radii to keep the segment and its sharp core distinct.
     private static final float[] HALO_RADIUS = { 6.75f, 5f, 3.5f, 2.3f, 1.15f };
     private static final float[] HALO_WEIGHT = { 0.12f, 0.19f, 0.29f, 0.43f, 0.64f };
-    private static final float NEAR_ALPHA_LED = 151f;
-    private static final float NEAR_ALPHA_VFD = 170f;
+    private static final float NEAR_ALPHA_LED = 183f;
+    private static final float NEAR_ALPHA_VFD = 191f;
     private static final int HALO_LEVELS = 31;
     private static final Map<HaloKey, HaloMask> HALO_MASKS = new LinkedHashMap<HaloKey, HaloMask>(32, 0.75f, true) {
 
@@ -83,7 +74,6 @@ final class SegmentReadout {
         }
     };
     private static final ThreadLocal<byte[]> HALO_PIXELS = new ThreadLocal<>();
-    private static final Electrode[][] LCD_DIGITS = digitSizes(Face.LCD);
     private static final Electrode[][] LED_DIGITS = digitSizes(Face.LED);
 
     private SegmentReadout() {}
@@ -100,10 +90,19 @@ final class SegmentReadout {
         if (layout == null) {
             surface.accept(NO_GLYPHS);
             int inset = face == Face.VFD ? 2 : 0;
-            drawScaledLine(face, text, x + inset, y + inset, w - 2 * inset, h - 2 * inset, color, sweep);
+            drawScaledLine(
+                face,
+                text,
+                x + inset,
+                y + inset,
+                w - 2 * inset,
+                h - 2 * inset,
+                color,
+                sweep,
+                haloBounds == null ? new Area(x, y, w, h) : haloBounds);
             return;
         }
-        Paint paint = new Paint(face, color, sweep, layout, null);
+        Paint paint = new Paint(face, color, sweep, layout);
         surface.accept(() -> drawBatch(() -> {
             if (paint.haloAlpha > 0) {
                 drawReadoutHalo(text, layout, paint, haloBounds == null ? new Area(x, y, w, h) : haloBounds);
@@ -113,35 +112,15 @@ final class SegmentReadout {
     }
 
     static void drawSignalHalo(float x, float y, float radius, int color, float intensity) {
-        int alpha = Math.round(NEAR_ALPHA_LED * UiClock.glowIntensity() * intensity);
+        int alpha = Math.round(151f * UiClock.glowIntensity() * intensity);
         if (alpha <= 0) return;
         drawBatch(() -> haloCircle(x, y, radius, 0f, color, alpha, 0.72f));
     }
 
-    static void drawLcd(LcdInk ink, ReadoutText supplied, int x, int y, int w, int h, int color,
-        BiConsumer<Area, Runnable> surface) {
-        String text = supplied.onFace();
-        int contentX = x + LCD_FRAME_X;
-        int contentY = y + LCD_FRAME_Y;
-        int contentW = w - 2 * LCD_FRAME_X;
-        int contentH = h - 2 * LCD_FRAME_Y;
-        Layout layout = fit(Face.LCD, text, contentX, contentY, contentW, contentH, 1);
-        if (layout == null && !text.isEmpty()) {
-            ink.clear();
-            surface.accept(new Area(x, y, w, h), NO_GLYPHS);
-            drawScaledLine(Face.LCD, text, contentX, contentY, contentW, contentH, color, 1f);
-            return;
-        }
-        long now = V8MotionClock.nowMs();
-        float motionSpeed = UiClock.motionSpeed();
-        ink.update(text, layout, x, y, w, h, now, motionSpeed);
-        Area glass = ink.glass(layout == null ? null : layout.lcdGlass());
-        if (glass == null) {
-            int blankW = Math.min(w, 32);
-            int blankH = Math.min(h, 15);
-            glass = new Area(x + (w - blankW) / 2, y + (h - blankH) / 2, blankW, blankH);
-        }
-        surface.accept(glass, () -> ink.draw(color, now, motionSpeed));
+    static boolean fitsMiniVfdAtFullHeight(String text, int w, int h, int pitch) {
+        Layout single = fit(Face.VFD, "8", 0, 0, w, h, pitch);
+        Layout reading = fit(Face.VFD, text, 0, 0, w, h, pitch);
+        return single != null && reading != null && reading.height == single.height;
     }
 
     private static Layout fit(Face face, String text, int x, int y, int w, int h, int pixelPitch) {
@@ -151,13 +130,14 @@ final class SegmentReadout {
         }
 
         boolean vfd = face == Face.VFD;
+        boolean shallowVfd = vfd && h <= 28;
         for (int height = Math.min(face.maxHeight, h); height >= face.minHeight; height--) {
-            float spill = vfd ? vfdSpillReach(height) : 0f;
+            float spill = vfd ? vfdFitInset(height) : 0f;
             // Allow for half-pixel segment alignment and leave a dark sample inside the glass rim.
-            int inset = vfd ? (int) Math.ceil(spill + (1 + pixelPitch) * 0.5f) : 0;
+            int inset = shallowVfd ? 2 : (vfd ? (int) Math.ceil(spill + (1 + pixelPitch) * 0.5f) : 0);
             if (height > h - 2 * inset) continue;
             int available = w - 2 * inset;
-            int charW = Math.round(height * face.aspect);
+            int charW = Math.round(height * (shallowVfd ? .68f : face.aspect));
             int gap = Math.max(2, Math.round(height * (vfd ? 0.12f : 0.075f)));
             int width = measure(face, text, charW, height, gap);
             if (width <= available) {
@@ -167,7 +147,8 @@ final class SegmentReadout {
         return null;
     }
 
-    private static void drawScaledLine(Face face, String text, int x, int y, int w, int h, int color, float sweep) {
+    private static void drawScaledLine(Face face, String text, int x, int y, int w, int h, int color, float sweep,
+        Area glass) {
         if (text.isEmpty() || w <= 0 || h <= 0) return;
         int height = 20;
         int cell = Math.round(height * face.aspect);
@@ -175,18 +156,22 @@ final class SegmentReadout {
         int width = measure(face, text, cell, height, gap);
         Layout line = new Layout(0, 0, cell, height, gap, width);
         float scale = Math.min(w / (float) width, h / (float) height);
+        float left = x + (w - width * scale) * .5f;
+        float top = y + (h - height * scale) * .5f;
         GL11.glPushMatrix();
         try {
-            GL11.glTranslatef(x + (w - width * scale) * .5f, y + (h - height * scale) * .5f, 0);
+            GL11.glTranslatef(left, top, 0);
             GL11.glScalef(scale, scale, 1f);
             drawBatch(() -> {
-                if (face == Face.LCD) {
-                    Set<Mark> marks = new LinkedHashSet<>();
-                    drawGlyphs(text, line, new Paint(face, color, sweep, line, marks));
-                    for (Mark mark : marks) mark.draw(color);
-                } else {
-                    drawGlyphs(text, line, new Paint(face, color, sweep, line, null));
+                Paint paint = new Paint(face, color, sweep, line);
+                if (glass != null && paint.haloAlpha > 0) {
+                    int gx = (int) Math.ceil((glass.x - left) / scale);
+                    int gy = (int) Math.ceil((glass.y - top) / scale);
+                    int right = (int) Math.floor((glass.x + glass.width - left) / scale);
+                    int bottom = (int) Math.floor((glass.y + glass.height - top) / scale);
+                    drawReadoutHalo(text, line, paint, new Area(gx, gy, right - gx, bottom - gy));
                 }
+                drawGlyphs(text, line, paint);
             });
         } finally {
             GL11.glPopMatrix();
@@ -210,13 +195,13 @@ final class SegmentReadout {
                 return Math.max(2, Math.round(height * 0.15f));
             case ',':
             case ':':
+                return Math.max(3, Math.round(height * .22f));
             case '°':
+                return Math.max(3, Math.round(height * .22f));
             case ' ':
-                return Math.max(3, Math.round(height * (c == ' ' ? .34f : .22f)));
+                return Math.max(3, Math.round(height * .34f));
             case '%':
-                return face == Face.LCD ? Math.max(4, Math.round(width * 0.78f)) : width + 1;
-            case 'M':
-                return face == Face.LCD ? width + Math.max(2, width / 5) : width;
+                return width + 1;
             case '+':
             case '−':
             case '–':
@@ -244,7 +229,7 @@ final class SegmentReadout {
         for (int i = 0; i < text.length();) {
             int c = text.codePointAt(i);
             int width = widthOf(paint.face, c, layout.charWidth, layout.height);
-            if (c != ' ') drawGlyph(c, x, layout.y, width, layout.height, paint);
+            if (c != ' ' && c != ReadoutText.FIGURE_SPACE) drawGlyph(c, x, layout.y, width, layout.height, paint);
             x += width;
             i += Character.charCount(c);
             if (i < text.length()) x += gapBetween(paint.face, c, text.codePointAt(i), layout.gap);
@@ -277,10 +262,16 @@ final class SegmentReadout {
             return;
         }
         if (digit || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z') {
-            int mask = digit ? DIGIT_MASKS[c - '0']
-                : c >= 'a' ? lowerSegments((char) c) : PixelDigitRenderer.vfd14Mask((char) c);
-            if (digit && paint.face != Face.LCD && paint.haloMask == null) {
+            int mask = digit ? DIGIT_MASKS[c - '0'] : emittingLetterMask((char) c);
+            if (digit && paint.haloMask == null) {
                 drawSegments(DIGIT_MASKS[8] & ~mask, x, y, w, h, paint, false);
+            }
+            if (paint.face == Face.LED && !digit) {
+                // All alphanumeric cells use the same six outside lenses as the numerals.
+                // A half waist (K, R) has its own lens. Only a complete waist uses the long lens.
+                int shared = (mask & 0x3f) | ((mask & MID) == MID ? MID : 0);
+                paint.miteredDigit(shared, x, y);
+                mask &= ~shared;
             }
             drawSegments(mask, x, y, w, h, paint, true);
         } else if (ReadoutText.SEGMENT_MARKS.indexOf(c) >= 0) {
@@ -302,64 +293,42 @@ final class SegmentReadout {
         }
     }
 
-    // Lowercase lights the same fourteen electrodes as capitals. The middle rail sets x-height.
-    private static int lowerSegments(char c) {
+    // LED-Segment-ASCII's fourteen-electrode font in this renderer's contact order.
+    // The mini glass wires k to the full left stem so its two arms stay visible.
+    private static final int[] EMITTING_UPPER = { 0x00f7, 0x038f, 0x0039, 0x030f, 0x0079, 0x0071, 0x00bd, 0x00f6,
+        0x0309, 0x001e, 0x2870, 0x0038, 0x0c36, 0x2436, 0x003f, 0x00f3, 0x203f, 0x20f3, 0x00ed, 0x0301, 0x003e, 0x1830,
+        0x3036, 0x3c00, 0x00ee, 0x1809 };
+    private static final int[] EMITTING_LOWER = { 0x0258, 0x2078, 0x00d8, 0x108e, 0x1058, 0x0ac0, 0x088e, 0x0270,
+        0x0200, 0x1110, 0x2870, 0x0030, 0x02d4, 0x0250, 0x00dc, 0x0470, 0x0886, 0x0050, 0x2088, 0x0078, 0x001c, 0x1010,
+        0x3014, 0x3c00, 0x018e, 0x1048 };
+
+    private static int emittingLetterMask(char c) {
+        // A half-cell bowl on the 14-segment font loses its counter at mini size (especially kPa and rpm).
+        // Use the existing full-width seven-segment alternative where the same outer contacts carry it.
         switch (c) {
             case 'a':
-                return TOP | RIGHT_TOP | MID | LEFT_BOTTOM | RIGHT_BOTTOM | BOTTOM;
+                return 0xdf;
             case 'b':
-                return LEFT_TOP | LEFT_BOTTOM | MID | RIGHT_BOTTOM | BOTTOM;
-            case 'c':
-                return MID | LEFT_BOTTOM | BOTTOM;
+                return 0xfc;
             case 'd':
-                return RIGHT_TOP | RIGHT_BOTTOM | MID | LEFT_BOTTOM | BOTTOM;
+                return 0xde;
             case 'e':
-                return TOP | LEFT_TOP | MID | LEFT_BOTTOM | BOTTOM | DIAGONAL_TOP_RIGHT;
-            case 'f':
-                return TOP | CENTER_TOP | CENTER_BOTTOM | MID_RIGHT;
+                return 0xfb;
             case 'g':
-                return TOP | LEFT_TOP | RIGHT_TOP | MID | RIGHT_BOTTOM | BOTTOM;
+                return 0xef;
             case 'h':
-                return LEFT_TOP | LEFT_BOTTOM | MID | RIGHT_BOTTOM;
-            case 'i':
-                return CENTER_BOTTOM;
-            case 'j':
-                return RIGHT_BOTTOM | BOTTOM;
-            case 'k':
-                return CENTER_TOP | CENTER_BOTTOM | DIAGONAL_TOP_RIGHT | DIAGONAL_BOTTOM_RIGHT;
-            case 'l':
-                return CENTER_TOP | CENTER_BOTTOM;
-            case 'm':
-                return LEFT_BOTTOM | MID | CENTER_BOTTOM | RIGHT_BOTTOM;
+                return 0xf4;
             case 'n':
-                return LEFT_BOTTOM | MID | RIGHT_BOTTOM;
-            case 'o':
-                return LEFT_BOTTOM | MID | RIGHT_BOTTOM | BOTTOM;
+                return 0xd4;
             case 'p':
-                return TOP | LEFT_TOP | RIGHT_TOP | MID | CENTER_BOTTOM;
+                return 0xf3;
             case 'q':
-                return TOP | LEFT_TOP | RIGHT_TOP | MID | RIGHT_BOTTOM;
-            case 'r':
-                return LEFT_BOTTOM | MID_LEFT;
+                return 0xe7;
             case 's':
-                return MID_RIGHT | DIAGONAL_BOTTOM_RIGHT | BOTTOM;
-            case 't':
-                return LEFT_TOP | LEFT_BOTTOM | MID | BOTTOM;
-            case 'u':
-                return LEFT_BOTTOM | RIGHT_BOTTOM | BOTTOM;
-            case 'v':
-                return LEFT_BOTTOM | DIAGONAL_BOTTOM_LEFT;
-            case 'w':
-                return LEFT_BOTTOM | RIGHT_BOTTOM | DIAGONAL_BOTTOM_LEFT | DIAGONAL_BOTTOM_RIGHT;
-            case 'x':
-                return MID | DIAGONAL_BOTTOM_LEFT | DIAGONAL_BOTTOM_RIGHT;
-            case 'y':
-                return LEFT_TOP | MID | RIGHT_TOP | RIGHT_BOTTOM | BOTTOM;
-            case 'z':
-                return MID | DIAGONAL_BOTTOM_LEFT | BOTTOM;
-            default:
-                return 0;
+                return 0xed;
         }
+        if (c == 'Y') return DIAGONAL_TOP_LEFT | DIAGONAL_TOP_RIGHT | CENTER_BOTTOM;
+        return c >= 'a' ? EMITTING_LOWER[c - 'a'] : EMITTING_UPPER[c - 'A'];
     }
 
     private static Electrode[][] digitSizes(Face face) {
@@ -372,18 +341,19 @@ final class SegmentReadout {
     }
 
     private static float stemWidth(Face face, int height) {
-        float proportion = face == Face.LCD ? 0.145f : (face == Face.LED ? 0.15f : 0.084f);
+        float proportion = face == Face.LED ? 0.15f : 0.084f;
+        if (face == Face.VFD && height <= 21) return 2f;
         return Math.max(1.5f, Math.round(height * proportion));
     }
 
-    private static float vfdSpillReach(int height) {
+    private static float vfdFitInset(int height) {
         float halfCounter = Math.round(height * Face.VFD.aspect) * 0.5f - stemWidth(Face.VFD, height);
-        return Math.min(5.5f, halfCounter * 0.72f);
+        return Math.min(height <= 24 ? 1.65f : 5.5f, halfCounter * 0.72f);
     }
 
     private static Electrode[] miteredElectrodes(float w, float h, float t, Face face) {
-        // The two sides of x-y=0 are offset by 1/sqrt(2). Their perpendicular distance is one pixel.
-        float miterGap = DIAG;
+        float halfGap = 0.5f;
+        float miterGap = 2f * halfGap * DIAG;
         float chamfer = face == Face.LED && w >= 18f ? 2f : 1f;
         float cutNear = (chamfer - miterGap) * 0.5f;
         float cutFar = (chamfer + miterGap) * 0.5f;
@@ -408,9 +378,9 @@ final class SegmentReadout {
         float halfStem = t * 0.5f;
         float junctionSlope = 0.46f;
         float junctionX = t - halfStem * junctionSlope;
-        float sideGap = 0.5f * (float) Math.sqrt(1f + junctionSlope * junctionSlope);
+        float sideGap = halfGap * (float) Math.sqrt(1f + junctionSlope * junctionSlope);
         float upperJoin = mid - halfStem - sideGap / junctionSlope;
-        float uprightTip = junctionX + junctionSlope * 0.5f - sideGap;
+        float uprightTip = junctionX + junctionSlope * halfGap - sideGap;
 
         Electrode upperLeft = new Electrode(
             false,
@@ -423,9 +393,9 @@ final class SegmentReadout {
             t,
             upperJoin,
             uprightTip,
-            mid - 0.5f,
+            mid - halfGap,
             0,
-            mid - 0.5f);
+            mid - halfGap);
         Electrode middle = new Electrode(
             true,
             junctionX + sideGap,
@@ -449,8 +419,8 @@ final class SegmentReadout {
         if (mask == 0) return;
         float t = p.thickness;
         boolean vfd = p.face == Face.VFD;
-        float shorten = Math.max(0.5f, t * (vfd ? 0.67f : 0.36f));
-        float midClearance = .5f;
+        float shorten = Math.max(0.5f, t * (vfd && h > 21 ? 0.67f : 0.36f));
+        float midClearance = 0.5f;
         float l = x + t * 0.5f;
         float r = x + w - t * 0.5f;
         float top = y + t * 0.5f;
@@ -473,6 +443,10 @@ final class SegmentReadout {
         if ((mask & RIGHT_BOTTOM) != 0) p.bar(r, yMid + midClearance, r, bottom - shorten, t, lit);
         if ((mask & CENTER_TOP) != 0) p.bar(m, top + shorten, m, yMid - midClearance, t, lit);
         if ((mask & CENTER_BOTTOM) != 0) p.bar(m, yMid + midClearance, m, bottom - shorten, t, lit);
+        // Move the slants up to the contact. Long horizontal offsets leave a visible break on mini glass.
+        shorten = Math.min(shorten, .5f);
+        t = Math.max(1f, t * .76f);
+        split = Math.min(split, .35f);
         if ((mask & DIAGONAL_TOP_LEFT) != 0) p.bar(l + shorten, top + shorten, m - split, yMid - split, t, lit);
         if ((mask & DIAGONAL_TOP_RIGHT) != 0) p.bar(r - shorten, top + shorten, m + split, yMid - split, t, lit);
         if ((mask & DIAGONAL_BOTTOM_LEFT) != 0) p.bar(m - split, yMid + split, l + shorten, bottom - shorten, t, lit);
@@ -485,7 +459,7 @@ final class SegmentReadout {
         float center = x + w / 2f;
         float middle = y + h / 2f;
         float radius = Math.min(w * 0.46f, Math.max(1.15f, p.thickness * 0.55f));
-        float inset = vfd ? t : Math.max(0.9f, w * 0.14f);
+        float inset = vfd ? Math.min(t, w * .15f) : Math.max(0.9f, w * 0.14f);
         float left = x + inset;
         float right = x + w - inset;
         switch (c) {
@@ -513,12 +487,10 @@ final class SegmentReadout {
                 p.bar(left, y + h - t, right, y + t, t, true);
                 break;
             case '%': {
-                float markHeight = p.face == Face.LCD ? h * 0.72f : h;
-                float markTop = y + h - markHeight;
-                float rateR = Math.min(w * 0.2f, markHeight * 0.14f);
-                p.ring(x + rateR, markTop + rateR * 1.1f, rateR);
+                float rateR = Math.min(w * 0.2f, h * 0.14f);
+                p.ring(x + rateR, y + rateR * 1.1f, rateR);
                 p.ring(x + w - rateR, y + h - rateR * 1.1f, rateR);
-                p.bar(left, y + h - t, right, markTop + t, t * 0.68f, true);
+                p.bar(left, y + h - t, right, y + t, t * 0.68f, true);
                 break;
             }
             case '+':
@@ -580,184 +552,6 @@ final class SegmentReadout {
                 && width == other.width;
         }
 
-        Area lcdGlass() {
-            return new Area(x - LCD_FRAME_X, y - LCD_FRAME_Y, width + 2 * LCD_FRAME_X, height + 2 * LCD_FRAME_Y);
-        }
-
-    }
-
-    /** Tracks the actual electrodes in the well across draws, including rapid reversals. */
-    static final class LcdInk {
-
-        private final Map<Mark, InkLevel> marks = new LinkedHashMap<>();
-        private String value;
-        private Layout layout;
-        private Area fadingGlass;
-        private long glassChangedAt;
-        private int x;
-        private int y;
-        private int width;
-        private int height;
-
-        void clear() {
-            value = null;
-            layout = null;
-            fadingGlass = null;
-            marks.clear();
-        }
-
-        private void update(String next, Layout nextLayout, int x, int y, int width, int height, long now,
-            float motionSpeed) {
-            if (this.x != x || this.y != y || this.width != width || this.height != height) {
-                clear();
-                this.x = x;
-                this.y = y;
-                this.width = width;
-                this.height = height;
-            }
-            if (fadingGlass != null && (now - glassChangedAt) * motionSpeed >= InkLevel.ERASE_MS) fadingGlass = null;
-            if (next.equals(value) && (nextLayout == null ? layout == null : nextLayout.sameGeometry(layout))) return;
-
-            boolean first = value == null;
-            value = next;
-            if (layout != null && !layout.sameGeometry(nextLayout)) {
-                // Keep the earlier electrodes under glass until their ink has faded.
-                Area oldGlass = layout.lcdGlass();
-                if (fadingGlass == null) fadingGlass = oldGlass;
-                else fadingGlass.add(oldGlass);
-                glassChangedAt = now;
-            }
-            layout = nextLayout;
-            Set<Mark> requested = new LinkedHashSet<>();
-            if (layout != null) drawGlyphs(value, layout, new Paint(Face.LCD, 0, 1f, layout, requested));
-            for (Map.Entry<Mark, InkLevel> entry : marks.entrySet()) {
-                entry.getValue()
-                    .setOn(requested.remove(entry.getKey()), now, motionSpeed);
-            }
-            for (Mark mark : requested) {
-                marks.put(mark, new InkLevel(first ? 1f : 0f, now));
-            }
-        }
-
-        private Area glass(Area area) {
-            if (area == null) return fadingGlass;
-            if (fadingGlass != null) area.add(fadingGlass);
-            return area;
-        }
-
-        private void draw(int color, long now, float motionSpeed) {
-            if (marks.isEmpty()) return;
-            drawBatch(() -> {
-                Iterator<Map.Entry<Mark, InkLevel>> iterator = marks.entrySet()
-                    .iterator();
-                while (iterator.hasNext()) {
-                    Map.Entry<Mark, InkLevel> entry = iterator.next();
-                    InkLevel ink = entry.getValue();
-                    float opacity = ink.opacity(now, motionSpeed);
-                    if (!ink.on && opacity == 0f) {
-                        iterator.remove();
-                    } else {
-                        int alpha = Math.round((color >>> 24) * opacity);
-                        if (alpha > 0) entry.getKey()
-                            .draw(PixelDigitRenderer.withAlpha(color, alpha));
-                    }
-                }
-            });
-        }
-    }
-
-    private static final class InkLevel {
-
-        private static final float APPEAR_MS = 105f;
-        private static final float ERASE_MS = 275f;
-        private static final float MAX_RESIDUAL = 0.38f;
-
-        private boolean on = true;
-        private float start;
-        private long changedAt;
-
-        InkLevel(float start, long now) {
-            this.start = start;
-            this.changedAt = now;
-        }
-
-        void setOn(boolean next, long now, float motionSpeed) {
-            if (on == next) return;
-            start = opacity(now, motionSpeed);
-            if (!next) start = Math.min(start, MAX_RESIDUAL);
-            changedAt = now;
-            on = next;
-        }
-
-        float opacity(long now, float motionSpeed) {
-            float elapsed = Math.max(0L, now - changedAt) * motionSpeed;
-            if (on) return start + (1f - start) * V8MotionClock.easeOutCubic(elapsed / APPEAR_MS);
-            float remaining = 1f - V8MotionClock.clamp01(elapsed / ERASE_MS);
-            return start * remaining * remaining;
-        }
-    }
-
-    private static final class Mark {
-
-        private static final int BAR = 0;
-        private static final int DOT = 1;
-        private static final int RING = 2;
-        private static final int ELECTRODE = 3;
-
-        private final int kind;
-        private final float x;
-        private final float y;
-        private final float endX;
-        private final float endY;
-        private final float size;
-        private final Electrode electrode;
-
-        Mark(int kind, float x, float y, float endX, float endY, float size) {
-            this(kind, x, y, endX, endY, size, null);
-        }
-
-        Mark(float x, float y, Electrode electrode) {
-            this(ELECTRODE, x, y, 0f, 0f, 0f, electrode);
-        }
-
-        private Mark(int kind, float x, float y, float endX, float endY, float size, Electrode electrode) {
-            this.kind = kind;
-            this.x = x;
-            this.y = y;
-            this.endX = endX;
-            this.endY = endY;
-            this.size = size;
-            this.electrode = electrode;
-        }
-
-        void draw(int color) {
-            if (kind == ELECTRODE) electrode.draw(x, y, 0f, 0f, color);
-            else if (kind == BAR) stroke(x, y, endX, endY, size, 0.19f, 0.60f, color);
-            else circle(x, y, size, kind == RING ? size * 0.45f : 0f, color);
-        }
-
-        @Override
-        public boolean equals(Object obj) {
-            if (!(obj instanceof Mark)) return false;
-            Mark other = (Mark) obj;
-            return kind == other.kind && x == other.x
-                && y == other.y
-                && endX == other.endX
-                && endY == other.endY
-                && size == other.size
-                && Objects.equals(electrode, other.electrode);
-        }
-
-        @Override
-        public int hashCode() {
-            int result = kind;
-            result = 31 * result + Float.floatToIntBits(x);
-            result = 31 * result + Float.floatToIntBits(y);
-            result = 31 * result + Float.floatToIntBits(endX);
-            result = 31 * result + Float.floatToIntBits(endY);
-            result = 31 * result + Float.floatToIntBits(size);
-            return 31 * result + Objects.hashCode(electrode);
-        }
     }
 
     private static final class Electrode {
@@ -838,27 +632,25 @@ final class SegmentReadout {
         final int height;
         final float thickness;
         final float haloReach;
-        final Set<Mark> lcdMarks;
         final Electrode[] digitElectrodes;
         HaloMask haloMask;
 
-        Paint(Face face, int color, float sweep, Layout layout, Set<Mark> lcdMarks) {
+        Paint(Face face, int color, float sweep, Layout layout) {
             this.face = face;
             this.color = color;
             this.ghost = PixelDigitRenderer.withAlpha(color, (color >>> 24) * (face == Face.VFD ? 0x14 : 0x18) / 255);
-            this.haloAlpha = face == Face.LCD ? 0
-                : Math.round((face == Face.VFD ? NEAR_ALPHA_VFD : NEAR_ALPHA_LED) * UiClock.glowIntensity());
+            this.haloAlpha = Math
+                .min(255, Math.round((face == Face.VFD ? NEAR_ALPHA_VFD : NEAR_ALPHA_LED) * UiClock.glowIntensity()));
             this.sweep = sweep;
             this.x = layout.x;
             this.y = layout.y;
             this.width = layout.width;
             this.height = layout.height;
             this.thickness = stemWidth(face, height);
-            this.haloReach = face == Face.VFD ? vfdSpillReach(height)
-                : Math.min(HALO_RADIUS[0], (layout.charWidth * 0.5f - thickness) * 0.94f);
-            this.lcdMarks = lcdMarks;
-            this.digitElectrodes = face == Face.LCD ? LCD_DIGITS[height]
-                : (face == Face.LED ? LED_DIGITS[height] : null);
+            // The glass scatters beyond the electrode cutout, even on a short panel.
+            this.haloReach = face == Face.VFD ? Math.min(7.5f, 1.8f + height * .21f)
+                : Math.min(6.5f, 1.4f + height * .19f);
+            this.digitElectrodes = face == Face.LED ? LED_DIGITS[height] : null;
         }
 
         int lightAt(float px, float py) {
@@ -874,13 +666,15 @@ final class SegmentReadout {
             for (int i = 0; i < DIGIT_ELECTRODES.length; i++) {
                 Electrode electrode = digitElectrodes[i];
                 boolean lit = (mask & DIGIT_ELECTRODES[i]) != 0;
-                if (lcdMarks != null) {
-                    if (lit) lcdMarks.add(new Mark(x, y, electrode));
-                } else if (lit) {
-                    drawLitElectrode(electrode, x, y);
-                } else if (haloMask == null) {
-                    electrode.draw(x, y, 0f, 0f, ghost);
-                }
+                electrode(electrode, x, y, lit);
+            }
+        }
+
+        private void electrode(Electrode shape, float x, float y, boolean lit) {
+            if (lit) {
+                drawLitElectrode(shape, x, y);
+            } else if (haloMask == null) {
+                shape.draw(x, y, 0f, 0f, ghost);
             }
         }
 
@@ -902,10 +696,6 @@ final class SegmentReadout {
             y0 = halfPixel(y0);
             x1 = halfPixel(x1);
             y1 = halfPixel(y1);
-            if (lcdMarks != null) {
-                lcdMarks.add(new Mark(Mark.BAR, x0, y0, x1, y1, t));
-                return;
-            }
             float cap = face == Face.LED ? 0.20f : 0.13f;
             float tip = face == Face.LED ? 0.60f : 0f;
             if (!lit) {
@@ -926,10 +716,6 @@ final class SegmentReadout {
         }
 
         void dot(float px, float py, float r) {
-            if (lcdMarks != null) {
-                lcdMarks.add(new Mark(Mark.DOT, halfPixel(px), halfPixel(py), 0f, 0f, r));
-                return;
-            }
             if (haloMask != null) {
                 haloMask.circle(px, py, r, haloReach);
                 return;
@@ -942,10 +728,6 @@ final class SegmentReadout {
         }
 
         void ring(float px, float py, float r) {
-            if (lcdMarks != null) {
-                lcdMarks.add(new Mark(Mark.RING, halfPixel(px), halfPixel(py), 0f, 0f, r));
-                return;
-            }
             float inner = r * 0.45f;
             if (haloMask != null) {
                 haloMask.circle(px, py, r, haloReach);
@@ -988,7 +770,7 @@ final class SegmentReadout {
             int c = text.codePointAt(i);
             i += Character.charCount(c);
             int glyphWidth = widthOf(paint.face, c, layout.charWidth, layout.height);
-            if (c != ' ') {
+            if (c != ' ' && c != ReadoutText.FIGURE_SPACE) {
                 HaloMask mask = glyphHalo(c, glyphWidth, layout.height, pad, paint);
                 mask.merge(pixels, left, top, right, bottom, glyphX - pad, layout.y - pad);
             }
@@ -999,15 +781,15 @@ final class SegmentReadout {
         // A final sample at the glass edge tapers into the rim on very short LED windows.
         for (int py = top; py < bottom; py++) {
             int row = (py - top) * width;
-            boolean rimRow = py == glass.y || py == glass.y + glass.height - 1;
+            int edgeY = Math.min(py - glass.y, glass.y + glass.height - 1 - py);
             int px = left;
             while (px < right) {
-                int level = glassLevel(pixels[row + px - left], px, glass, rimRow);
+                int level = glassLevel(pixels[row + px - left], px, glass, edgeY);
                 int end = px + 1;
-                while (end < right && glassLevel(pixels[row + end - left], end, glass, rimRow) == level) end++;
+                while (end < right && glassLevel(pixels[row + end - left], end, glass, edgeY) == level) end++;
                 if (level > 0) {
                     int light = paint.lightAt((px + end) * 0.5f, py + 0.5f);
-                    int color = haloColor(light, paint.haloAlpha * 0.68f * level / HALO_LEVELS);
+                    int color = haloColor(light, paint.haloAlpha * level / (float) HALO_LEVELS);
                     drawOpticalBlock(px, py, end, py + 1, color);
                 }
                 px = end;
@@ -1015,8 +797,12 @@ final class SegmentReadout {
         }
     }
 
-    private static int glassLevel(int level, int x, Area glass, boolean rimRow) {
-        return rimRow || x == glass.x || x == glass.x + glass.width - 1 ? level / 3 : level;
+    private static int glassLevel(int level, int x, Area glass, int edgeY) {
+        // Taper only the reflected light in the last three glass samples. The lit electrode keeps its edge.
+        int edge = Math.min(edgeY, Math.min(x - glass.x, glass.x + glass.width - 1 - x));
+        if (edge == 0) return 0;
+        if (edge == 1) return (level * 3 + 4) / 8;
+        return edge == 2 ? (level * 7 + 4) / 8 : level;
     }
 
     private static HaloMask glyphHalo(int c, int width, int height, int pad, Paint paint) {
@@ -1126,7 +912,7 @@ final class SegmentReadout {
                     float distanceSquared = offX * offX + offY * offY;
                     if (distanceSquared < reachSquared) {
                         float remaining = 1f - (float) Math.sqrt(distanceSquared) / reach;
-                        int level = Math.round(HALO_LEVELS * remaining * remaining);
+                        int level = Math.round(HALO_LEVELS * remaining * (.34f + .66f * remaining));
                         int index = row + x;
                         levels[index] = (byte) Math.max(levels[index], level);
                     }

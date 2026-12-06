@@ -18,6 +18,8 @@ import com.miaokatze.miaoui.skin.UiSkin;
 public final class VfdSegmentDisplay extends Widget<VfdSegmentDisplay> {
 
     private static final float SWEEP_MS = 200f;
+    private static final int MINI_BEZEL = 2;
+    private static final int MINI_GLASS_INSET = 1;
 
     private final UiSkin.Context skin;
     private Supplier<String> valueSupplier = () -> "148.2";
@@ -54,6 +56,20 @@ public final class VfdSegmentDisplay extends Widget<VfdSegmentDisplay> {
         return this;
     }
 
+    /** Checks a label and its unit with the same strokes, spacing and inner margins as the compact strip. */
+    public static boolean fitsMiniValue(String value, String unit, int width, int height) {
+        if (width < 20 || height < 12 || (height > 36 && width >= 52)) return false;
+        int inset = MINI_BEZEL + MINI_GLASS_INSET;
+        String text = ReadoutText.of(value, unit)
+            .miniField()
+            .onFace();
+        return SegmentReadout.fitsMiniVfdAtFullHeight(
+            text,
+            width - 2 * inset,
+            height - 2 * inset,
+            DisplayPixelSurface.pitch(width, height));
+    }
+
     /** Optional helper for workbench replays to preview a deterministic mid-sweep frame. */
     public VfdSegmentDisplay previewSweep(long elapsedMs) {
         lastText = currentValue();
@@ -65,7 +81,8 @@ public final class VfdSegmentDisplay extends Widget<VfdSegmentDisplay> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
         int w = getArea().width;
         int h = getArea().height;
-        if (w < 52 || h < 28) return;
+        if (w < 20 || h < 12) return;
+        boolean mini = h <= 36 || w < 52;
 
         String skinId = V7ModuleSkinAssets.normalizeSkinId(skin);
         int defaultPhosphor = "scifi".equals(skinId) ? 0xFF68F2FF : 0xFF63F5C8;
@@ -74,12 +91,12 @@ public final class VfdSegmentDisplay extends Widget<VfdSegmentDisplay> {
 
         PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, screenBg, phosphor, false);
 
-        int sx = 5;
-        int sy = 5;
-        int sw = w - 10;
+        int sx = mini ? MINI_BEZEL : 5;
+        int sy = sx;
+        int sw = w - 2 * sx;
         String caption = captionSupplier.get();
         boolean hasCaption = caption != null && !caption.isEmpty() && h >= 42;
-        int sh = h - 10 - (hasCaption ? 10 : 0);
+        int sh = h - 2 * sy - (hasCaption ? 10 : 0);
 
         String value = currentValue();
         if (lastText != null && !value.equals(lastText)) {
@@ -91,14 +108,15 @@ public final class VfdSegmentDisplay extends Widget<VfdSegmentDisplay> {
 
         float breath = V8MotionClock.breath(2400L, 0.95f, 1f, 0L);
         int pitch = DisplayPixelSurface.pitch(w, h);
-        int glassInset = 2;
+        int glassInset = mini ? MINI_GLASS_INSET : 2;
         int faceX = sx + glassInset;
         int faceY = sy + glassInset;
         int faceW = sw - 2 * glassInset;
         int faceH = sh - 2 * glassInset;
+        ReadoutText reading = ReadoutText.of(value, unitSupplier.get());
         SegmentReadout.draw(
             SegmentReadout.Face.VFD,
-            ReadoutText.of(value, unitSupplier.get()),
+            mini ? reading.miniField() : reading,
             faceX,
             faceY,
             faceW,
@@ -134,10 +152,11 @@ public final class VfdSegmentDisplay extends Widget<VfdSegmentDisplay> {
     }
 
     private static void drawGlass(int x, int y, int w, int h) {
-        int reflection = Math.min(25, (w - 8) / 4);
+        int detailWidth = PixelDigitRenderer.bezelDetailWidth(w + 4, h + 4) - 4;
+        int reflection = Math.min(25, (detailWidth - 8) / 4);
         GuiDraw.drawVerticalGradientRect(x, y, w, h, 0xFF143034, 0xFF050D10);
         GuiDraw.drawVerticalGradientRect(x + 3, y + 2, w - 6, Math.min(8, h - 4), 0x17D5FFEE, 0x00D5FFEE);
-        GuiDraw.drawRect(x + 4, y + 2, reflection, 1, 0x35D5FFEE);
+        GuiDraw.drawRect(x + (w - detailWidth) / 2 + 4, y + 2, reflection, 1, 0x35D5FFEE);
     }
 
     private static void drawGlassRim(int x, int y, int w, int h, int phosphor) {

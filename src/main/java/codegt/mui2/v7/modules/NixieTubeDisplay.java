@@ -37,6 +37,14 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
     private Supplier<String> valueSupplier = () -> "54.0%";
     private Supplier<String> captionSupplier = () -> "";
     private int filamentColor = 0xFFFF6812;
+    private V10TubeHousing housing;
+    private char fieldLabel;
+
+    /** Opt into the V10 cabinet for this skin. Archived V9 galleries keep their original rack. */
+    public NixieTubeDisplay themedHousing() {
+        housing = V10TubeHousing.forSkin(skin);
+        return this;
+    }
 
     private String lastValue;
     private Reading reading;
@@ -59,6 +67,17 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         return this;
     }
 
+    /** Puts a letter and a two-dot separator on the same rack as the value. */
+    public NixieTubeDisplay fieldLabel(char label) {
+        if (!Character.isLetter(label) || !TubeCathodes.supportsGlyph(label)) {
+            throw new IllegalArgumentException("Unsupported Nixie field label: " + label);
+        }
+        fieldLabel = label;
+        lastValue = null;
+        reading = null;
+        return this;
+    }
+
     public NixieTubeDisplay filamentColor(int argb) {
         this.filamentColor = argb;
         return this;
@@ -68,7 +87,7 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
     public NixieTubeDisplay previewTransition(String fromText, long elapsedMs) {
         updateReading(
             displayValue(valueSupplier.get()),
-            Reading.parse(displayValue(fromText)),
+            Reading.parse(displayValue(fromText), fieldLabel),
             V8MotionClock.nowMs() - Math.max(0L, elapsedMs),
             false);
         return this;
@@ -81,7 +100,7 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
     }
 
     private void updateReading(String value, Reading from, long now, boolean preserveUnchanged) {
-        Reading next = Reading.parse(value);
+        Reading next = Reading.parse(value, fieldLabel);
         if (next != null) {
             int length = Math.max(STANDARD_TUBES, next.characters.length());
             char[] nextPrevious = new char[length];
@@ -112,24 +131,34 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         int w = getArea().width;
         int h = getArea().height;
         if (w < 1 || h < 1) return;
-        if (w >= 12 && h >= 12) {
+        boolean mini = w >= 24 && h >= 14 && (h <= 34 || w < 72);
+        if (housing != null && housing != V10TubeHousing.INDUSTRIAL && w >= 12 && h >= 12) {
+            housing.drawPanel(w, h);
+        } else if (w >= 12 && h >= 12) {
             PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, RECESS, filamentColor, false);
         } else {
             GuiDraw.drawRect(0, 0, w, h, RECESS);
         }
 
-        String value = displayValue(valueSupplier.get());
+        ReadoutText supplied = ReadoutText.of(valueSupplier.get(), "");
+        String value = (mini ? supplied.miniField(2) : supplied).onFace();
         String caption = captionSupplier.get();
         boolean hasCaption = caption != null && !caption.isEmpty() && h >= 44 && w >= 24;
-        int insetX = w >= 24 ? 6 : 2;
-        int insetY = h >= 24 ? 5 : 2;
+        int insetX = mini ? 4 : (w >= 24 ? 6 : 2);
+        int insetY = mini ? 3 : (h >= 24 ? 5 : 2);
         int bodyW = w - 2 * insetX;
         int bodyH = h - 2 * insetY - (hasCaption ? 10 : 0);
         syncReading(value);
         int pitch = DisplayPixelSurface.pitch(w, h);
-        if (reading == null || !drawTubes(reading, insetX, insetY, bodyW, bodyH, pitch)) {
-            drawCompactValue(value, insetX, insetY, bodyW, bodyH);
+        boolean tubesFit = reading != null && (drawTubes(reading, insetX, insetY, bodyW, bodyH, pitch, mini)
+            || (fieldLabel != 0 && !mini && drawTubes(reading, insetX, insetY, bodyW, bodyH, pitch, true)));
+        if (!tubesFit) {
+            if (housing == V10TubeHousing.ENAMEL && bodyW > 0 && bodyH > 0)
+                GuiDraw.drawRect(insetX, insetY, bodyW, bodyH, housing.glass);
+            String compact = fieldLabel == 0 ? value : fieldLabel + ":" + value;
+            drawCompactValue(compact, insetX, insetY, bodyW, bodyH);
         }
+        if (housing != null && w >= 20 && h >= 14) housing.drawCover(w, h);
 
         if (hasCaption) {
             int cy = h - 13;
@@ -138,20 +167,22 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         }
     }
 
-    private boolean drawTubes(Reading value, int x, int y, int w, int h, int pitch) {
-        if (h < 21 || w < MIN_TUBE_WIDTH) return false;
-        int gap = Math.max(h >= 38 ? 4 : 3, pitch * 2);
-        int plateWidth = Math.max(8, 5 * pitch);
+    private boolean drawTubes(Reading value, int x, int y, int w, int h, int pitch, boolean mini) {
+        int minWidth = mini ? 6 : MIN_TUBE_WIDTH;
+        if (h < (mini ? 10 : 21) || w < minWidth) return false;
+        int gap = mini ? 2 : Math.max(h >= 38 ? 4 : 3, pitch * 2);
+        int plateWidth = mini ? 3 : Math.max(8, 5 * pitch);
         int count = value.characters.length();
-        if (count > w / MIN_TUBE_WIDTH || value.marks.size() > w / gap) return false;
+        if (count > w / minWidth || value.marks.size() > w / gap) return false;
         int[] markWidths = new int[count + 1];
         for (Mark mark : value.marks) {
             markWidths[mark.position] += mark.width(gap, plateWidth);
         }
 
-        Rack rack = fitRack(x, y, w, h, Math.max(STANDARD_TUBES, count), gap, plateWidth, markWidths);
+        int preferred = mini && h < 23 ? 4 : STANDARD_TUBES;
+        Rack rack = fitRack(x, y, w, h, Math.max(preferred, count), gap, plateWidth, markWidths, minWidth);
         if (rack == null && count < STANDARD_TUBES) {
-            rack = fitRack(x, y, w, h, Math.max(1, count), gap, plateWidth, markWidths);
+            rack = fitRack(x, y, w, h, Math.max(1, count), gap, plateWidth, markWidths, minWidth);
         }
         if (rack == null) return false;
 
@@ -162,7 +193,8 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         return true;
     }
 
-    private static Rack fitRack(int x, int y, int w, int h, int tubes, int gap, int plateWidth, int[] markWidths) {
+    private static Rack fitRack(int x, int y, int w, int h, int tubes, int gap, int plateWidth, int[] markWidths,
+        int minWidth) {
         int leftApron = Math.max(plateWidth, markWidths[0]) + gap;
         int trailingMarks = widthAt(markWidths, tubes);
         int rightApron = Math.max(plateWidth + gap, Math.max(gap, trailingMarks) + 2);
@@ -172,7 +204,7 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         }
         int rackWidth = w - leftApron - rightApron;
         int tubeWidth = Math.min(Math.min(MAX_TUBE_WIDTH, Math.round(h * .64f)), (rackWidth - intervals) / tubes);
-        if (tubeWidth < MIN_TUBE_WIDTH) return null;
+        if (tubeWidth < minWidth) return null;
 
         int tubeHeight = Math.min(h, Math.round(tubeWidth * 2.22f));
         int rowWidth = tubes * tubeWidth + intervals;
@@ -195,10 +227,18 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         int rim = V8MotionClock.mixArgb(0xFF777871, tokens.bevelLight, .40f);
         int socket = V8MotionClock.mixArgb(0xFF252724, tokens.bevelDark, .45f);
         int pin = V8MotionClock.mixArgb(0xFFC0AB91, tokens.bevelLight, .32f);
+        if (housing != null && housing != V10TubeHousing.INDUSTRIAL) {
+            rim = housing.rim;
+            socket = housing.socket;
+            pin = housing.pin;
+        }
 
-        GuiDraw.drawRect(rack.left - 1, baseY - 3, rack.rowWidth + 2, 4, 0xFF080B0F);
-        GuiDraw.drawRect(rack.left, baseY - 2, rack.rowWidth, pitch, TubeCathodes.opacity(rim, .62f));
-        GuiDraw.drawRect(rack.left + 1, baseY, rack.rowWidth - 2, 1, socket);
+        if (housing != V10TubeHousing.ENAMEL && housing != V10TubeHousing.FLUSH) {
+            GuiDraw.drawRect(rack.left - 1, baseY - 3, rack.rowWidth + 2, 4, 0xFF080B0F);
+            GuiDraw.drawRect(rack.left, baseY - 2, rack.rowWidth, pitch, TubeCathodes.opacity(rim, .62f));
+            GuiDraw.drawRect(rack.left + 1, baseY, rack.rowWidth - 2, 1, socket);
+        }
+        if (housing != null) housing.drawRail(rack.left, baseY, rack.rowWidth, pitch);
 
         drawRackLayer(value, rack, markWidths, gap, plateWidth, pitch, socket, rim, pin, false);
         drawRackLayer(value, rack, markWidths, gap, plateWidth, pitch, socket, rim, pin, true);
@@ -257,7 +297,7 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
             GuiDraw.drawRect(center, top, pitch, pitch, 0xFF917861);
             if (mark.symbol != '.') GuiDraw.drawRect(center - 1, top + pitch, pitch, pitch, 0xFF917861);
         } else if (TubeCathodes.isSeparator(mark.symbol)) {
-            drawPunctuation(x, y, w, h, mark.symbol, socket, rim, pin, pitch, contents);
+            drawPunctuation(x, y, w, h, mark.symbol, socket, rim, pin, pitch, contents, mark.fieldSeparator);
         } else {
             int plateHeight = Math.min(h - 2, 13 + 2 * pitch);
             int plateY = y + (h - plateHeight) / 2;
@@ -306,14 +346,21 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         private final int position;
         private final char symbol;
         private final boolean grouping;
+        private final boolean fieldSeparator;
 
         private Mark(int position, char symbol, boolean grouping) {
+            this(position, symbol, grouping, false);
+        }
+
+        private Mark(int position, char symbol, boolean grouping, boolean fieldSeparator) {
             this.position = position;
             this.symbol = symbol;
             this.grouping = grouping;
+            this.fieldSeparator = fieldSeparator;
         }
 
         private int width(int gap, int plateWidth) {
+            if (fieldSeparator) return Math.max(5, gap);
             if (grouping && symbol == ' ') return gap + 1;
             return grouping || TubeCathodes.isSeparator(symbol) ? gap : plateWidth;
         }
@@ -333,9 +380,13 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
             return index < characters.length() ? characters.charAt(index) : ' ';
         }
 
-        private static Reading parse(String value) {
+        private static Reading parse(String value, char fieldLabel) {
             StringBuilder characters = new StringBuilder();
             List<Mark> marks = new ArrayList<>();
+            if (fieldLabel != 0) {
+                characters.append(fieldLabel);
+                marks.add(new Mark(1, ':', false, true));
+            }
             int i = 0;
             while (i < value.length()) {
                 char ch = value.charAt(i);
@@ -348,7 +399,9 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
                         continue;
                     }
                 }
-                if (isSpace(ch)) {
+                if (ch == ReadoutText.FIGURE_SPACE) {
+                    characters.append(' ');
+                } else if (isSpace(ch)) {
                     marks.add(new Mark(characters.length(), ' ', true));
                 } else {
                     characters.append(ch);
@@ -478,31 +531,42 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         int glassY = y + pip;
         int glassH = h - pip - mount;
         if (!contents) {
-            int mid = x + w / 2;
-            GuiDraw.drawRect(mid - 1, y, 2, pip + 1, 0xFF565A54);
-            GuiDraw.drawRect(mid - 1, y, 1, pip, 0xFFC4C5B6);
+            if (housing == V10TubeHousing.ENAMEL) {
+                PixelDigitRenderer
+                    .drawPixelBevelBox(x - 1, y, w + 2, h, 0xFF68766F, 0xFF3C4746, 0xFFA6B0A6, 0xFF293331, true);
+            } else if (housing == V10TubeHousing.FLUSH) {
+                GuiDraw.drawVerticalGradientRect(x, glassY, w, glassH, 0xFF16222C, 0xFF0A141D);
+            }
+            if (housing != V10TubeHousing.FLUSH) {
+                int mid = x + w / 2;
+                GuiDraw.drawRect(mid - 1, y, 2, pip + 1, 0xFF565A54);
+                GuiDraw.drawRect(mid - 1, y, 1, pip, 0xFFC4C5B6);
+            }
             drawMount(x, glassY + glassH, w, mount, socket, rim, pin);
         }
         float dome = domeHeight(w, glassH);
         TubeCathodes.begin();
         try {
             if (contents) {
-                float cathodeTop = glassY + dome * .8f + .8f;
-                float cathodeBottom = glassY + glassH - Math.max(2f, glassH * .085f);
+                boolean shortGlass = glassH < 19;
+                // On a shallow tube the dome and socket still frame the wire, even at a one-pixel margin.
+                float cathodeTop = glassH <= 12 ? glassY + 1f : glassY + dome * (shortGlass ? .52f : .8f) + .8f;
+                float cathodeBottom = glassY + glassH - (glassH <= 12 ? 1f : Math.max(2f, glassH * .085f));
+                float side = shortGlass ? .11f : .16f;
                 TubeCathodes.drawStack(
                     current,
                     previous,
                     mix,
-                    x + w * .16f,
+                    x + w * side,
                     cathodeTop,
-                    w * .68f,
+                    w * (1 - 2 * side),
                     cathodeBottom - cathodeTop,
                     filamentColor,
                     flare,
                     pitch);
-                drawGlassFront(x, glassY, w, glassH, dome);
+                if (housing != V10TubeHousing.FLUSH) drawGlassFront(x, glassY, w, glassH, dome);
             } else {
-                drawGlassBack(x, glassY, w, glassH, dome);
+                if (housing != V10TubeHousing.FLUSH) drawGlassBack(x, glassY, w, glassH, dome);
                 drawElectrodeLeads(x, glassY + dome, w, glassY + glassH);
             }
         } finally {
@@ -511,20 +575,22 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
     }
 
     private void drawPunctuation(int x, int y, int w, int h, char ch, int socket, int rim, int pin, int pitch,
-        boolean contents) {
+        boolean contents, boolean fieldSeparator) {
         int mount = mountHeight(h);
-        int glassH = Math.max(5, Math.round(h * (ch == ':' ? .49f : .24f)));
+        float glassRatio = fieldSeparator ? .68f : ch == ':' ? .49f : .24f;
+        int glassH = Math.max(5, Math.round(h * glassRatio));
         int glassY = y + h - mount - glassH;
         TubeCathodes.begin();
         try {
             if (contents) {
-                float radius = pitch > 1 ? 1.60f : Math.min(1.65f, w * .30f);
-                float bottomInset = Math.min(3.4f, glassH * .34f);
+                float radius = fieldSeparator ? 1.1f : pitch > 1 ? 1.60f : Math.min(1.65f, w * .30f);
+                float bottomInset = fieldSeparator ? 2.3f : Math.min(3.4f, glassH * .34f);
                 if (ch == ',') bottomInset = Math.max(bottomInset, radius * 1.75f);
+                float upperInset = glassH * (fieldSeparator ? .24f : .31f);
                 TubeCathodes.drawSeparator(
                     ch,
                     x + w * .5f,
-                    glassY + glassH * .31f,
+                    glassY + upperInset,
                     glassY + glassH - bottomInset,
                     radius,
                     filamentColor,
@@ -540,11 +606,24 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
     }
 
     private static int mountHeight(int h) {
-        return Math.max(5, h / 8 + 2);
+        return h < 21 ? Math.max(2, h / 6) : Math.max(5, h / 8 + 2);
     }
 
-    private static void drawMount(int x, int y, int w, int h, int socket, int rim, int pin) {
-        int pinH = h >= 9 ? 3 : 2;
+    private void drawMount(int x, int y, int w, int h, int socket, int rim, int pin) {
+        if (housing == V10TubeHousing.DESK_CLOCK || housing == V10TubeHousing.BRASS) {
+            GuiDraw.drawRect(x + 1, y, Math.max(1, w - 2), Math.max(1, h - 1), socket);
+            GuiDraw.drawRect(x, y, w, 1, rim);
+            GuiDraw.drawRect(x + 1, y + 1, Math.max(1, w / 3), 1, pin);
+            GuiDraw.drawRect(x + 1, y + h - 1, Math.max(1, w - 2), 1, rim);
+            return;
+        }
+        if (housing == V10TubeHousing.FLUSH || housing == V10TubeHousing.ENAMEL) {
+            GuiDraw.drawRect(x + 1, y, Math.max(1, w - 2), Math.max(1, h - 1), socket);
+            GuiDraw.drawRect(x, y, w, 1, rim);
+            if (housing == V10TubeHousing.ENAMEL && h > 3) GuiDraw.drawRect(x + 1, y + 2, w - 2, 1, 0xFF202725);
+            return;
+        }
+        int pinH = h >= 9 ? 3 : Math.min(2, h - 1);
         int baseH = h - pinH;
         GuiDraw.drawRect(x, y, w, baseH, socket);
         GuiDraw.drawRect(x + 1, y, w - 2, 1, rim);

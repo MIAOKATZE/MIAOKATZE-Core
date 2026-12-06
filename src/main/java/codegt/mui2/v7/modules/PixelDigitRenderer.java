@@ -58,6 +58,7 @@ public final class PixelDigitRenderer {
         put5('-', "00000", "00000", "00000", "11111", "00000", "00000", "00000");
         put5('/', "00001", "00010", "00100", "00100", "01000", "10000", "00000");
         put5(' ', "000", "000", "000", "000", "000", "000", "000");
+        put5('\u2007', "00000", "00000", "00000", "00000", "00000", "00000", "00000");
         put5('A', "01110", "10001", "10001", "11111", "10001", "10001", "10001");
         put5('B', "11110", "10001", "10001", "11110", "10001", "10001", "11110");
         put5('C', "01110", "10001", "10000", "10000", "10000", "10001", "01110");
@@ -566,6 +567,15 @@ public final class PixelDigitRenderer {
     }
 
     /** Case-sensitive instrument glyph rows. The returned array is shared and may be absent. */
+    /** All registered input code units, including full-width aliases and spacing cells, in Unicode order. */
+    public static String supportedReadoutCharacters() {
+        char[] characters = new char[HERO_5X7.size()];
+        int index = 0;
+        for (char c : HERO_5X7.keySet()) characters[index++] = c;
+        Arrays.sort(characters);
+        return new String(characters);
+    }
+
     static String[] readoutGlyph(char c) {
         return HERO_5X7.get(c);
     }
@@ -681,15 +691,17 @@ public final class PixelDigitRenderer {
      * Draws a traffic-light / industrial LED dot-matrix string with unlit ghost lamp sockets,
      * luminous active dots, and a crisp bright inner highlight core on every lit lamp.
      */
+    /** Draws 5×7 glyphs. Tightly packed one-pixel glyphs without sockets are solid ink. */
     public static void drawDotMatrixString(String text, int x, int y, int dotSize, int dotGap, int charGap,
         int litColor, int unlitColor, boolean drawGhostSockets) {
-        drawDotMatrixString(text, x, y, dotSize, dotGap, charGap, litColor, unlitColor, drawGhostSockets, false);
+        boolean glow = dotSize != 1 || dotGap != 0 || drawGhostSockets;
+        drawDotMatrixString(text, x, y, dotSize, dotGap, charGap, litColor, unlitColor, drawGhostSockets, false, glow);
     }
 
     static void drawHeroMatrixString(String text, int x, int y, int dotSize, int dotGap, int charGap, int color,
         int haloColor, Area glass) {
         drawHeroSocketField(heroMatrixRasters(text), x, y, dotSize, dotGap, charGap, haloColor, glass, false);
-        drawDotMatrixString(text, x, y, dotSize, dotGap, charGap, color, 0, false, true);
+        drawDotMatrixString(text, x, y, dotSize, dotGap, charGap, color, 0, false, true, false);
         float origin = x;
         float glow = UiClock.glowIntensity();
         if (dotGap == 0 || glow <= 0.01f) {
@@ -806,7 +818,7 @@ public final class PixelDigitRenderer {
         int rows = lastRow - firstRow + 1;
         if (columns <= 0 || rows <= 0) return;
         int base = fine ? FINE_MATRIX_SOCKET_COLOR : MATRIX_SOCKET_COLOR;
-        float glow = UiClock.glowIntensity() * (fine ? 0.52f : 1f);
+        float glow = UiClock.glowIntensity();
         float[] reflection = glow > 0.01f && glyphs.length > 0 ? new float[columns * rows] : null;
         if (reflection != null) {
             int column = -firstCol;
@@ -820,6 +832,16 @@ public final class PixelDigitRenderer {
                 }
                 column += glyph[0].length() + spacing;
             }
+            drawHeroGlassBloom(
+                reflection,
+                columns,
+                rows,
+                x + firstCol * step + dotSize * .5f,
+                y + firstRow * step + dotSize * .5f,
+                step,
+                glass,
+                haloColor,
+                glow);
         }
 
         beginMatrixQuads();
@@ -836,7 +858,8 @@ public final class PixelDigitRenderer {
                     float right = Math.min(glass.x + glass.width, px + dotSize);
                     if (right <= left) continue;
                     int color = reflection == null ? base
-                        : V8MotionClock.mixArgb(base, haloColor, reflection[row * columns + column] * glow);
+                        : V8MotionClock
+                            .mixArgb(base, haloColor, Math.min(.82f, reflection[row * columns + column] * glow * .77f));
                     if (color != previousColor) {
                         matrixColor(color);
                         previousColor = color;
@@ -914,23 +937,73 @@ public final class PixelDigitRenderer {
         GL11.glVertex2f(right, top);
     }
 
+    // Nearest lit lens, shared by its frosted socket and the glass between sockets.
+    private static final float[] SOCKET_SPILL = { 1f, .57f, .39f, 0f, .21f, .15f, 0f, 0f, .065f, .04f };
+
     private static void reflectHeroDot(float[] reflection, int columns, int rows, int column, int row) {
-        for (int dy = -2; dy <= 2; dy++) {
+        for (int dy = -3; dy <= 3; dy++) {
             int y = row + dy;
             if (y < 0 || y >= rows) continue;
-            for (int dx = -2; dx <= 2; dx++) {
+            for (int dx = -3; dx <= 3; dx++) {
                 int x = column + dx;
                 int distance = dx * dx + dy * dy;
-                if (x < 0 || x >= columns || distance == 0 || distance > 4) continue;
-                float strength = distance == 1 ? 0.27f : (distance == 2 ? 0.14f : 0.065f);
+                if (x < 0 || x >= columns || distance >= SOCKET_SPILL.length) continue;
+                float strength = SOCKET_SPILL[distance];
                 int index = y * columns + x;
                 reflection[index] = Math.max(reflection[index], strength);
             }
         }
     }
 
+    private static void drawHeroGlassBloom(float[] field, int columns, int rows, float x, float y, float step,
+        Area glass, int hue, float glow) {
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_LIGHTING_BIT);
+        try {
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_ALPHA_TEST);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glShadeModel(GL11.GL_SMOOTH);
+            GL11.glBegin(GL11.GL_QUADS);
+            for (int r = -1; r < rows; r++) {
+                float top = Math.max(glass.y, y + r * step);
+                float bottom = Math.min(glass.y + glass.height, y + (r + 1) * step);
+                if (bottom <= top) continue;
+                for (int c = -1; c < columns; c++) {
+                    float a = socketLight(field, columns, rows, c, r);
+                    float b = socketLight(field, columns, rows, c + 1, r);
+                    float d = socketLight(field, columns, rows, c, r + 1);
+                    float e = socketLight(field, columns, rows, c + 1, r + 1);
+                    if (a + b + d + e == 0) continue;
+                    float left = Math.max(glass.x, x + c * step);
+                    float right = Math.min(glass.x + glass.width, x + (c + 1) * step);
+                    if (right <= left) continue;
+                    bloomVertex(left, top, hue, a, glow);
+                    bloomVertex(left, bottom, hue, d, glow);
+                    bloomVertex(right, bottom, hue, e, glow);
+                    bloomVertex(right, top, hue, b, glow);
+                }
+            }
+            GL11.glEnd();
+        } finally {
+            GL11.glPopAttrib();
+        }
+    }
+
+    private static float socketLight(float[] field, int width, int height, int x, int y) {
+        return x < 0 || y < 0 || x >= width || y >= height ? 0f : field[y * width + x];
+    }
+
+    private static void bloomVertex(float x, float y, int hue, float light, float glow) {
+        int alpha = Math.min(230, Math.round(170 * light * glow));
+        GL11.glColor4ub((byte) (hue >>> 16), (byte) (hue >>> 8), (byte) hue, (byte) alpha);
+        GL11.glVertex2f(x, y);
+    }
+
     private static void drawDotMatrixString(String text, int x, int y, int dotSize, int dotGap, int charGap,
-        int litColor, int unlitColor, boolean drawGhostSockets, boolean hero) {
+        int litColor, int unlitColor, boolean drawGhostSockets, boolean hero, boolean glow) {
         if (text == null || text.isEmpty()) return;
         int step = dotSize + dotGap;
         int coreColor = brighten(litColor, 0.45f);
@@ -941,7 +1014,7 @@ public final class PixelDigitRenderer {
             int cols = g[0].length();
             int charW = cols * step - dotGap;
             int charH = 7 * step - dotGap;
-            if (!hero) {
+            if (glow) {
                 V8HardwareShaders.drawGlyphGlow(
                     cx - 5,
                     y - 5,
@@ -1033,7 +1106,18 @@ public final class PixelDigitRenderer {
     public static void drawDotMatrixStringSweep(String text, int x, int y, int dotSize, int dotGap, int charGap,
         int litColor, int unlitColor, boolean drawGhostSockets, float sweepProgress) {
         if (sweepProgress >= 0.99f) {
-            drawDotMatrixString(text, x, y, dotSize, dotGap, charGap, litColor, unlitColor, drawGhostSockets);
+            drawDotMatrixString(
+                text,
+                x,
+                y,
+                dotSize,
+                dotGap,
+                charGap,
+                litColor,
+                unlitColor,
+                drawGhostSockets,
+                false,
+                true);
             return;
         }
         if (text == null || text.isEmpty()) return;
@@ -1475,12 +1559,17 @@ public final class PixelDigitRenderer {
         }
 
         if (w >= 32) {
-            int barW = Math.min(24, Math.max(10, w / 5));
+            int barW = Math.min(24, Math.max(10, bezelDetailWidth(w, h) / 5));
             int bx = x + (w - barW) / 2;
             GuiDraw.drawRect(bx - 1, y + 1, barW + 2, 2, 0xFF07090D);
             GuiDraw.drawRect(bx, y + 1, barW, 1, accent);
             GuiDraw.drawRect(bx + 1, y + 2, Math.max(2, barW - 2), 1, withAlpha(accent, 0x77));
         }
+    }
+
+    // Widen a low readout's glass between its fittings without enlarging the fittings.
+    static int bezelDetailWidth(int w, int h) {
+        return h >= 20 && h <= 26 ? Math.min(w, 3 * h) : w;
     }
 
     public static void drawPixelScrew(int x, int y, int hi, int mid, int lo) {

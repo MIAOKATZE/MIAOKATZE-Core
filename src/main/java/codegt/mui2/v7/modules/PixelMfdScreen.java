@@ -172,7 +172,7 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
         int w = getArea().width;
         int h = getArea().height;
-        if (w < (readoutOnly ? 54 : 84) || h < (readoutOnly ? 40 : 54)) return;
+        if (w < 20 || h < 12) return;
 
         String pVal = safe(primaryValueSupplier.get());
         if (lastPrimary != null && !pVal.equals(lastPrimary)) {
@@ -196,6 +196,16 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
                 : ("neko".equals(skinId) ? 0xFF140E08 : ("kraft".equals(skinId) ? 0xFF14100A : 0xFF07130E)));
 
         PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, screenBg, phosphor, false);
+
+        if (w < (readoutOnly ? 54 : 84) || h < (readoutOnly ? 40 : 54)) {
+            CrtGlass.draw(2, 2, w - 4, h - 4, true, screenBg, phosphor, refreshProgress);
+            String reading = ReadoutText.of(pVal, primaryUnitSupplier.get())
+                .miniField()
+                .onFace();
+            CrtPanelText
+                .drawReading(reading, "", 3, 2, w - 6, h - 4, 1, true, phosphor, dimPhosphor, 1f - refreshProgress);
+            return;
+        }
 
         int sx = 5;
         int sy = 5;

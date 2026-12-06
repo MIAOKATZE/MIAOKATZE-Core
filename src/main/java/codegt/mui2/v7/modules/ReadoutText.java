@@ -17,8 +17,7 @@ final class ReadoutText {
         NIXIE(true, 0.19f, 0.18f, 0.68f),
         FLAP(true, 0f, 0f, 0f),
         VFD(true, 0.14f, 0.09f, 0.56f),
-        CRT(false, 0.27f, 0.24f, 0.46f),
-        LCD(true, 0f, 0f, 0f);
+        CRT(false, 0.27f, 0.24f, 0.46f);
 
         final boolean joinColumns;
         final float gapX;
@@ -75,6 +74,23 @@ final class ReadoutText {
 
     String onFace() {
         return reading;
+    }
+
+    // A figure space occupies a complete digit electrode. It never changes the supplied value.
+    static final char FIGURE_SPACE = '\u2007';
+
+    ReadoutText miniField() {
+        return miniField(reading.indexOf('.') >= 0 ? 2 : 3);
+    }
+
+    ReadoutText miniField(int places) {
+        int start = !reading.isEmpty() && "+-−".indexOf(reading.charAt(0)) >= 0 ? 1 : 0;
+        int end = start;
+        while (end < reading.length() && reading.charAt(end) >= '0' && reading.charAt(end) <= '9') end++;
+        if (end == start) return this;
+        int blank = places - end;
+        if (blank <= 0) return this;
+        return new ReadoutText((blank == 2 ? "\u2007\u2007" : "\u2007") + reading);
     }
 
     void drawFallback(int x, int y, int width, int height, int color, Face face) {

@@ -76,7 +76,8 @@ public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
         int w = getArea().width;
         int h = getArea().height;
-        if (w < 44 || h < 26) return;
+        if (w < 20 || h < 12) return;
+        boolean mini = h < 30 || w < 50;
 
         double sev = Math.max(0.0, Math.min(1.0, severitySupplier.getAsDouble()));
         boolean critical;
@@ -101,12 +102,12 @@ public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
         int activeLed = critical ? PixelDigitRenderer.darken(ledColor, critPulse) : ledColor;
         PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, 0xFF080D12, activeLed, true);
 
-        int sx = 5;
-        int sy = 5;
-        int sw = w - 10;
+        int sx = mini ? 2 : 5;
+        int sy = sx;
+        int sw = w - 2 * sx;
         String label = labelSupplier.get();
         boolean hasLabel = label != null && !label.isEmpty() && h >= 40;
-        int sh = h - 10 - (hasLabel ? 10 : 0);
+        int sh = h - 2 * sy - (hasLabel ? 10 : 0);
 
         String text = valueSupplier.get();
         if (text == null) text = "";
@@ -120,13 +121,16 @@ public final class TrafficLedDisplay extends Widget<TrafficLedDisplay> {
         boolean hasSignal = sw >= 96 && sh >= 24;
         int signalWidth = hasSignal ? 13 : 0;
         int pitch = DisplayPixelSurface.pitch(w, h);
+        ReadoutText reading = ReadoutText.of(text, "");
+        int gx = mini ? 2 : 4;
+        int gy = mini ? 2 : 3;
         SegmentReadout.draw(
             SegmentReadout.Face.LED,
-            ReadoutText.of(text, ""),
-            sx + 4,
-            sy + 3,
-            sw - signalWidth - 8,
-            sh - 6,
+            mini ? reading.miniField() : reading,
+            sx + gx,
+            sy + gy,
+            sw - signalWidth - 2 * gx,
+            sh - 2 * gy,
             activeLed,
             sweep,
             pitch,

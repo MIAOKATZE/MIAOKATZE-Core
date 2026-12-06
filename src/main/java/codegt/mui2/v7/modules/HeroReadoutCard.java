@@ -9,7 +9,6 @@ import java.util.function.Supplier;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.drawable.GuiDraw;
-import com.cleanroommc.modularui.drawable.text.TextRenderer;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -25,8 +24,7 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
         BOLD_HERO,
         TRAFFIC_LED,
         NIXIE,
-        MFD_SCANLINE,
-        LCD
+        MFD_SCANLINE
     }
 
     private static final float PULSE_MS = 240f;
@@ -35,9 +33,9 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
         { 1, 0, 1 } };
     private static final int[][] EXPANDED_LENSES = { { 3, 2 }, { 3, 1 }, { 2, 1 } };
     private static final float[][] MIXED_LENSES = { { 3, 1 }, { 2, 1 }, { 1.5f, 0.5f }, { 1, 0.5f }, { 0.5f, 0.5f } };
+    private static final float[][] MINI_LENSES = { { 1.5f, 0.5f }, { 1, 0.5f }, { 0.75f, 0.375f }, { 0.75f, 0.25f } };
 
     private final UiSkin.Context skin;
-    private final SegmentReadout.LcdInk lcdInk = new SegmentReadout.LcdInk();
     private Supplier<String> titleSupplier = () -> "";
     private Supplier<String> currentTextSupplier = () -> "0.00%";
     private Supplier<String> unitSupplier;
@@ -142,7 +140,7 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
         int w = getArea().width;
         int h = getArea().height;
-        if (w < 56 || h < 32) return;
+        if (w < 20 || h < 12) return;
 
         V7ModuleSkinAssets.Tokens tk = V7ModuleSkinAssets.tokens(skin);
         int rawAccent = accentColorSupplier != null ? accentColorSupplier.getAsInt() : tk.accentBright;
@@ -197,12 +195,10 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
         lastFrameMs = now;
 
         ReadoutText readout = ReadoutText.of(cur, unit);
-        if (style == ReadoutStyle.LCD) {
-            drawLcdCard(w, h, readout, title, next, delta, tk, rawAccent, titleCol, deltaCol, drawRatio, drawNext);
+        if (h < 34 || w < 56) {
+            drawHeroScreenWell(0, 0, w, h, readout.miniField(), rawAccent, style, change, changePulse, 1);
             return;
         }
-
-        lcdInk.clear();
         drawCardFrame(0, 0, w, h, tk, rawAccent);
         int pitch = DisplayPixelSurface.pitch(w, h);
         int pad = 4;
@@ -258,7 +254,7 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
             UiBehaviors
                 .drawFittedSingleLine(title, pad + 1, 4, innerW - 2, 9, titleCol, !tk.light, Alignment.CenterLeft);
 
-            int wellY = 14;
+            int wellY = title.isEmpty() ? 4 : 14;
             int barH = h < 38 ? 5 : 6;
             int barY = h - barH - 2;
             int wellH = (hasBar ? barY - 2 : h - 4) - wellY;
@@ -303,19 +299,28 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
         GuiDraw.drawRect(x + 1, y + 2, 2, h - 4, PixelDigitRenderer.withAlpha(lit, Math.round(188 + pulse * 67)));
 
         if (bold) {
+            int color = PixelDigitRenderer.brighten(lit, .16f);
+            if (!text.onFace()
+                .isEmpty() && h <= 34 && (h <= 26 || w <= 104)) {
+                Area miniGlass = new Area(x + 2, y + 2, w - 4, h - 4);
+                if (drawFineMatrix(
+                    text,
+                    miniGlass.x,
+                    miniGlass.y,
+                    miniGlass.width,
+                    miniGlass.height,
+                    color,
+                    accent,
+                    miniGlass,
+                    false)) return;
+            }
             for (int sy = y + 2; sy < y + h - 1; sy += 2) {
                 GuiDraw.drawRect(x + 3, sy, w - 4, 1, 0x16000000);
             }
+            Area glass = new Area(x + 3, y + 2, w - 4, h - 4);
             int verticalPad = h >= 19 ? 3 : 1;
-            drawMatrixReadout(
-                text,
-                x + 5,
-                y + verticalPad,
-                w - 10,
-                h - verticalPad * 2,
-                PixelDigitRenderer.brighten(lit, 0.16f),
-                accent,
-                new Area(x + 3, y + 2, w - 4, h - 4));
+            int inkHeight = h - verticalPad * 2;
+            drawMatrixReadout(text, x + 5, y + verticalPad, w - 10, inkHeight, color, accent, glass);
         } else if (style == ReadoutStyle.TRAFFIC_LED) {
             SegmentReadout.draw(
                 SegmentReadout.Face.LED,
@@ -395,9 +400,12 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
                 }
             }
         }
+        boolean mini = h >= 16 && h <= 22;
         if (scale == 0) {
-            for (float[] lens : MIXED_LENSES) {
+            for (float[] lens : mini ? MINI_LENSES : MIXED_LENSES) {
                 float step = lens[0] + lens[1];
+                // A small physical panel has one pitch. A longer value should still look like the adjacent meter.
+                if (w <= 100 && h <= 30 && step > 2f) continue;
                 if (columns * step - lens[1] <= available && rows * step - lens[1] <= h) {
                     dot = lens[0];
                     gap = lens[1];
@@ -413,6 +421,7 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
         float height = rows * scale * step - gap;
         float tx = x + Math.round(available - width) * 0.5f;
         float ty = y + Math.round(h - height) * 0.5f;
+        if (mini && step < 1.5f) color = PixelDigitRenderer.brighten(color, .34f);
         PixelDigitRenderer.drawHeroFineMatrix(glyphs, scale, tx, ty, dot, gap, color, haloColor, glass);
         return true;
     }
@@ -430,91 +439,6 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
         PixelDigitRenderer
             .drawHeroMatrixString(text.onFace(), tx, ty, dotSize, dotGap, charGap, color, haloColor, glass);
         return true;
-    }
-
-    private void drawLcdCard(int w, int h, ReadoutText text, String title, String next, String delta,
-        V7ModuleSkinAssets.Tokens tk, int accent, int titleCol, int deltaCol, double ratio, double nextRatio) {
-        boolean hasBar = Double.isFinite(ratio);
-        boolean hasFooter = h >= 54 && (!next.isEmpty() || !delta.isEmpty());
-        int headerH = title.isEmpty() ? 4 : 13;
-        int barH = h < 38 ? 5 : 6;
-        int lowerH = 2 + (hasBar ? barH + 2 : 0) + (hasFooter ? 11 : 0);
-        int base = V8MotionClock.mixArgb(0xFFC9D5AE, tk.bevelLight, 0.24f);
-        int top = V8MotionClock.mixArgb(base, 0xFFF6F7DC, 0.29f);
-        int bottom = V8MotionClock.mixArgb(base, 0xFF82916D, 0.28f);
-        int ink = V8MotionClock.mixArgb(0xFF142019, tk.outline, 0.15f);
-        int rail = V8MotionClock.mixArgb(ink, accent, 0.47f);
-        SegmentReadout.drawLcd(lcdInk, text, 4, headerH, w - 8, h - headerH - lowerH, ink, (glass, paint) -> {
-            int gx = glass.x;
-            int gy = glass.y;
-            int gw = glass.width;
-            int gh = glass.height;
-            int labelW = TextRenderer.getFontRenderer()
-                .getStringWidth(title) + 10;
-            if (hasFooter) {
-                int nextW = TextRenderer.getFontRenderer()
-                    .getStringWidth(next);
-                int deltaW = TextRenderer.getFontRenderer()
-                    .getStringWidth(delta);
-                int footerW = next.isEmpty() || delta.isEmpty() ? nextW + deltaW : 2 * Math.max(nextW, deltaW);
-                labelW = Math.max(labelW, footerW + 8);
-            }
-            int frameW = Math.max(gw + 8, Math.min(gw + 24, labelW));
-            frameW = Math.min(w, Math.max(frameW, hasBar ? 42 : 0));
-            int frameX = (w - frameW) / 2;
-            int frameY = gy - headerH;
-            int frameH = headerH + gh + lowerH;
-            drawCardFrame(frameX, frameY, frameW, frameH, tk, accent);
-            if (!title.isEmpty()) {
-                UiBehaviors.drawFittedSingleLine(
-                    title,
-                    frameX + 5,
-                    frameY + 4,
-                    frameW - 10,
-                    9,
-                    titleCol,
-                    !tk.light,
-                    Alignment.CenterLeft);
-            }
-
-            PixelDigitRenderer.drawPixelBevelBox(gx, gy, gw, gh, tk.outline, 0xFF3B4335, 0xFF768568, base, false);
-            GuiDraw.drawVerticalGradientRect(gx + 2, gy + 2, gw - 4, gh - 4, top, bottom);
-            paint.run();
-            GuiDraw.drawRect(gx + 3, gy + 2, gw - 6, 1, 0x60F7FAE5);
-            GuiDraw.drawRect(gx + 3, gy + gh - 3, gw - 6, 1, 0x3044513D);
-            GuiDraw.drawRect(gx + 2, gy + 3, 1, gh - 6, rail);
-
-            if (hasBar) {
-                drawSegmentedBar(frameX + 4, gy + gh + 2, frameW - 8, barH, ratio, nextRatio, accent, tk, 0f);
-            }
-            if (hasFooter) {
-                int footY = frameY + frameH - 11;
-                int footW = frameW - 8;
-                int leftW = next.isEmpty() ? 0 : (delta.isEmpty() ? footW : footW / 2);
-                if (!next.isEmpty()) {
-                    UiBehaviors.drawFittedSingleLine(
-                        next,
-                        frameX + 4,
-                        footY,
-                        leftW,
-                        9,
-                        tk.textMuted,
-                        !tk.light,
-                        Alignment.CenterLeft);
-                }
-                if (!delta.isEmpty()) {
-                    UiBehaviors.drawFittedSingleLine(
-                        delta,
-                        frameX + 4 + leftW,
-                        footY,
-                        footW - leftW,
-                        9,
-                        deltaCol,
-                        !tk.light,
-                        Alignment.CenterRight);
-                }
-            }
-        });
     }
 
     private void drawNixie(ReadoutText supplied, int x, int y, int w, int h, float change, float pulse, int pitch) {

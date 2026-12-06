@@ -73,14 +73,16 @@ final class CrtGlass {
 
     private static void drawCompactReflection(int x, int y, int w, int h) {
         int depth = Math.min(14, h / 4);
+        int reflectionWidth = h <= 17 ? Math.min(w, 4 * h + 4) : w;
+        int reflectionX = x + (w - reflectionWidth) / 2;
         for (int row = 0; row < depth; row++) {
             float falloff = 1f - row / (float) depth;
-            int rx = x + Math.max(3, cornerInset(row, h, true) + 2);
-            int span = Math.max(3, Math.round(w * (0.23f + falloff * falloff * 0.43f)));
+            int rx = reflectionX + Math.max(3, cornerInset(row, h, true) + 2);
+            int span = Math.max(3, Math.round(reflectionWidth * (0.23f + falloff * falloff * 0.43f)));
             int alpha = 5 + Math.round(23 * falloff * falloff);
             GuiDraw.drawRect(rx, y + row, span, 1, PixelDigitRenderer.withAlpha(0xFFD2E0DA, alpha));
         }
-        GuiDraw.drawRect(x + 7, y + 1, w / 3, 1, 0x40D8E8E4);
+        GuiDraw.drawRect(reflectionX + 7, y + 1, reflectionWidth / 3, 1, 0x40D8E8E4);
         GuiDraw.drawRect(x + 4, y + 3, 3, 1, 0x48D8E8E4);
         GuiDraw.drawRect(x + 3, y + 4, 1, Math.max(2, h / 3), 0x26D8E8E4);
         GuiDraw.drawRect(x + 7, y + h - 2, w - 14, 1, 0x3B020406);

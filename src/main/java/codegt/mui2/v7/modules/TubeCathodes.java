@@ -3,7 +3,7 @@
 
 package codegt.mui2.v7.modules;
 
-import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -11,6 +11,7 @@ import java.util.WeakHashMap;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.ContextCapabilities;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GLContext;
 
@@ -599,8 +600,8 @@ final class TubeCathodes {
     private static final class WireHalo {
 
         private static final float STEP = .5f;
-        private byte[] coverage = new byte[0];
-        private ByteBuffer upload;
+        private int[] coverage = new int[0];
+        private IntBuffer upload;
         private float left;
         private float top;
         private int columns;
@@ -617,8 +618,9 @@ final class TubeCathodes {
             columns = (int) Math.ceil((w + pad * 2f) / STEP);
             rows = (int) Math.ceil((h + pad * 2f) / STEP);
             int size = columns * rows;
-            if (coverage.length < size) coverage = new byte[size];
-            else Arrays.fill(coverage, 0, size, (byte) 0);
+            if (coverage.length < size) coverage = new int[size];
+            // Sample the same white RGB at the border, with zero coverage outside the wires.
+            Arrays.fill(coverage, 0, size, 0xFFFFFF00);
             visible = false;
         }
 
@@ -668,7 +670,7 @@ final class TubeCathodes {
                     int pixel = row * columns + col;
                     // A join belongs to both strokes, so retain one contribution at that sample.
                     if (alpha > (coverage[pixel] & 255)) {
-                        coverage[pixel] = (byte) alpha;
+                        coverage[pixel] = 0xFFFFFF00 | alpha;
                         visible = true;
                     }
                 }
@@ -683,7 +685,7 @@ final class TubeCathodes {
         void draw(int tint) {
             if (!visible) return;
             int size = columns * rows;
-            if (upload == null || upload.capacity() < size) upload = BufferUtils.createByteBuffer(size);
+            if (upload == null || upload.capacity() < size) upload = BufferUtils.createIntBuffer(size);
             upload.clear();
             upload.put(coverage, 0, size);
             upload.flip();
@@ -708,13 +710,13 @@ final class TubeCathodes {
                     GL11.glTexImage2D(
                         GL11.GL_TEXTURE_2D,
                         0,
-                        GL11.GL_ALPHA8,
+                        GL11.GL_RGBA8,
                         textureWidth,
                         textureHeight,
                         0,
-                        GL11.GL_ALPHA,
-                        GL11.GL_UNSIGNED_BYTE,
-                        (ByteBuffer) null);
+                        GL11.GL_RGBA,
+                        GL12.GL_UNSIGNED_INT_8_8_8_8,
+                        (IntBuffer) null);
                 }
                 GL11.glTexSubImage2D(
                     GL11.GL_TEXTURE_2D,
@@ -723,8 +725,8 @@ final class TubeCathodes {
                     0,
                     columns,
                     rows,
-                    GL11.GL_ALPHA,
-                    GL11.GL_UNSIGNED_BYTE,
+                    GL11.GL_RGBA,
+                    GL12.GL_UNSIGNED_INT_8_8_8_8,
                     upload);
                 GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
                 color(tint | 0xFF000000);

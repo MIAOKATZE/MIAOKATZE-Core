@@ -80,24 +80,39 @@ def verify_core_repo(repo: Path) -> list[CoreFinding]:
             contract_sources[fp.stem] = (fp, fp.read_text(encoding="utf-8", errors="replace"))
 
     wired: set[str] = set()
+    direct_in_build: set[str] = set()
     queue: deque[str] = deque()
     for name in contract_sources:
+        if re.search(rf"\b{re.escape(name)}\b", build_text):
+            direct_in_build.add(name)
         if re.search(rf"\b{re.escape(name)}\b", gradle_text):
             wired.add(name)
             queue.append(name)
 
+    invoked_by_runner: dict[str, set[str]] = {}
     while queue:
         cur = queue.popleft()
         _, cur_src = contract_sources[cur]
         for candidate in contract_sources:
-            if candidate in wired:
+            if candidate == cur:
                 continue
             if re.search(rf"\b{re.escape(candidate)}\b", cur_src):
-                wired.add(candidate)
-                queue.append(candidate)
+                invoked_by_runner.setdefault(candidate, set()).add(cur)
+                if candidate not in wired:
+                    wired.add(candidate)
+                    queue.append(candidate)
 
     for name, (fp, src) in sorted(contract_sources.items()):
         rel = fp.relative_to(repo).as_posix()
+        if name in direct_in_build and name in invoked_by_runner:
+            callers = ", ".join(sorted(invoked_by_runner[name]))
+            findings.append(
+                CoreFinding(
+                    "contracts.duplicate_wiring",
+                    rel,
+                    f"{name} is registered in build.gradle.kts AND already invoked by {callers}; wire in one place only",
+                )
+            )
         if name in wired:
             continue
         if name in OPT_IN_GL_PROBES:
@@ -118,7 +133,28 @@ def verify_core_repo(repo: Path) -> list[CoreFinding]:
             )
         )
 
-    # 3. Shared api/** client-free boundary
+    # 3. README public Maven coordinate & stale-version guard
+    readme_file = repo / "README.md"
+    if readme_file.is_file():
+        readme_text = readme_file.read_text(encoding="utf-8", errors="replace")
+        if "https://raw.githubusercontent.com/MIAOKATZE/MIAOKATZE-Core/maven/" not in readme_text:
+            findings.append(
+                CoreFinding(
+                    "readme.missing_maven_url",
+                    "README.md",
+                    "README.md must retain the public Maven repository URL (https://raw.githubusercontent.com/MIAOKATZE/MIAOKATZE-Core/maven/)",
+                )
+            )
+        if re.search(r"RC-?2|5\.09\.54\.205", readme_text, re.I):
+            findings.append(
+                CoreFinding(
+                    "readme.stale_platform",
+                    "README.md",
+                    "README.md references obsolete GTNH 2.9.0 RC-2 / 5.09.54.205",
+                )
+            )
+
+    # 4. Shared api/** client-free boundary
     api_root = repo / "src" / "main" / "java" / "com" / "miaokatze" / "miaokatzecore" / "api"
     if api_root.is_dir():
         for fp in sorted(api_root.rglob("*.java")):

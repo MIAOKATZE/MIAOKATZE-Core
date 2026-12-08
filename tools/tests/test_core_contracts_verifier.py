@@ -18,6 +18,9 @@ def _seed_minimal_core(root: Path) -> None:
     (root / "gradle.properties").write_text("RELEASE_VERSION = 1.0.4\nmodId = miaokatzecore\n", encoding="utf-8")
     (root / "dependencies.gradle").write_text("def p = ['290': [], '291': [], '292': []]\n", encoding="utf-8")
     (root / "build.gradle.kts").write_text('mainClass = "com.miaokatze.miaokatzecore.CoreContracts"\n', encoding="utf-8")
+    (root / "README.md").write_text(
+        "# Core\nhttps://raw.githubusercontent.com/MIAOKATZE/MIAOKATZE-Core/maven/\n", encoding="utf-8"
+    )
     for rel in VERIFIER.REQUIRED_LEGAL_FILES:
         fp = root / rel
         fp.parent.mkdir(parents=True, exist_ok=True)
@@ -65,6 +68,21 @@ class CoreContractsVerifierTests(unittest.TestCase):
             rules = {f.rule for f in VERIFIER.verify_core_repo(root)}
             self.assertIn("legal.missing_file", rules)
             self.assertIn("gradle.missing_platform_pin", rules)
+
+    def test_catches_duplicate_wiring_and_missing_maven_url(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_core(root)
+            (root / "build.gradle.kts").write_text(
+                'mainClass = "com.miaokatze.miaokatzecore.CoreContracts"\n'
+                'mainClass = "com.miaokatze.miaokatzecore.SubContracts"\n',
+                encoding="utf-8",
+            )
+            (root / "README.md").write_text("# Core\nGTNH 2.9.0 RC-2\n", encoding="utf-8")
+            rules = {f.rule for f in VERIFIER.verify_core_repo(root)}
+            self.assertIn("contracts.duplicate_wiring", rules)
+            self.assertIn("readme.missing_maven_url", rules)
+            self.assertIn("readme.stale_platform", rules)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Executable contract and boundary verifier for MIAOKATZE-Core.
+
+Enforces invariants that previously lived only in unstructured prose:
+1. Every *Contracts.java under src/test/java is wired into Gradle check
+   (directly, transitively via a wired umbrella runner, as an explicit
+   compatibility task in dependencies.gradle, or declared in OPT_IN_GL_PROBES).
+2. Shared com.miaokatze.miaokatzecore.api.* classes never import
+   net.minecraft.client.* or org.lwjgl.*.
+3. Required legal license files and Gradle platform metadata stay intact.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+OPT_IN_GL_PROBES = frozenset({"SceneOpacityNativeContracts"})
+CLIENT_IMPORT_RE = re.compile(r"^\s*import\s+(?:static\s+)?(net\.minecraft\.client\.|org\.lwjgl\.)", re.MULTILINE)
+REQUIRED_LEGAL_FILES = (
+    "LICENSE",
+    "AGPL-ADDITIONAL-TERMS.md",
+    "ASSET-LICENSE.md",
+    "NOTICE.md",
+    "LICENSES/CC-BY-NC-ND-4.0.txt",
+)
+
+
+@dataclass(frozen=True)
+class CoreFinding:
+    rule: str
+    path: str
+    message: str
+
+
+def verify_core_repo(repo: Path) -> list[CoreFinding]:
+    repo = repo.resolve()
+    findings: list[CoreFinding] = []
+
+    # 1. Gradle metadata & legal files
+    props_file = repo / "gradle.properties"
+    if not props_file.is_file():
+        findings.append(CoreFinding("gradle.missing_properties", "gradle.properties", "Missing gradle.properties"))
+    else:
+        props_text = props_file.read_text(encoding="utf-8", errors="replace")
+        if not re.search(r"^\s*RELEASE_VERSION\s*=\s*\S+", props_text, re.MULTILINE):
+            findings.append(CoreFinding("gradle.missing_release_version", "gradle.properties", "RELEASE_VERSION missing"))
+        if not re.search(r"^\s*modId\s*=\s*miaokatzecore\b", props_text, re.MULTILINE):
+            findings.append(CoreFinding("gradle.wrong_mod_id", "gradle.properties", "modId must be miaokatzecore"))
+
+    deps_file = repo / "dependencies.gradle"
+    deps_text = deps_file.read_text(encoding="utf-8", errors="replace") if deps_file.is_file() else ""
+    for pin in ("'290'", "'291'", "'292'"):
+        if pin not in deps_text:
+            findings.append(
+                CoreFinding(
+                    "gradle.missing_platform_pin",
+                    "dependencies.gradle",
+                    f"Missing GTNH compatibility pin {pin}",
+                )
+            )
+
+    for rel in REQUIRED_LEGAL_FILES:
+        if not (repo / rel).is_file():
+            findings.append(CoreFinding("legal.missing_file", rel, f"Required legal file missing: {rel}"))
+
+    # 2. 100% *Contracts.java wiring check
+    build_file = repo / "build.gradle.kts"
+    build_text = build_file.read_text(encoding="utf-8", errors="replace") if build_file.is_file() else ""
+    gradle_text = build_text + "\n" + deps_text
+
+    test_root = repo / "src" / "test" / "java"
+    contract_sources: dict[str, tuple[Path, str]] = {}
+    if test_root.is_dir():
+        for fp in sorted(test_root.rglob("*Contracts.java")):
+            contract_sources[fp.stem] = (fp, fp.read_text(encoding="utf-8", errors="replace"))
+
+    wired: set[str] = set()
+    queue: deque[str] = deque()
+    for name in contract_sources:
+        if re.search(rf"\b{re.escape(name)}\b", gradle_text):
+            wired.add(name)
+            queue.append(name)
+
+    while queue:
+        cur = queue.popleft()
+        _, cur_src = contract_sources[cur]
+        for candidate in contract_sources:
+            if candidate in wired:
+                continue
+            if re.search(rf"\b{re.escape(candidate)}\b", cur_src):
+                wired.add(candidate)
+                queue.append(candidate)
+
+    for name, (fp, src) in sorted(contract_sources.items()):
+        rel = fp.relative_to(repo).as_posix()
+        if name in wired:
+            continue
+        if name in OPT_IN_GL_PROBES:
+            if "Display.create" not in src and "GL11" not in src:
+                findings.append(
+                    CoreFinding(
+                        "contracts.invalid_opt_in_probe",
+                        rel,
+                        f"{name} is listed in OPT_IN_GL_PROBES but does not appear to be a GL probe",
+                    )
+                )
+            continue
+        findings.append(
+            CoreFinding(
+                "contracts.orphan_test",
+                rel,
+                f"{name} is neither wired to build.gradle.kts/dependencies.gradle nor invoked by a wired runner",
+            )
+        )
+
+    # 3. Shared api/** client-free boundary
+    api_root = repo / "src" / "main" / "java" / "com" / "miaokatze" / "miaokatzecore" / "api"
+    if api_root.is_dir():
+        for fp in sorted(api_root.rglob("*.java")):
+            src = fp.read_text(encoding="utf-8", errors="replace")
+            m = CLIENT_IMPORT_RE.search(src)
+            if m:
+                rel = fp.relative_to(repo).as_posix()
+                findings.append(
+                    CoreFinding(
+                        "api.client_import",
+                        rel,
+                        f"Shared api class imports client/GL package: {m.group(1)}",
+                    )
+                )
+
+    return findings
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Verify MIAOKATZE-Core contract wiring and API boundaries")
+    parser.add_argument("--repo", default=str(Path(__file__).resolve().parents[1]), help="MIAOKATZE-Core root")
+    parser.add_argument("--with-mod-lint", action="store_true", help="Also invoke sibling CodeGT tools/mod_lint.py")
+    args = parser.parse_args(argv)
+
+    repo = Path(args.repo).resolve()
+    findings = verify_core_repo(repo)
+    if findings:
+        for f in findings:
+            print(f"[ERROR] {f.rule} {f.path}: {f.message}")
+        return 1
+
+    print("CORE_CONTRACTS_VERIFIER_OK")
+    if args.with_mod_lint:
+        mod_lint = repo.parent / "tools" / "mod_lint.py"
+        if mod_lint.is_file():
+            proc = subprocess.run(
+                [sys.executable, "-B", "-X", "utf8", str(mod_lint), "--repo", str(repo), "--check-api-no-client", "--check-lang-copy"]
+            )
+            return proc.returncode
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

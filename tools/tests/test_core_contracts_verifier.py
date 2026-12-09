@@ -84,6 +84,14 @@ class CoreContractsVerifierTests(unittest.TestCase):
             self.assertIn("readme.missing_maven_url", rules)
             self.assertIn("readme.stale_platform", rules)
 
+    def test_with_mod_lint_fails_when_shared_tools_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "standalone"
+            repo.mkdir()
+            _seed_minimal_core(repo)
+            self.assertEqual(VERIFIER.main(["--repo", str(repo)]), 0)
+            self.assertEqual(VERIFIER.main(["--repo", str(repo), "--with-mod-lint"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

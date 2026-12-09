@@ -29,6 +29,11 @@ compatibilityPins.each { platform, pins ->
 }
 
 dependencies {
+    // JUnit 5 Platform + Vintage + jqwik property-based testing (Java 8 & Gradle 9 compatible).
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testImplementation("net.jqwik:jqwik:1.9.2")
+    testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.11.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
     // Platform fixtures inspect recent dependency bytecode without loading or initializing it.
     testImplementation("org.ow2.asm:asm-tree:9.9") { transitive = true }
     // GTNH 2.9.2 production graph. Older graphs are isolated verification configurations below.

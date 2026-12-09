@@ -26,7 +26,12 @@ tasks.processResources {
     }
 }
 
-tasks.test { failOnNoDiscoveredTests = false }
+tasks.test {
+    useJUnitPlatform()
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    failOnNoDiscoveredTests = false
+    classpath += sourceSets.main.get().compileClasspath
+}
 tasks.register<JavaExec>("runCoreContracts") {
     group = "verification"
     mainClass = "com.miaokatze.miaokatzecore.CoreContracts"

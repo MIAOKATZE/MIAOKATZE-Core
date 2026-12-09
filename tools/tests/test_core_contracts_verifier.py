@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 VERIFIER_PATH = Path(__file__).resolve().parents[1] / "verify_core_contracts.py"
 SPEC = importlib.util.spec_from_file_location("verify_core_contracts", VERIFIER_PATH)
@@ -89,8 +92,46 @@ class CoreContractsVerifierTests(unittest.TestCase):
             repo = Path(tmp) / "standalone"
             repo.mkdir()
             _seed_minimal_core(repo)
-            self.assertEqual(VERIFIER.main(["--repo", str(repo)]), 0)
-            self.assertEqual(VERIFIER.main(["--repo", str(repo), "--with-mod-lint"]), 2)
+            out_ok, err_ok = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_ok), contextlib.redirect_stderr(err_ok):
+                rc_ok = VERIFIER.main(["--repo", str(repo)])
+            self.assertEqual(rc_ok, 0)
+            self.assertIn("CORE_CONTRACTS_VERIFIER_OK", out_ok.getvalue())
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(VERIFIER, "_find_codegt_tools", return_value=None):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = VERIFIER.main(["--repo", str(repo), "--with-mod-lint"])
+            self.assertEqual(rc, 2)
+            self.assertIn("[ERROR]", err.getvalue())
+            self.assertNotIn("CORE_CONTRACTS_VERIFIER_OK", out.getvalue())
+
+    def test_with_mod_lint_propagates_nonzero_exit_without_ok(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "standalone"
+            repo.mkdir()
+            _seed_minimal_core(repo)
+            fake_lint = Path(tmp) / "fake_mod_lint.py"
+            fake_lint.write_text("import sys\nsys.exit(3)\n", encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(VERIFIER, "_find_codegt_tools", return_value=fake_lint):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = VERIFIER.main(["--repo", str(repo), "--with-mod-lint"])
+            self.assertEqual(rc, 3)
+            self.assertNotIn("CORE_CONTRACTS_VERIFIER_OK", out.getvalue())
+
+    def test_with_mod_lint_succeeds_when_mod_lint_returns_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "standalone"
+            repo.mkdir()
+            _seed_minimal_core(repo)
+            fake_lint = Path(tmp) / "fake_mod_lint.py"
+            fake_lint.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(VERIFIER, "_find_codegt_tools", return_value=fake_lint):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = VERIFIER.main(["--repo", str(repo), "--with-mod-lint"])
+            self.assertEqual(rc, 0)
+            self.assertIn("CORE_CONTRACTS_VERIFIER_OK", out.getvalue())
 
 
 if __name__ == "__main__":

@@ -333,6 +333,115 @@ public final class OpisProfilerTest {
                 .startsWith("[MIAOTEST][OPIS] stop available=false status=opis_error path=none error=IllegalStateException:boom-stop"));
     }
 
+    @Test
+    void nanosToMicrosConvertsAndSanitizesTimings() {
+        assertEquals(60.228D, OpisProfiler.nanosToMicros(60228.0D), 0.0001D);
+        assertEquals(0.001D, OpisProfiler.nanosToMicros(1.0D), 0.00001D);
+        assertEquals(0.0D, OpisProfiler.nanosToMicros(0.0D), 0.0001D);
+        assertEquals(0.0D, OpisProfiler.nanosToMicros(-500.0D), 0.0001D);
+        assertEquals(0.0D, OpisProfiler.nanosToMicros(Double.NaN), 0.0001D);
+        assertEquals(0.0D, OpisProfiler.nanosToMicros(Double.POSITIVE_INFINITY), 0.0001D);
+        assertEquals(0.0D, OpisProfiler.nanosToMicros(Double.NEGATIVE_INFINITY), 0.0001D);
+    }
+
+    @Test
+    void extractSampleConvertsNanosAndSanitizesUnloadedDimensionLabels() {
+        FakeOpisEntry unloadedEntry = new FakeOpisEntry(
+            new FakeOpisUpdate(60228.0D, "60.228 \u00B5s"),
+            new FakeOpisPos(1048577, 16, 64, -32));
+        MinecraftServer inertServer = FakeServerWorld.allocateOffline(InertServer.class);
+
+        OpisProfiler.Sample fromNullServer = OpisProfiler.extractSample(null, unloadedEntry);
+        assertNotNull(fromNullServer);
+        assertEquals(60.228D, fromNullServer.timingUs(), 0.0001D);
+        assertEquals("60.228 \u00B5s", fromNullServer.rawTiming());
+        assertEquals("UnknownTileEntity(d1048577)", fromNullServer.kind());
+        assertFalse(fromNullServer.kind().contains("@"));
+        assertFalse(fromNullServer.kind().contains("DataBlockTileEntity"));
+
+        OpisProfiler.Sample fromInertServer = OpisProfiler.extractSample(inertServer, unloadedEntry);
+        assertNotNull(fromInertServer);
+        assertEquals("UnknownTileEntity(d1048577)", fromInertServer.kind());
+        assertEquals(60.228D, fromInertServer.timingUs(), 0.0001D);
+
+        OpisProfiler.Snapshot snap = OpisProfiler.aggregate(Collections.singletonList(fromInertServer), 5);
+        OpisProfiler.KindStats stats = snap.byKind().get("UnknownTileEntity(d1048577)");
+        assertNotNull(stats);
+        assertEquals(60.228D, stats.sumUs(), 0.0001D);
+        assertEquals(60.228D, stats.avgUs(), 0.0001D);
+        assertEquals(60.228D, stats.maxUs(), 0.0001D);
+
+        FakeOpisEntryWithIdMeta entryWithIdMeta = new FakeOpisEntryWithIdMeta(
+            new FakeOpisUpdate(12500.0D, "12.500 \u00B5s"),
+            new FakeOpisPos(1048577, 1, 70, 2),
+            4095,
+            7);
+        OpisProfiler.Sample idMetaSample = OpisProfiler.extractSample(inertServer, entryWithIdMeta);
+        assertNotNull(idMetaSample);
+        assertEquals(12.5D, idMetaSample.timingUs(), 0.0001D);
+        assertEquals("TileEntity(id=4095,meta=7,d1048577)", idMetaSample.kind());
+        assertFalse(idMetaSample.kind().contains("@"));
+    }
+
+    public static final class FakeOpisUpdate {
+
+        public final double timing;
+        private final String formatted;
+
+        FakeOpisUpdate(double timing, String formatted) {
+            this.timing = timing;
+            this.formatted = formatted;
+        }
+
+        @Override
+        public String toString() {
+            return formatted;
+        }
+    }
+
+    public static final class FakeOpisPos {
+
+        public final int dim;
+        public final int x;
+        public final int y;
+        public final int z;
+
+        FakeOpisPos(int dim, int x, int y, int z) {
+            this.dim = dim;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+    }
+
+    public static class FakeOpisEntry {
+
+        public final FakeOpisUpdate update;
+        public final FakeOpisPos pos;
+
+        FakeOpisEntry(FakeOpisUpdate update, FakeOpisPos pos) {
+            this.update = update;
+            this.pos = pos;
+        }
+
+        @Override
+        public String toString() {
+            return "mcp.mobius.opis.data.holders.newtypes.DataBlockTileEntity@1a2b3c4d";
+        }
+    }
+
+    public static final class FakeOpisEntryWithIdMeta extends FakeOpisEntry {
+
+        public final int id;
+        public final int meta;
+
+        FakeOpisEntryWithIdMeta(FakeOpisUpdate update, FakeOpisPos pos, int id, int meta) {
+            super(update, pos);
+            this.id = id;
+            this.meta = meta;
+        }
+    }
+
     private static final class RecordingSender implements ICommandSender {
 
         private final int opLevel;

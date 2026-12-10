@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import net.minecraft.block.Block;
 import net.minecraft.command.ICommandManager;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.server.MinecraftServer;
@@ -37,6 +38,7 @@ public final class OpisProfiler {
     private static final String OPIS_TILE_ENTITY_MANAGER = "mcp.mobius.opis.data.managers.TileEntityManager";
     private static final int DEFAULT_WORSE_LIMIT = 500;
     private static final int DEFAULT_TOP_LIMIT = 15;
+    private static final double NANOS_PER_MICRO = 1000.0D;
 
     private static final Comparator<Sample> SAMPLE_DESC_ORDER = new Comparator<Sample>() {
 
@@ -308,7 +310,20 @@ public final class OpisProfiler {
         };
     }
 
-    private static Sample extractSample(MinecraftServer server, Object entry) {
+    /**
+     * Converts an OPIS timing measurement from nanoseconds to microseconds.
+     * Non-finite or negative values are clamped to {@code 0.0D}.
+     */
+    public static double nanosToMicros(double nanos) {
+        return sanitizeTiming(nanos) / NANOS_PER_MICRO;
+    }
+
+    /**
+     * Extracts a normalized {@link Sample} (converting OPIS {@code update.timing} from nanoseconds to microseconds)
+     * from a reflected OPIS {@code DataBlockTileEntity} entry.
+     */
+    public static Sample extractSample(MinecraftServer server, Object entry) {
+        if (entry == null) return null;
         try {
             Class<?> ec = entry.getClass();
             Object updateObj = ec.getField("update")
@@ -320,7 +335,8 @@ public final class OpisProfiler {
             Object timingVal = updateObj.getClass()
                 .getField("timing")
                 .get(updateObj);
-            double us = timingVal instanceof Number ? ((Number) timingVal).doubleValue() : 0.0D;
+            double rawNanos = timingVal instanceof Number ? ((Number) timingVal).doubleValue() : 0.0D;
+            double us = nanosToMicros(rawNanos);
 
             Class<?> pc = posObj.getClass();
             int x = pc.getField("x")
@@ -332,21 +348,26 @@ public final class OpisProfiler {
             int dim = pc.getField("dim")
                 .getInt(posObj);
 
-            String label = resolveLabel(server, dim, x, y, z, entry.toString());
+            String label = resolveLabel(server, dim, x, y, z, entry);
             return new Sample(label, dim, x, y, z, us, updateObj.toString());
         } catch (Throwable ignored) {
             return null;
         }
     }
 
-    private static String resolveLabel(MinecraftServer server, int dim, int x, int y, int z, String fallback) {
-        String safeFallback = (fallback == null || fallback.isEmpty()) ? "unknown" : fallback;
-        if (server == null) return safeFallback;
+    /**
+     * Resolves a human-readable TileEntity label for the given coordinates, falling back to a clean label
+     * derived from {@code entry.id}/{@code entry.meta} or {@code UnknownTileEntity(d<dim>)} when the
+     * dimension is unloaded or no TileEntity exists.
+     */
+    public static String resolveLabel(MinecraftServer server, int dim, int x, int y, int z, Object entry) {
+        String fallback = resolveFallbackLabel(entry, dim);
+        if (server == null) return fallback;
         try {
             World world = server.worldServerForDimension(dim);
-            if (world == null || !world.blockExists(x, y, z)) return safeFallback;
+            if (world == null || !world.blockExists(x, y, z)) return fallback;
             TileEntity te = world.getTileEntity(x, y, z);
-            if (te == null) return safeFallback;
+            if (te == null) return fallback;
             // Support GregTech BaseMetaTileEntity without hard compile-time coupling.
             try {
                 Method getMte = te.getClass()
@@ -366,10 +387,67 @@ public final class OpisProfiler {
             }
             String teName = te.getClass()
                 .getSimpleName();
-            return (teName == null || teName.isEmpty()) ? safeFallback : teName;
+            return (teName == null || teName.isEmpty()) ? fallback : teName;
         } catch (Throwable ignored) {
-            return safeFallback;
+            return fallback;
         }
+    }
+
+    /**
+     * Builds a clean fallback label when a TileEntity cannot be resolved from a live world (e.g. an
+     * unloaded dimension). Never falls back to {@code Object.toString()} class-hash strings.
+     */
+    public static String resolveFallbackLabel(Object entry, int dim) {
+        if (entry != null) {
+            Integer blockId = readIntField(entry, "id");
+            if (blockId != null && blockId.intValue() > 0) {
+                Integer meta = readIntField(entry, "meta");
+                String blockName = resolveBlockName(blockId.intValue());
+                if (blockName != null) {
+                    if (meta != null) {
+                        return blockName + ":" + meta.intValue() + "(d" + dim + ")";
+                    }
+                    return blockName + "(d" + dim + ")";
+                }
+                if (meta != null) {
+                    return "TileEntity(id=" + blockId.intValue() + ",meta=" + meta.intValue() + ",d" + dim + ")";
+                }
+                return "TileEntity(id=" + blockId.intValue() + ",d" + dim + ")";
+            }
+        }
+        return "UnknownTileEntity(d" + dim + ")";
+    }
+
+    private static Integer readIntField(Object target, String fieldName) {
+        try {
+            Object val = target.getClass()
+                .getField(fieldName)
+                .get(target);
+            if (val instanceof Number) {
+                return Integer.valueOf(((Number) val).intValue());
+            }
+        } catch (Throwable ignored) {
+            // Field absent or inaccessible
+        }
+        return null;
+    }
+
+    private static String resolveBlockName(int blockId) {
+        try {
+            Block block = Block.getBlockById(blockId);
+            if (block == null) return null;
+            String regName = Block.blockRegistry != null ? Block.blockRegistry.getNameForObject(block) : null;
+            if (regName != null && !regName.isEmpty()) {
+                return regName;
+            }
+            String unloc = block.getUnlocalizedName();
+            if (unloc != null && !unloc.isEmpty()) {
+                return unloc;
+            }
+        } catch (Throwable ignored) {
+            // Block registry may be uninitialized in headless test runs
+        }
+        return null;
     }
 
     private static double sanitizeTiming(double timingUs) {

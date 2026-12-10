@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import net.minecraft.block.Block;
 import net.minecraft.command.ICommandManager;
@@ -25,13 +27,16 @@ import net.minecraft.world.World;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.miaokatze.miaokatzecore.api.testlab.LabModule;
+import com.miaokatze.miaokatzecore.api.testlab.LabRegistry;
 
 /**
  * Shared server-safe OPIS profiler utility for {@code testlab} benchmarks and scenarios.
  * <p>
  * Drives OPIS via server commands ({@code opis_reset}, {@code opis_start}, {@code opis_stop}, {@code opis_te})
  * and reflects {@code mcp.mobius.opis.data.managers.TileEntityManager.INSTANCE.getWorses(500)} to aggregate
- * per-kind statistics and Top-N tile entity hotspots. Degrades gracefully when OPIS is not installed.
+ * per-kind statistics, per-dimension test/ambient buckets, and Top-N tile entity hotspots. Degrades gracefully when
+ * OPIS is not installed.
  */
 public final class OpisProfiler {
 
@@ -68,7 +73,35 @@ public final class OpisProfiler {
         }
     };
 
+    private static final Comparator<DimensionStats> DIM_DESC_ORDER = new Comparator<DimensionStats>() {
+
+        @Override
+        public int compare(DimensionStats a, DimensionStats b) {
+            int cmp = Double.compare(b.sumUs, a.sumUs);
+            if (cmp != 0) return cmp;
+            return Integer.compare(a.dim, b.dim);
+        }
+    };
+
     private OpisProfiler() {}
+
+    /**
+     * Collects all numeric {@code dimensionId} values declared in {@link LabModule#dimensionInfo()}
+     * across currently registered enabled modules.
+     */
+    public static Set<Integer> collectRegisteredTestDimensions() {
+        Set<Integer> dims = new TreeSet<Integer>();
+        for (LabModule module : LabRegistry.modules()) {
+            if (module == null || !module.enabled()) continue;
+            Map<String, Object> info = module.dimensionInfo();
+            if (info == null || info.isEmpty()) continue;
+            Object dimVal = info.get("dimensionId");
+            if (dimVal instanceof Number) {
+                dims.add(Integer.valueOf(((Number) dimVal).intValue()));
+            }
+        }
+        return dims.isEmpty() ? Collections.<Integer>emptySet() : Collections.unmodifiableSet(dims);
+    }
 
     /**
      * Checks whether the OPIS {@code TileEntityManager} class is present on the current classpath.
@@ -107,34 +140,44 @@ public final class OpisProfiler {
     }
 
     /**
-     * Stops OPIS profiling and collects up to 15 Top-N hotspots.
+     * Stops OPIS profiling and collects up to 15 Top-N hotspots, automatically bucketing test dimensions
+     * discovered from {@link LabRegistry#modules()}.
      */
     public static Snapshot stopAndCollect(MinecraftServer server) {
-        return stopAndCollect(server, DEFAULT_TOP_LIMIT);
+        return stopAndCollect(server, DEFAULT_TOP_LIMIT, collectRegisteredTestDimensions());
+    }
+
+    /**
+     * Stops OPIS profiling and collects up to {@code topLimit} Top-N hotspots, automatically bucketing
+     * test dimensions discovered from {@link LabRegistry#modules()}.
+     */
+    public static Snapshot stopAndCollect(MinecraftServer server, int topLimit) {
+        return stopAndCollect(server, topLimit, collectRegisteredTestDimensions());
     }
 
     /**
      * Stops OPIS profiling ({@code opis_stop}), captures {@code opis_te} chat output using a custom
      * {@link ICommandSender}, reflects {@code TileEntityManager.INSTANCE.getWorses(500)}, and aggregates
-     * per-kind statistics and Top-N hotspots into an immutable {@link Snapshot}.
+     * per-kind statistics, per-dimension test/ambient buckets, and Top-N hotspots into an immutable {@link Snapshot}.
      * <p>
      * Never throws an uncaught exception; returns an unavailable snapshot if OPIS is absent or reflection fails.
      */
-    public static Snapshot stopAndCollect(MinecraftServer server, int topLimit) {
+    public static Snapshot stopAndCollect(MinecraftServer server, int topLimit, Set<Integer> testDimensions) {
         int clampedLimit = Math.max(0, topLimit);
+        Set<Integer> normalizedTestDims = normalizeTestDimensions(testDimensions);
         if (server == null) {
-            return unavailable("no_server", "");
+            return unavailable("no_server", "", normalizedTestDims);
         }
         try {
             if (!isOpisInstalled()) {
-                return unavailable("opis_unavailable", "");
+                return unavailable("opis_unavailable", "", normalizedTestDims);
             }
             ICommandManager commandManager = server.getCommandManager();
             if (commandManager == null) {
-                return unavailable("no_command_manager", "");
+                return unavailable("no_command_manager", "", normalizedTestDims);
             }
             if (!hasCommand(commandManager, "opis_stop") || !hasCommand(commandManager, "opis_te")) {
-                return unavailable("opis_commands_unavailable", "");
+                return unavailable("opis_commands_unavailable", "", normalizedTestDims);
             }
 
             List<String> stopCaptured = new ArrayList<String>();
@@ -148,13 +191,19 @@ public final class OpisProfiler {
             Field instanceField = mgrClass.getField("INSTANCE");
             Object instance = instanceField.get(null);
             if (instance == null) {
-                return unavailable("opis_instance_null", teOutput);
+                return unavailable("opis_instance_null", teOutput, normalizedTestDims);
             }
             Method getWorses = mgrClass.getMethod("getWorses", int.class);
             @SuppressWarnings("unchecked")
             List<Object> stats = (List<Object>) getWorses.invoke(instance, Integer.valueOf(DEFAULT_WORSE_LIMIT));
             if (stats == null || stats.isEmpty()) {
-                return aggregate(Collections.<Sample>emptyList(), clampedLimit, true, "empty", teOutput);
+                return aggregate(
+                    Collections.<Sample>emptyList(),
+                    clampedLimit,
+                    true,
+                    "empty",
+                    teOutput,
+                    normalizedTestDims);
             }
 
             List<Sample> samples = new ArrayList<Sample>(stats.size());
@@ -166,31 +215,50 @@ public final class OpisProfiler {
                 }
             }
             String status = samples.isEmpty() ? "empty" : "ok";
-            return aggregate(samples, clampedLimit, true, status, teOutput);
+            return aggregate(samples, clampedLimit, true, status, teOutput, normalizedTestDims);
         } catch (Throwable t) {
             String msg = t.getMessage();
             String reason = "opis_error:" + t.getClass()
                 .getSimpleName() + (msg == null || msg.isEmpty() ? "" : ":" + msg);
-            return unavailable(reason, "");
+            return unavailable(reason, "", normalizedTestDims);
         }
     }
 
     /**
      * Pure aggregation entry point for offline unit testing and custom sample pipelines.
+     * Automatically collects test dimensions from {@link LabRegistry#modules()}.
      */
     public static Snapshot aggregate(List<Sample> samples, int topLimit) {
         boolean empty = samples == null || samples.isEmpty();
-        return aggregate(samples, topLimit, true, empty ? "empty" : "ok", "");
+        return aggregate(samples, topLimit, true, empty ? "empty" : "ok", "", collectRegisteredTestDimensions());
+    }
+
+    /**
+     * Pure aggregation entry point with explicit test dimension IDs for dimension bucketing.
+     */
+    public static Snapshot aggregate(List<Sample> samples, int topLimit, Set<Integer> testDimensions) {
+        boolean empty = samples == null || samples.isEmpty();
+        return aggregate(samples, topLimit, true, empty ? "empty" : "ok", "", testDimensions);
     }
 
     /**
      * Pure aggregation entry point with explicit availability, status, and command output metadata.
+     * Automatically collects test dimensions from {@link LabRegistry#modules()}.
      */
     public static Snapshot aggregate(List<Sample> samples, int topLimit, boolean available, String status,
         String teCommandOutput) {
+        return aggregate(samples, topLimit, available, status, teCommandOutput, collectRegisteredTestDimensions());
+    }
+
+    /**
+     * Pure aggregation entry point with explicit availability, status, command output, and test dimension IDs.
+     */
+    public static Snapshot aggregate(List<Sample> samples, int topLimit, boolean available, String status,
+        String teCommandOutput, Set<Integer> testDimensions) {
         int clampedLimit = Math.max(0, topLimit);
         String safeStatus = (status == null || status.isEmpty()) ? (available ? "ok" : "unavailable") : status;
         String safeTeOutput = teCommandOutput == null ? "" : teCommandOutput;
+        Set<Integer> normalizedTestDims = normalizeTestDimensions(testDimensions);
 
         List<Sample> cleanSamples = new ArrayList<Sample>();
         if (samples != null) {
@@ -209,20 +277,42 @@ public final class OpisProfiler {
                 0,
                 0.0D,
                 Collections.<String, KindStats>emptyMap(),
-                Collections.<Sample>emptyList());
+                Collections.<Sample>emptyList(),
+                normalizedTestDims,
+                0.0D,
+                0.0D,
+                Collections.<Integer, DimensionStats>emptyMap());
         }
 
         Map<String, KindAccumulator> accMap = new HashMap<String, KindAccumulator>();
+        Map<Integer, DimensionAccumulator> dimMap = new HashMap<Integer, DimensionAccumulator>();
         double totalUs = 0.0D;
+        double testDimUs = 0.0D;
+        double ambientDimUs = 0.0D;
         for (Sample s : cleanSamples) {
             double us = sanitizeTiming(s.timingUs);
             totalUs += us;
+            Integer dimKey = Integer.valueOf(s.dim);
+            boolean isTestDim = normalizedTestDims.contains(dimKey);
+            if (isTestDim) {
+                testDimUs += us;
+            } else {
+                ambientDimUs += us;
+            }
+
             KindAccumulator acc = accMap.get(s.kind);
             if (acc == null) {
                 acc = new KindAccumulator(s.kind);
                 accMap.put(s.kind, acc);
             }
             acc.add(us);
+
+            DimensionAccumulator dimAcc = dimMap.get(dimKey);
+            if (dimAcc == null) {
+                dimAcc = new DimensionAccumulator(s.dim, isTestDim);
+                dimMap.put(dimKey, dimAcc);
+            }
+            dimAcc.add(us);
         }
 
         List<KindStats> sortedKinds = new ArrayList<KindStats>(accMap.size());
@@ -234,6 +324,17 @@ public final class OpisProfiler {
         Map<String, KindStats> byKind = new LinkedHashMap<String, KindStats>(sortedKinds.size());
         for (KindStats ks : sortedKinds) {
             byKind.put(ks.kind, ks);
+        }
+
+        List<DimensionStats> sortedDims = new ArrayList<DimensionStats>(dimMap.size());
+        for (DimensionAccumulator dimAcc : dimMap.values()) {
+            sortedDims.add(dimAcc.toDimensionStats());
+        }
+        Collections.sort(sortedDims, DIM_DESC_ORDER);
+
+        Map<Integer, DimensionStats> byDimension = new LinkedHashMap<Integer, DimensionStats>(sortedDims.size());
+        for (DimensionStats ds : sortedDims) {
+            byDimension.put(Integer.valueOf(ds.dim), ds);
         }
 
         List<Sample> sortedSamples = new ArrayList<Sample>(cleanSamples);
@@ -254,10 +355,14 @@ public final class OpisProfiler {
             cleanSamples.size(),
             totalUs,
             Collections.unmodifiableMap(byKind),
-            topN);
+            topN,
+            normalizedTestDims,
+            testDimUs,
+            ambientDimUs,
+            Collections.unmodifiableMap(byDimension));
     }
 
-    private static Snapshot unavailable(String status, String teCommandOutput) {
+    private static Snapshot unavailable(String status, String teCommandOutput, Set<Integer> testDimensions) {
         return new Snapshot(
             false,
             status,
@@ -265,7 +370,22 @@ public final class OpisProfiler {
             0,
             0.0D,
             Collections.<String, KindStats>emptyMap(),
-            Collections.<Sample>emptyList());
+            Collections.<Sample>emptyList(),
+            testDimensions,
+            0.0D,
+            0.0D,
+            Collections.<Integer, DimensionStats>emptyMap());
+    }
+
+    private static Set<Integer> normalizeTestDimensions(Set<Integer> testDimensions) {
+        if (testDimensions == null || testDimensions.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<Integer> sorted = new TreeSet<Integer>();
+        for (Integer dim : testDimensions) {
+            if (dim != null) sorted.add(dim);
+        }
+        return sorted.isEmpty() ? Collections.<Integer>emptySet() : Collections.unmodifiableSet(sorted);
     }
 
     private static boolean hasCommand(ICommandManager manager, String name) {
@@ -492,6 +612,33 @@ public final class OpisProfiler {
         }
     }
 
+    private static final class DimensionAccumulator {
+
+        final int dim;
+        final boolean testDimension;
+        int count;
+        double sumUs;
+        double maxUs;
+
+        DimensionAccumulator(int dim, boolean testDimension) {
+            this.dim = dim;
+            this.testDimension = testDimension;
+        }
+
+        void add(double us) {
+            count++;
+            sumUs += us;
+            if (count == 1 || us > maxUs) {
+                maxUs = us;
+            }
+        }
+
+        DimensionStats toDimensionStats() {
+            double avg = count > 0 ? sumUs / count : 0.0D;
+            return new DimensionStats(dim, testDimension, count, sumUs, avg, maxUs);
+        }
+    }
+
     /** Immutable single TileEntity timing sample. */
     public static final class Sample {
 
@@ -591,6 +738,50 @@ public final class OpisProfiler {
         }
     }
 
+    /** Immutable per-dimension aggregated timing statistics. */
+    public static final class DimensionStats {
+
+        private final int dim;
+        private final boolean testDimension;
+        private final int count;
+        private final double sumUs;
+        private final double avgUs;
+        private final double maxUs;
+
+        public DimensionStats(int dim, boolean testDimension, int count, double sumUs, double avgUs, double maxUs) {
+            this.dim = dim;
+            this.testDimension = testDimension;
+            this.count = Math.max(0, count);
+            this.sumUs = sanitizeTiming(sumUs);
+            this.avgUs = sanitizeTiming(avgUs);
+            this.maxUs = sanitizeTiming(maxUs);
+        }
+
+        public int dim() {
+            return dim;
+        }
+
+        public boolean isTestDimension() {
+            return testDimension;
+        }
+
+        public int count() {
+            return count;
+        }
+
+        public double sumUs() {
+            return sumUs;
+        }
+
+        public double avgUs() {
+            return avgUs;
+        }
+
+        public double maxUs() {
+            return maxUs;
+        }
+    }
+
     /** Immutable OPIS profiling snapshot. */
     public static final class Snapshot {
 
@@ -601,10 +792,15 @@ public final class OpisProfiler {
         private final double totalUs;
         private final Map<String, KindStats> byKind;
         private final List<Sample> topN;
+        private final Set<Integer> testDimensions;
+        private final double testDimUs;
+        private final double ambientDimUs;
+        private final Map<Integer, DimensionStats> byDimension;
         private final String summaryLine;
 
         Snapshot(boolean available, String status, String teCommandOutput, int totalSamples, double totalUs,
-            Map<String, KindStats> byKind, List<Sample> topN) {
+            Map<String, KindStats> byKind, List<Sample> topN, Set<Integer> testDimensions, double testDimUs,
+            double ambientDimUs, Map<Integer, DimensionStats> byDimension) {
             this.available = available;
             this.status = status;
             this.teCommandOutput = teCommandOutput;
@@ -612,6 +808,10 @@ public final class OpisProfiler {
             this.totalUs = sanitizeTiming(totalUs);
             this.byKind = byKind;
             this.topN = topN;
+            this.testDimensions = testDimensions;
+            this.testDimUs = sanitizeTiming(testDimUs);
+            this.ambientDimUs = sanitizeTiming(ambientDimUs);
+            this.byDimension = byDimension;
             this.summaryLine = buildSummaryLine(available, status, byKind, topN);
         }
 
@@ -643,11 +843,27 @@ public final class OpisProfiler {
             return topN;
         }
 
+        public Set<Integer> testDimensions() {
+            return testDimensions;
+        }
+
+        public double testDimUs() {
+            return testDimUs;
+        }
+
+        public double ambientDimUs() {
+            return ambientDimUs;
+        }
+
+        public Map<Integer, DimensionStats> byDimension() {
+            return byDimension;
+        }
+
         public String summaryLine() {
             return summaryLine;
         }
 
-        /** Serializes this snapshot to a deterministic JSON object string. */
+        /** Serializes this snapshot to a deterministic JSON object string (100% backward-compatible fields). */
         public String toJson() {
             JsonObject root = new JsonObject();
             root.addProperty("available", Boolean.valueOf(available));
@@ -656,6 +872,28 @@ public final class OpisProfiler {
             root.addProperty("summaryLine", summaryLine);
             root.addProperty("totalSamples", Integer.valueOf(totalSamples));
             root.addProperty("totalUs", Double.valueOf(totalUs));
+
+            JsonArray testDimsArray = new JsonArray();
+            for (Integer dim : testDimensions) {
+                testDimsArray.add(new com.google.gson.JsonPrimitive(dim));
+            }
+            root.add("testDimensions", testDimsArray);
+            root.addProperty("testDimUs", Double.valueOf(testDimUs));
+            root.addProperty("ambientDimUs", Double.valueOf(ambientDimUs));
+
+            JsonObject byDimJson = new JsonObject();
+            for (Map.Entry<Integer, DimensionStats> entry : byDimension.entrySet()) {
+                DimensionStats ds = entry.getValue();
+                JsonObject dimObj = new JsonObject();
+                dimObj.addProperty("dim", Integer.valueOf(ds.dim));
+                dimObj.addProperty("testDimension", Boolean.valueOf(ds.testDimension));
+                dimObj.addProperty("count", Integer.valueOf(ds.count));
+                dimObj.addProperty("sumUs", Double.valueOf(ds.sumUs));
+                dimObj.addProperty("avgUs", Double.valueOf(ds.avgUs));
+                dimObj.addProperty("maxUs", Double.valueOf(ds.maxUs));
+                byDimJson.add(String.valueOf(ds.dim), dimObj);
+            }
+            root.add("byDimension", byDimJson);
 
             JsonObject byKindJson = new JsonObject();
             for (Map.Entry<String, KindStats> entry : byKind.entrySet()) {

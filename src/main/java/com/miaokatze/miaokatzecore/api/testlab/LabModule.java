@@ -34,6 +34,11 @@ public interface LabModule {
         return java.util.Collections.unmodifiableMap(facts);
     }
 
+    /** Optional machine-readable dimension metadata (e.g. built via {@code DimensionSnapshot}). */
+    default java.util.Map<String, Object> dimensionInfo() {
+        return java.util.Collections.emptyMap();
+    }
+
     /** Must check the exact owned world, never a dimension number alone. */
     boolean ownsWorld(World world);
 }

@@ -15,7 +15,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.command.ICommandSender;
@@ -24,12 +27,17 @@ import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.world.World;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.miaokatze.miaokatzecore.api.testlab.LabCase;
+import com.miaokatze.miaokatzecore.api.testlab.LabModule;
+import com.miaokatze.miaokatzecore.api.testlab.LabRegistry;
+import com.miaokatze.miaokatzecore.testlab.base.DimensionSnapshot;
 import com.miaokatze.miaokatzecore.testlab.base.OpisProfiler;
 import com.miaokatze.miaokatzecore.testlab.fixtures.FakeServerWorld;
 
@@ -37,6 +45,153 @@ import com.miaokatze.miaokatzecore.testlab.fixtures.FakeServerWorld;
  * Offline headless JUnit 5 tests for {@link OpisProfiler}.
  */
 public final class OpisProfilerTest {
+
+    @AfterEach
+    void cleanupRegistryAndHooks() {
+        LabRegistry.clear();
+        MiaoTestCommand.clearOpisHoldHooks();
+    }
+
+    @Test
+    void aggregateBucketsTestAndAmbientDimensionsAndAutoCollectsFromRegistry() {
+        LabRegistry.register(new DimInfoModule("lab_a", -701));
+        LabRegistry.register(new DimInfoModule("lab_b", -702));
+
+        List<OpisProfiler.Sample> samples = Arrays.asList(
+            new OpisProfiler.Sample("TestMachine", -701, 0, 64, 0, 45.0D),
+            new OpisProfiler.Sample("TestHatch", -702, 1, 64, 1, 15.0D),
+            new OpisProfiler.Sample("OverworldTile", 0, 10, 70, 10, 25.0D),
+            new OpisProfiler.Sample("NetherTile", -1, 2, 50, 2, 15.0D));
+
+        // No-arg testDimensions overload auto-collects from LabRegistry.modules()
+        OpisProfiler.Snapshot snap = OpisProfiler.aggregate(samples, 5);
+        assertEquals(new HashSet<Integer>(Arrays.asList(Integer.valueOf(-701), Integer.valueOf(-702))), snap.testDimensions());
+        assertEquals(60.0D, snap.testDimUs(), 0.0001D);
+        assertEquals(40.0D, snap.ambientDimUs(), 0.0001D);
+        assertEquals(100.0D, snap.totalUs(), 0.0001D);
+        assertEquals(4, snap.byDimension().size());
+        assertTrue(snap.byDimension().get(Integer.valueOf(-701)).isTestDimension());
+        assertFalse(snap.byDimension().get(Integer.valueOf(0)).isTestDimension());
+        assertEquals(45.0D, snap.byDimension().get(Integer.valueOf(-701)).sumUs(), 0.0001D);
+
+        // JSON payload preserves all legacy fields and includes dimension bucketing fields
+        JsonObject json = new JsonParser().parse(snap.toJson()).getAsJsonObject();
+        assertTrue(json.has("byKind"));
+        assertTrue(json.has("topN"));
+        assertEquals(60.0D, json.get("testDimUs").getAsDouble(), 0.0001D);
+        assertEquals(40.0D, json.get("ambientDimUs").getAsDouble(), 0.0001D);
+        assertEquals(2, json.getAsJsonArray("testDimensions").size());
+        JsonObject byDim = json.getAsJsonObject("byDimension");
+        assertTrue(byDim.has("-701"));
+        assertTrue(byDim.getAsJsonObject("-701").get("testDimension").getAsBoolean());
+        assertFalse(byDim.getAsJsonObject("0").get("testDimension").getAsBoolean());
+
+        // Explicit testDimensions override works independently of LabRegistry
+        OpisProfiler.Snapshot explicit = OpisProfiler.aggregate(
+            samples,
+            5,
+            Collections.singleton(Integer.valueOf(0)));
+        assertEquals(25.0D, explicit.testDimUs(), 0.0001D);
+        assertEquals(75.0D, explicit.ambientDimUs(), 0.0001D);
+    }
+
+    @Test
+    void opisCommandAcquiresAndReleasesHoldInFinally(@TempDir Path tempDir) {
+        final AtomicInteger acquired = new AtomicInteger(0);
+        final AtomicInteger released = new AtomicInteger(0);
+        final boolean[] throwOnStop = new boolean[] { false };
+        final boolean[] startOk = new boolean[] { true };
+
+        MiaoTestCommand.OpisHoldHook holdHook = new MiaoTestCommand.OpisHoldHook() {
+
+            @Override
+            public void acquireHold(String reason) {
+                acquired.incrementAndGet();
+            }
+
+            @Override
+            public void releaseHold(String reason) {
+                released.incrementAndGet();
+            }
+        };
+
+        MiaoTestCommand.OpisBridge bridge = new MiaoTestCommand.OpisBridge() {
+
+            @Override
+            public boolean start() {
+                return startOk[0];
+            }
+
+            @Override
+            public OpisProfiler.Snapshot stopAndCollect(int topLimit) {
+                if (throwOnStop[0]) throw new IllegalStateException("stop-boom");
+                return OpisProfiler.aggregate(Collections.<OpisProfiler.Sample>emptyList(), topLimit);
+            }
+        };
+
+        MiaoTestCommand cmd = new MiaoTestCommand(tempDir.resolve("receipts"), bridge, holdHook);
+        RecordingSender sender = new RecordingSender(2);
+
+        // Normal start -> hold stays active until stop
+        cmd.processCommand(sender, new String[] { "opis", "start" });
+        assertEquals(1, acquired.get());
+        assertEquals(0, released.get());
+
+        // Stop throwing must still release hold in finally
+        throwOnStop[0] = true;
+        cmd.processCommand(sender, new String[] { "opis", "stop" });
+        assertEquals(1, released.get());
+
+        // Failed start must immediately release hold in finally
+        startOk[0] = false;
+        cmd.processCommand(sender, new String[] { "opis", "start" });
+        assertEquals(2, acquired.get());
+        assertEquals(2, released.get());
+    }
+
+    private static final class DimInfoModule implements LabModule {
+
+        private final String id;
+        private final int dimId;
+
+        DimInfoModule(String id, int dimId) {
+            this.id = id;
+            this.dimId = dimId;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public boolean enabled() {
+            return true;
+        }
+
+        @Override
+        public List<LabCase> cases() {
+            return Collections.emptyList();
+        }
+
+        @Override
+        public void execute(ICommandSender sender, String[] args) {}
+
+        @Override
+        public String status() {
+            return "IDLE";
+        }
+
+        @Override
+        public Map<String, Object> dimensionInfo() {
+            return DimensionSnapshot.builder().dimensionId(dimId).build().toMap();
+        }
+
+        @Override
+        public boolean ownsWorld(World world) {
+            return false;
+        }
+    }
 
     @Test
     void gracefulDegradationWhenServerIsNullOrOpisMissing() {

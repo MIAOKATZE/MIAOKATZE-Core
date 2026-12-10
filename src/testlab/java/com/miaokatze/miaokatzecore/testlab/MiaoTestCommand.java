@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
@@ -43,6 +44,31 @@ public final class MiaoTestCommand extends CommandBase {
         OpisProfiler.Snapshot stopAndCollect(int topLimit);
     }
 
+    /** Hook invoked around {@code /miaotest opis start|stop} to keep test dimensions loaded during profiling. */
+    public interface OpisHoldHook {
+
+        void acquireHold(String reason);
+
+        void releaseHold(String reason);
+    }
+
+    private static final Map<String, OpisHoldHook> REGISTERED_OPIS_HOLD_HOOKS = new ConcurrentHashMap<String, OpisHoldHook>();
+
+    public static void registerOpisHoldHook(String key, OpisHoldHook hook) {
+        if (key == null || key.trim()
+            .isEmpty() || hook == null) return;
+        REGISTERED_OPIS_HOLD_HOOKS.put(key.trim(), hook);
+    }
+
+    public static void unregisterOpisHoldHook(String key) {
+        if (key == null) return;
+        REGISTERED_OPIS_HOLD_HOOKS.remove(key.trim());
+    }
+
+    public static void clearOpisHoldHooks() {
+        REGISTERED_OPIS_HOLD_HOOKS.clear();
+    }
+
     private static final OpisBridge DEFAULT_OPIS_BRIDGE = new OpisBridge() {
 
         @Override
@@ -60,18 +86,25 @@ public final class MiaoTestCommand extends CommandBase {
         .create();
     private final Path receiptDirectory;
     private final OpisBridge opisBridge;
+    private final OpisHoldHook instanceHoldHook;
+    private final List<OpisHoldHook> activeOpisHolds = new ArrayList<OpisHoldHook>();
 
     public MiaoTestCommand() {
-        this(Paths.get("logs", "miao-testlab"), DEFAULT_OPIS_BRIDGE);
+        this(Paths.get("logs", "miao-testlab"), DEFAULT_OPIS_BRIDGE, null);
     }
 
     public MiaoTestCommand(Path receiptDirectory) {
-        this(receiptDirectory, DEFAULT_OPIS_BRIDGE);
+        this(receiptDirectory, DEFAULT_OPIS_BRIDGE, null);
     }
 
     MiaoTestCommand(Path receiptDirectory, OpisBridge opisBridge) {
+        this(receiptDirectory, opisBridge, null);
+    }
+
+    MiaoTestCommand(Path receiptDirectory, OpisBridge opisBridge, OpisHoldHook instanceHoldHook) {
         this.receiptDirectory = receiptDirectory;
         this.opisBridge = opisBridge == null ? DEFAULT_OPIS_BRIDGE : opisBridge;
+        this.instanceHoldHook = instanceHoldHook;
     }
 
     public String getCommandName() {
@@ -126,8 +159,21 @@ public final class MiaoTestCommand extends CommandBase {
         try {
             if ("*".equals(moduleId)) {
                 List<String> ids = new ArrayList<String>();
-                for (LabModule registered : LabRegistry.modules()) if (registered.enabled()) ids.add(registered.id());
-                response.put("snapshot", java.util.Collections.singletonMap("modules", ids));
+                Map<String, Object> dimensions = new LinkedHashMap<String, Object>();
+                for (LabModule registered : LabRegistry.modules()) {
+                    if (registered.enabled()) {
+                        ids.add(registered.id());
+                        Map<String, Object> dimInfo = registered.dimensionInfo();
+                        if (dimInfo != null && !dimInfo.isEmpty()) {
+                            dimensions.put(registered.id(), dimInfo);
+                        }
+                    }
+                }
+                Map<String, Object> wildcardSnapshot = new LinkedHashMap<String, Object>();
+                wildcardSnapshot.put("modules", ids);
+                wildcardSnapshot.put("dimensions", dimensions);
+                response.put("snapshot", wildcardSnapshot);
+                response.put("dimensions", dimensions);
                 response.put("accepted", true);
             } else if (module == null || !module.enabled()) {
                 response.put("error", "BLOCKED: unknown or disabled module");
@@ -148,6 +194,10 @@ public final class MiaoTestCommand extends CommandBase {
                         response.put("accepted", true);
                     } else response.put("error", getCommandUsage(sender));
                 response.put("snapshot", module.snapshot());
+                Map<String, Object> dimInfo = module.dimensionInfo();
+                if (dimInfo != null && !dimInfo.isEmpty()) {
+                    response.put("dimInfo", dimInfo);
+                }
                 response.put("events", LabEvents.snapshot(module.id()));
             }
         } catch (RuntimeException failure) {
@@ -190,12 +240,17 @@ public final class MiaoTestCommand extends CommandBase {
             String subAction = args[1].trim()
                 .toLowerCase(Locale.ROOT);
             if ("start".equals(subAction)) {
-                boolean ok;
+                boolean ok = false;
+                acquireOpisHolds();
                 try {
                     ok = opisBridge.start();
                 } catch (Throwable failure) {
                     sendOpisMessage(sender, "start ok=false error=" + formatThrowable(failure));
                     return;
+                } finally {
+                    if (!ok) {
+                        releaseOpisHolds();
+                    }
                 }
                 sendOpisMessage(sender, "start ok=" + ok);
                 return;
@@ -250,6 +305,8 @@ public final class MiaoTestCommand extends CommandBase {
                 sender,
                 "stop available=false status=opis_error path=none error=" + formatThrowable(failure));
             return;
+        } finally {
+            releaseOpisHolds();
         }
         if (snapshot == null) {
             sendOpisMessage(sender, "stop available=false status=null_snapshot path=none");
@@ -289,6 +346,36 @@ public final class MiaoTestCommand extends CommandBase {
                 .append(summary);
         }
         sendOpisMessage(sender, line.toString());
+    }
+
+    private synchronized void acquireOpisHolds() {
+        List<OpisHoldHook> hooks = new ArrayList<OpisHoldHook>();
+        if (instanceHoldHook != null) {
+            hooks.add(instanceHoldHook);
+        }
+        hooks.addAll(REGISTERED_OPIS_HOLD_HOOKS.values());
+        for (OpisHoldHook hook : hooks) {
+            try {
+                hook.acquireHold("opis");
+                activeOpisHolds.add(hook);
+            } catch (RuntimeException ignored) {
+                // Best-effort hold acquisition must not block OPIS commands
+            }
+        }
+    }
+
+    private synchronized void releaseOpisHolds() {
+        if (activeOpisHolds.isEmpty()) return;
+        List<OpisHoldHook> toRelease = new ArrayList<OpisHoldHook>(activeOpisHolds);
+        activeOpisHolds.clear();
+        for (int i = toRelease.size() - 1; i >= 0; i--) {
+            try {
+                toRelease.get(i)
+                    .releaseHold("opis");
+            } catch (RuntimeException ignored) {
+                // Best-effort hold release must not mask stop results
+            }
+        }
     }
 
     static void writeUtf8Atomically(Path target, String content) throws IOException {

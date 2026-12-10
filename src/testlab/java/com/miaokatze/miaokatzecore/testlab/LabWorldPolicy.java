@@ -3,12 +3,17 @@
 
 package com.miaokatze.miaokatzecore.testlab;
 
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
 import net.minecraft.world.World;
 import net.minecraftforge.event.entity.living.LivingSpawnEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import com.miaokatze.miaokatzecore.api.testlab.LabModule;
 import com.miaokatze.miaokatzecore.api.testlab.LabRegistry;
+import com.miaokatze.miaokatzecore.testlab.base.PlayerAccessPolicy;
 
 import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -28,6 +33,41 @@ public final class LabWorldPolicy {
         if (world == null || world.isRemote) return false;
         for (LabModule module : LabRegistry.modules()) if (module.enabled() && module.ownsWorld(world)) return true;
         return false;
+    }
+
+    /** Resolves the configured {@link PlayerAccessPolicy} from {@link LabModule#dimensionInfo()}, defaulting to deny. */
+    public static PlayerAccessPolicy resolveAccessPolicy(LabModule module) {
+        if (module == null) return PlayerAccessPolicy.DENY_ALL_REAL;
+        Map<String, Object> info = module.dimensionInfo();
+        if (info == null || info.isEmpty()) return PlayerAccessPolicy.DENY_ALL_REAL;
+        Object raw = info.get("accessPolicy");
+        if (raw instanceof PlayerAccessPolicy) {
+            return (PlayerAccessPolicy) raw;
+        }
+        return PlayerAccessPolicy.parseOrDefault(raw == null ? null : String.valueOf(raw), PlayerAccessPolicy.DENY_ALL_REAL);
+    }
+
+    /**
+     * Checks whether a player is permitted to access a testlab dimension under {@code policy}.
+     * Recognizes {@code -Dmiaotest.host.actorUuid} only when {@code managedSave} is {@code true};
+     * on non-managed saves, falls back strictly to allowlist/deny.
+     */
+    public static boolean isPlayerAllowed(PlayerAccessPolicy policy, UUID playerUuid, boolean managedSave,
+        Set<UUID> allowlist) {
+        PlayerAccessPolicy resolved = policy == null ? PlayerAccessPolicy.DENY_ALL_REAL : policy;
+        return resolved.allows(playerUuid, managedSave, allowlist);
+    }
+
+    /** Deterministic overload accepting an explicit host probe actor UUID (for headless tests). */
+    public static boolean isPlayerAllowed(PlayerAccessPolicy policy, UUID playerUuid, boolean managedSave,
+        Set<UUID> allowlist, UUID probeActorUuid) {
+        PlayerAccessPolicy resolved = policy == null ? PlayerAccessPolicy.DENY_ALL_REAL : policy;
+        return resolved.allows(playerUuid, managedSave, allowlist, probeActorUuid);
+    }
+
+    /** Evaluates whether the current host session is running against a managed test save. */
+    public static boolean isManagedSave() {
+        return PlayerAccessPolicy.isManagedSavePropertySet();
     }
 
     /** Lexically scoped explicit-fixture spawning; always releases the thread marker on failure. */

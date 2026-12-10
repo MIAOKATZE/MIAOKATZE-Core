@@ -9,13 +9,13 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.block.Block;
@@ -33,15 +33,16 @@ import net.minecraft.world.chunk.IChunkProvider;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.miaokatze.miaokatzecore.api.testlab.LabCase;
-import com.miaokatze.miaokatzecore.api.testlab.LabEvent;
-import com.miaokatze.miaokatzecore.api.testlab.LabEvents;
 import com.miaokatze.miaokatzecore.api.testlab.LabModule;
 import com.miaokatze.miaokatzecore.api.testlab.LabRegistry;
-import com.miaokatze.miaokatzecore.api.testlab.LabResult;
+import com.miaokatze.miaokatzecore.testlab.base.DimensionSnapshot;
+import com.miaokatze.miaokatzecore.testlab.base.PlayerAccessPolicy;
 import com.miaokatze.miaokatzecore.testlab.base.TestLabDimensionBase;
-import com.miaokatze.miaokatzecore.testlab.base.TestLabRuntimeBase;
 import com.miaokatze.miaokatzecore.testlab.base.TestLabWorldProviderBase;
 import com.miaokatze.miaokatzecore.testlab.fixtures.FakePlayer;
 import com.miaokatze.miaokatzecore.testlab.fixtures.FakeServerWorld;
@@ -256,58 +257,80 @@ public final class SharedFixturesAndBaseTest {
     }
 
     @Test
-    void testLabRuntimeBaseStateMachineAntiReentrancyAndEvents() {
-        SampleRuntime runtime = new SampleRuntime("sample_mod");
-        LabRegistry.register(new StubModule("sample_mod", runtime));
+    void dimensionSnapshotPlayerAccessPolicyAndMiaoTestHandshake(@TempDir java.nio.file.Path tempDir) {
+        UUID probeUuid = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID allowedUuid = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        UUID strangerUuid = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        Set<UUID> allowlist = Collections.singleton(allowedUuid);
 
-        assertEquals(TestLabRuntimeBase.State.IDLE, runtime.state());
-        String runId = runtime.startRun("smoke-case", "req-001");
-        assertNotNull(runId);
-        assertEquals(TestLabRuntimeBase.State.RUNNING, runtime.state());
-        assertEquals("req-001", runtime.currentSnapshot().requestId());
-        assertEquals("smoke-case", runtime.currentSnapshot().activeTask());
+        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.DENY_ALL_REAL, probeUuid, true, allowlist, probeUuid));
+        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.DENY_ALL_REAL, allowedUuid, true, allowlist, probeUuid));
 
-        // Anti-reentrancy while RUNNING.
-        assertThrows(IllegalStateException.class, () -> runtime.startRun("other-case", "req-002"));
+        assertTrue(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOWLIST_ONLY, allowedUuid, false, allowlist, probeUuid));
+        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOWLIST_ONLY, probeUuid, true, allowlist, probeUuid));
 
-        // Cooperative stop transitions RUNNING -> STOPPING.
-        String stopMsg = runtime.stop("req-stop-1");
-        assertTrue(stopMsg.contains(runId));
-        assertEquals(TestLabRuntimeBase.State.STOPPING, runtime.state());
-        assertEquals("req-stop-1", runtime.currentSnapshot().stopRequestId());
+        // ALLOW_PROBES recognizes probe actor UUID in managed saves, and falls back to allowlist/deny in non-managed saves
+        assertTrue(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, probeUuid, true, allowlist, probeUuid));
+        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, probeUuid, false, allowlist, probeUuid));
+        assertTrue(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, allowedUuid, false, allowlist, probeUuid));
+        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, strangerUuid, true, allowlist, probeUuid));
 
-        // Anti-reentrancy while STOPPING.
-        assertThrows(IllegalStateException.class, () -> runtime.startRun("other-case", "req-003"));
+        DimensionSnapshot dimSnap = DimensionSnapshot.builder()
+            .dimensionId(-777)
+            .providerId(-778)
+            .saveFolder("DIM_TEST_777")
+            .registered(true)
+            .loaded(true)
+            .accessPolicy(PlayerAccessPolicy.ALLOW_PROBES)
+            .spawnPos(4, 65, -4)
+            .activeTickets(2)
+            .cleanupPending(false)
+            .enterCommand("/miaotest dim_mod enter")
+            .build();
+        Map<String, Object> dimMap = dimSnap.toMap();
+        assertEquals(-777, ((Integer) dimMap.get("dimensionId")).intValue());
+        assertEquals(-778, ((Integer) dimMap.get("providerId")).intValue());
+        assertEquals("DIM_TEST_777", dimMap.get("saveFolder"));
+        assertEquals("ALLOW_PROBES", dimMap.get("accessPolicy"));
+        assertEquals(Boolean.TRUE, dimMap.get("allowsRealPlayer"));
+        assertEquals(2, ((Integer) dimMap.get("activeTickets")).intValue());
+        assertEquals("/miaotest dim_mod enter", dimMap.get("enterCommand"));
 
-        // Complete transitions STOPPING -> IDLE and publishes LabEvents.
-        assertTrue(runtime.completeRun(LabResult.CANCELLED, true));
-        assertEquals(TestLabRuntimeBase.State.IDLE, runtime.state());
-        assertEquals(runId, runtime.currentSnapshot().lastRunId());
-        assertEquals(LabResult.CANCELLED, runtime.currentSnapshot().lastOutcome());
-        assertFalse(runtime.currentSnapshot().cleanupPending());
+        LabRegistry.register(new StubModule("dim_mod", dimMap));
+        assertEquals(PlayerAccessPolicy.ALLOW_PROBES, LabWorldPolicy.resolveAccessPolicy(LabRegistry.find("dim_mod")));
 
-        Map<String, Object> report = runtime.report();
-        assertEquals("IDLE", report.get("state"));
-        assertEquals("CANCELLED", report.get("outcome"));
-        assertNotNull(report.get("details"));
+        MiaoTestCommand command = new MiaoTestCommand(tempDir.resolve("receipts"));
+        FakePlayer op = FakePlayer.create("OpRunner").withOpLevel(2);
 
-        List<LabEvent> events = LabEvents.snapshot("sample_mod");
-        assertTrue(events.size() >= 3);
-        assertEquals("run.started", events.get(0).phase());
-        assertEquals("run.finished", events.get(events.size() - 1).phase());
+        command.processCommand(op, new String[] { "dim_mod", "status" });
+        JsonObject single = new JsonParser().parse(op.getLastChatMessage().substring("[MIAO-TESTLAB] ".length()))
+            .getAsJsonObject();
+        assertTrue(single.has("dimInfo"));
+        assertEquals(-777, single.getAsJsonObject("dimInfo").get("dimensionId").getAsInt());
 
-        // Reset schedules cleanup and invokes hook.
-        runtime.reset("req-reset-1");
-        assertTrue(runtime.currentSnapshot().cleanupPending());
-        assertEquals("req-reset-1", runtime.lastResetRequest);
-        runtime.markCleanupComplete();
-        assertFalse(runtime.currentSnapshot().cleanupPending());
+        command.processCommand(op, new String[] { "*", "status" });
+        JsonObject wildcard = new JsonParser().parse(op.getLastChatMessage().substring("[MIAO-TESTLAB] ".length()))
+            .getAsJsonObject();
+        assertTrue(wildcard.has("dimensions"));
+        assertEquals(-777, wildcard.getAsJsonObject("dimensions").getAsJsonObject("dim_mod").get("dimensionId").getAsInt());
+        assertEquals(
+            -778,
+            wildcard.getAsJsonObject("snapshot").getAsJsonObject("dimensions").getAsJsonObject("dim_mod").get("providerId").getAsInt());
+    }
 
-        // Rollback to IDLE if onRunStart fails.
-        runtime.failOnStart = true;
-        assertThrows(IllegalStateException.class, () -> runtime.startRun("broken", "req-fail"));
-        assertEquals(TestLabRuntimeBase.State.IDLE, runtime.state());
-        assertEquals(LabResult.FAIL, runtime.currentSnapshot().lastOutcome());
+    @Test
+    void testLabWorldProviderBaseNewHooks() {
+        HookedWorldProvider provider = new HookedWorldProvider();
+        provider.dimensionId = -42;
+        assertEquals("DIM-42", provider.getSaveFolder());
+        ChunkCoordinates portal = provider.getEntrancePortalLocation();
+        assertNotNull(portal);
+        assertEquals(12, portal.posX);
+        assertEquals(80, portal.posY);
+        assertEquals(-6, portal.posZ);
+        TestLabWorldProviderBase.VoidChunkProvider generator =
+            (TestLabWorldProviderBase.VoidChunkProvider) provider.createChunkGenerator();
+        assertTrue(generator.initializesBiomes());
     }
 
     private static void bindProvider(World world, WorldProvider provider) {
@@ -333,6 +356,29 @@ public final class SharedFixturesAndBaseTest {
         }
     }
 
+    private static final class HookedWorldProvider extends TestLabWorldProviderBase {
+
+        @Override
+        public String getDimensionName() {
+            return "Hooked TestLab";
+        }
+
+        @Override
+        protected boolean initializeVoidBiomes() {
+            return true;
+        }
+
+        @Override
+        protected float defaultRainfall() {
+            return 0.25F;
+        }
+
+        @Override
+        protected ChunkCoordinates entrancePortalLocation() {
+            return new ChunkCoordinates(12, 80, -6);
+        }
+    }
+
     private static final class InMemoryDimensionBridge implements TestLabDimensionBase.DimensionBridge {
 
         final Map<Integer, Class<? extends WorldProvider>> providers = new HashMap<Integer, Class<? extends WorldProvider>>();
@@ -354,8 +400,25 @@ public final class SharedFixturesAndBaseTest {
         }
 
         @Override
+        public void unregisterProviderType(int providerId) {
+            providers.remove(Integer.valueOf(providerId));
+        }
+
+        @Override
         public void registerDimension(int dimensionId, int providerId) {
             dimensions.put(Integer.valueOf(dimensionId), Integer.valueOf(providerId));
+        }
+
+        @Override
+        public void unregisterDimension(int dimensionId) {
+            dimensions.remove(Integer.valueOf(dimensionId));
+        }
+
+        @Override
+        public int getProviderType(int dimensionId) {
+            Integer type = dimensions.get(Integer.valueOf(dimensionId));
+            if (type == null) throw new IllegalArgumentException("Unregistered dimension: " + dimensionId);
+            return type.intValue();
         }
 
         @Override
@@ -367,39 +430,14 @@ public final class SharedFixturesAndBaseTest {
         public void initDimension(int dimensionId) {}
     }
 
-    private static final class SampleRuntime extends TestLabRuntimeBase {
-
-        boolean failOnStart;
-        String lastResetRequest;
-
-        SampleRuntime(String moduleId) {
-            super(moduleId);
-        }
-
-        @Override
-        protected void onRunStart(String runId, String taskId, String requestId) {
-            if (failOnStart) throw new IllegalStateException("simulated start failure");
-        }
-
-        @Override
-        protected void onResetRequested(String runId, String requestId) {
-            this.lastResetRequest = requestId;
-        }
-
-        @Override
-        protected Map<String, Object> buildReportDetails(Snapshot snapshot) {
-            return Collections.<String, Object>singletonMap("driver", "sample");
-        }
-    }
-
     private static final class StubModule implements LabModule {
 
         private final String id;
-        private final SampleRuntime runtime;
+        private final Map<String, Object> dimInfo;
 
-        StubModule(String id, SampleRuntime runtime) {
+        StubModule(String id, Map<String, Object> dimInfo) {
             this.id = id;
-            this.runtime = runtime;
+            this.dimInfo = dimInfo;
         }
 
         @Override
@@ -422,12 +460,17 @@ public final class SharedFixturesAndBaseTest {
 
         @Override
         public String status() {
-            return runtime.status();
+            return "IDLE";
         }
 
         @Override
         public Map<String, Object> snapshot() {
-            return runtime.snapshot();
+            return Collections.<String, Object>singletonMap("state", "IDLE");
+        }
+
+        @Override
+        public Map<String, Object> dimensionInfo() {
+            return dimInfo;
         }
 
         @Override

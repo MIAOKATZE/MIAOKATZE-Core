@@ -14,6 +14,7 @@ import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProvider;
 import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraft.world.biome.WorldChunkManager;
 import net.minecraft.world.biome.WorldChunkManagerHell;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
@@ -57,9 +58,24 @@ public abstract class TestLabWorldProviderBase extends WorldProvider {
         return BiomeGenBase.plains;
     }
 
+    /** Override to customize the rainfall value passed to {@link WorldChunkManagerHell}. */
+    protected float defaultRainfall() {
+        return 0.0F;
+    }
+
     /** Override to return {@code true} for skylight-free/subterranean test dimensions. */
     protected boolean hasNoSkyDefault() {
         return false;
+    }
+
+    /** Override to populate chunk biome arrays in {@link VoidChunkProvider} from the world's chunk manager. */
+    protected boolean initializeVoidBiomes() {
+        return false;
+    }
+
+    /** Override to provide a custom entrance portal location; returning {@code null} delegates to super. */
+    protected ChunkCoordinates entrancePortalLocation() {
+        return null;
     }
 
     /** Identifier reported by the built-in void chunk provider. */
@@ -69,20 +85,28 @@ public abstract class TestLabWorldProviderBase extends WorldProvider {
 
     @Override
     protected void registerWorldChunkManager() {
-        this.worldChunkMgr = new WorldChunkManagerHell(defaultBiome(), 0.0F);
+        this.worldChunkMgr = new WorldChunkManagerHell(defaultBiome(), defaultRainfall());
         this.hasNoSky = hasNoSkyDefault();
     }
 
     @Override
     public IChunkProvider createChunkGenerator() {
-        return new VoidChunkProvider(this.worldObj, chunkProviderLabel());
+        return new VoidChunkProvider(this.worldObj, chunkProviderLabel(), initializeVoidBiomes());
     }
 
     @Override
     public abstract String getDimensionName();
 
     @Override
-    public abstract String getSaveFolder();
+    public String getSaveFolder() {
+        return super.getSaveFolder();
+    }
+
+    @Override
+    public ChunkCoordinates getEntrancePortalLocation() {
+        ChunkCoordinates custom = entrancePortalLocation();
+        return custom != null ? custom : super.getEntrancePortalLocation();
+    }
 
     @Override
     public boolean isSurfaceWorld() {
@@ -134,15 +158,40 @@ public abstract class TestLabWorldProviderBase extends WorldProvider {
 
         private final World world;
         private final String label;
+        private final boolean initializeBiomes;
 
         public VoidChunkProvider(World world, String label) {
+            this(world, label, false);
+        }
+
+        public VoidChunkProvider(World world, String label, boolean initializeBiomes) {
             this.world = world;
             this.label = label == null ? "MIAOKATZE testlab void" : label;
+            this.initializeBiomes = initializeBiomes;
+        }
+
+        public boolean initializesBiomes() {
+            return initializeBiomes;
         }
 
         @Override
         public Chunk provideChunk(int chunkX, int chunkZ) {
             Chunk chunk = new Chunk(world, new Block[65536], new byte[65536], chunkX, chunkZ);
+            if (initializeBiomes && world != null) {
+                WorldChunkManager chunkManager = world.getWorldChunkManager();
+                if (chunkManager != null) {
+                    BiomeGenBase[] biomes = chunkManager.loadBlockGeneratorData(null, chunkX * 16, chunkZ * 16, 16, 16);
+                    byte[] biomeArray = chunk.getBiomeArray();
+                    if (biomes != null && biomeArray != null) {
+                        int len = Math.min(biomeArray.length, biomes.length);
+                        for (int i = 0; i < len; i++) {
+                            if (biomes[i] != null) {
+                                biomeArray[i] = (byte) (biomes[i].biomeID & 0xFF);
+                            }
+                        }
+                    }
+                }
+            }
             chunk.isTerrainPopulated = true;
             chunk.generateSkylightMap();
             return chunk;

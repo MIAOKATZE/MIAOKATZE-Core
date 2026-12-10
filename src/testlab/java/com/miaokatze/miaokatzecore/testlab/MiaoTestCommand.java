@@ -3,6 +3,7 @@
 
 package com.miaokatze.miaokatzecore.testlab;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.util.UUID;
 
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentText;
 
 import com.google.gson.Gson;
@@ -26,20 +28,50 @@ import com.miaokatze.miaokatzecore.api.testlab.ArtifactIdentity;
 import com.miaokatze.miaokatzecore.api.testlab.LabEvents;
 import com.miaokatze.miaokatzecore.api.testlab.LabModule;
 import com.miaokatze.miaokatzecore.api.testlab.LabRegistry;
+import com.miaokatze.miaokatzecore.testlab.base.OpisProfiler;
 
 /** OP2 entry. One machine-readable acknowledgement follows each request; accepted never means completed. */
 public final class MiaoTestCommand extends CommandBase {
 
+    private static final int DEFAULT_OPIS_TOP_LIMIT = 15;
+    private static final String OPIS_PREFIX = "[MIAOTEST][OPIS] ";
+
+    interface OpisBridge {
+
+        boolean start();
+
+        OpisProfiler.Snapshot stopAndCollect(int topLimit);
+    }
+
+    private static final OpisBridge DEFAULT_OPIS_BRIDGE = new OpisBridge() {
+
+        @Override
+        public boolean start() {
+            return OpisProfiler.start(MinecraftServer.getServer());
+        }
+
+        @Override
+        public OpisProfiler.Snapshot stopAndCollect(int topLimit) {
+            return OpisProfiler.stopAndCollect(MinecraftServer.getServer(), topLimit);
+        }
+    };
+
     private static final Gson JSON = new GsonBuilder().serializeNulls()
         .create();
     private final Path receiptDirectory;
+    private final OpisBridge opisBridge;
 
     public MiaoTestCommand() {
-        this(Paths.get("logs", "miao-testlab"));
+        this(Paths.get("logs", "miao-testlab"), DEFAULT_OPIS_BRIDGE);
     }
 
     public MiaoTestCommand(Path receiptDirectory) {
+        this(receiptDirectory, DEFAULT_OPIS_BRIDGE);
+    }
+
+    MiaoTestCommand(Path receiptDirectory, OpisBridge opisBridge) {
         this.receiptDirectory = receiptDirectory;
+        this.opisBridge = opisBridge == null ? DEFAULT_OPIS_BRIDGE : opisBridge;
     }
 
     public String getCommandName() {
@@ -47,7 +79,7 @@ public final class MiaoTestCommand extends CommandBase {
     }
 
     public String getCommandUsage(ICommandSender sender) {
-        return "/miaotest <module> list|status|run|stop|reset|report [args] [--request UUID]";
+        return "/miaotest <module> list|status|run|stop|reset|report [args] [--request UUID] | /miaotest opis start|stop [outPath] [topLimit]";
     }
 
     public int getRequiredPermissionLevel() {
@@ -59,7 +91,7 @@ public final class MiaoTestCommand extends CommandBase {
             throw new net.minecraft.command.CommandException("commands.generic.permission");
         String requestId = UUID.randomUUID()
             .toString();
-        String[] args = rawArgs;
+        String[] args = rawArgs == null ? new String[0] : rawArgs;
         if (args.length >= 2 && "--request".equals(args[args.length - 2])) {
             try {
                 requestId = UUID.fromString(args[args.length - 1])
@@ -70,6 +102,10 @@ public final class MiaoTestCommand extends CommandBase {
             args = Arrays.copyOf(args, args.length - 2);
         }
         String moduleId = args.length == 0 ? "*" : args[0].toLowerCase(Locale.ROOT);
+        if ("opis".equals(moduleId)) {
+            handleOpisCommand(sender, args);
+            return;
+        }
         String action = args.length < 2 ? "status" : args[1].toLowerCase(Locale.ROOT);
         Map<String, Object> response = new LinkedHashMap<String, Object>();
         response.put("schema", 1);
@@ -144,15 +180,190 @@ public final class MiaoTestCommand extends CommandBase {
         sender.addChatMessage(new ChatComponentText("[MIAO-TESTLAB] " + JSON.toJson(response)));
     }
 
+    private void handleOpisCommand(ICommandSender sender, String[] args) {
+        try {
+            if (args.length < 2 || args[1] == null || args[1].trim()
+                .isEmpty()) {
+                sendOpisMessage(sender, "error usage=/miaotest opis start|stop [outPath] [topLimit]");
+                return;
+            }
+            String subAction = args[1].trim()
+                .toLowerCase(Locale.ROOT);
+            if ("start".equals(subAction)) {
+                boolean ok;
+                try {
+                    ok = opisBridge.start();
+                } catch (Throwable failure) {
+                    sendOpisMessage(sender, "start ok=false error=" + formatThrowable(failure));
+                    return;
+                }
+                sendOpisMessage(sender, "start ok=" + ok);
+                return;
+            }
+            if ("stop".equals(subAction)) {
+                handleOpisStop(sender, args);
+                return;
+            }
+            sendOpisMessage(
+                sender,
+                "error unknown_subcommand=" + sanitizeToken(subAction)
+                    + " usage=/miaotest opis start|stop [outPath] [topLimit]");
+        } catch (Throwable failure) {
+            sendOpisMessage(sender, "error " + formatThrowable(failure));
+        }
+    }
+
+    private void handleOpisStop(ICommandSender sender, String[] args) {
+        String outPathRaw = null;
+        int topLimit = DEFAULT_OPIS_TOP_LIMIT;
+        String parseWarning = null;
+
+        if (args.length == 3) {
+            String arg2 = args[2] == null ? "" : args[2].trim();
+            Integer maybeLimit = tryParseNonNegativeInt(arg2);
+            if (maybeLimit != null) {
+                topLimit = maybeLimit.intValue();
+            } else if (!arg2.isEmpty() && !"none".equalsIgnoreCase(arg2) && !"-".equals(arg2)) {
+                outPathRaw = arg2;
+            }
+        } else if (args.length >= 4) {
+            String arg2 = args[2] == null ? "" : args[2].trim();
+            if (!arg2.isEmpty() && !"none".equalsIgnoreCase(arg2) && !"-".equals(arg2)) {
+                outPathRaw = arg2;
+            }
+            String arg3 = args[3] == null ? "" : args[3].trim();
+            if (!arg3.isEmpty()) {
+                Integer parsed = tryParseInt(arg3);
+                if (parsed == null) {
+                    parseWarning = "invalid_topLimit=" + sanitizeToken(arg3);
+                } else {
+                    topLimit = Math.max(0, parsed.intValue());
+                }
+            }
+        }
+
+        OpisProfiler.Snapshot snapshot;
+        try {
+            snapshot = opisBridge.stopAndCollect(topLimit);
+        } catch (Throwable failure) {
+            sendOpisMessage(
+                sender,
+                "stop available=false status=opis_error path=none error=" + formatThrowable(failure));
+            return;
+        }
+        if (snapshot == null) {
+            sendOpisMessage(sender, "stop available=false status=null_snapshot path=none");
+            return;
+        }
+
+        String reportedPath = "none";
+        String writeError = null;
+        if (outPathRaw != null) {
+            try {
+                Path target = Paths.get(outPathRaw);
+                writeUtf8Atomically(target, snapshot.toJson());
+                reportedPath = outPathRaw;
+            } catch (Throwable failure) {
+                writeError = formatThrowable(failure);
+            }
+        }
+
+        StringBuilder line = new StringBuilder();
+        line.append("stop available=")
+            .append(snapshot.available())
+            .append(" status=")
+            .append(sanitizeToken(snapshot.status()))
+            .append(" path=")
+            .append(sanitizeSingleLine(reportedPath));
+        if (parseWarning != null) {
+            line.append(" warning=")
+                .append(parseWarning);
+        }
+        if (writeError != null) {
+            line.append(" writeError=")
+                .append(writeError);
+        }
+        String summary = sanitizeSingleLine(snapshot.summaryLine());
+        if (!summary.isEmpty()) {
+            line.append(" summary=")
+                .append(summary);
+        }
+        sendOpisMessage(sender, line.toString());
+    }
+
+    static void writeUtf8Atomically(Path target, String content) throws IOException {
+        Path normalized = target.toAbsolutePath()
+            .normalize();
+        Path parent = normalized.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
+        try {
+            AtomicFilePublisher.publish(normalized, bytes);
+        } catch (IOException atomicFailure) {
+            Files.write(normalized, bytes);
+        }
+    }
+
+    private static void sendOpisMessage(ICommandSender sender, String body) {
+        if (sender != null) {
+            sender.addChatMessage(new ChatComponentText(OPIS_PREFIX + sanitizeSingleLine(body)));
+        }
+    }
+
+    private static Integer tryParseNonNegativeInt(String value) {
+        if (value == null || value.isEmpty()) return null;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') return null;
+        }
+        return tryParseInt(value);
+    }
+
+    private static Integer tryParseInt(String value) {
+        try {
+            return Integer.valueOf(Integer.parseInt(value));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static String sanitizeToken(String value) {
+        String single = sanitizeSingleLine(value);
+        if (single.isEmpty()) return "unknown";
+        return single.replace(' ', '_');
+    }
+
+    private static String sanitizeSingleLine(String value) {
+        if (value == null || value.isEmpty()) return "";
+        return value.replace('\r', ' ')
+            .replace('\n', ' ')
+            .trim();
+    }
+
+    private static String formatThrowable(Throwable failure) {
+        if (failure == null) return "unknown";
+        String name = failure.getClass()
+            .getSimpleName();
+        String msg = sanitizeSingleLine(failure.getMessage());
+        return msg.isEmpty() ? name : name + ":" + msg;
+    }
+
     @SuppressWarnings("rawtypes")
     public List addTabCompletionOptions(ICommandSender sender, String[] args) {
         if (args.length == 1) {
             List<String> ids = new ArrayList<String>();
+            ids.add("opis");
             for (LabModule module : LabRegistry.modules()) if (module.enabled()) ids.add(module.id());
             return getListOfStringsMatchingLastWord(args, ids.toArray(new String[ids.size()]));
         }
-        if (args.length == 2)
+        if (args.length == 2) {
+            if ("opis".equalsIgnoreCase(args[0])) {
+                return getListOfStringsMatchingLastWord(args, "start", "stop");
+            }
             return getListOfStringsMatchingLastWord(args, "list", "status", "run", "stop", "reset", "report");
+        }
         return null;
     }
 }

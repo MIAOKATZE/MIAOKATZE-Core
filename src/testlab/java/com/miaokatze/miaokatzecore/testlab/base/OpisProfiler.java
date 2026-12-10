@@ -1,0 +1,649 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms: see AGPL-ADDITIONAL-TERMS.md in the project root.
+
+package com.miaokatze.miaokatzecore.testlab.base;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import net.minecraft.command.ICommandManager;
+import net.minecraft.command.ICommandSender;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.util.IChatComponent;
+import net.minecraft.world.World;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+/**
+ * Shared server-safe OPIS profiler utility for {@code testlab} benchmarks and scenarios.
+ * <p>
+ * Drives OPIS via server commands ({@code opis_reset}, {@code opis_start}, {@code opis_stop}, {@code opis_te})
+ * and reflects {@code mcp.mobius.opis.data.managers.TileEntityManager.INSTANCE.getWorses(500)} to aggregate
+ * per-kind statistics and Top-N tile entity hotspots. Degrades gracefully when OPIS is not installed.
+ */
+public final class OpisProfiler {
+
+    private static final String OPIS_TILE_ENTITY_MANAGER = "mcp.mobius.opis.data.managers.TileEntityManager";
+    private static final int DEFAULT_WORSE_LIMIT = 500;
+    private static final int DEFAULT_TOP_LIMIT = 15;
+
+    private static final Comparator<Sample> SAMPLE_DESC_ORDER = new Comparator<Sample>() {
+
+        @Override
+        public int compare(Sample a, Sample b) {
+            int cmp = Double.compare(b.timingUs, a.timingUs);
+            if (cmp != 0) return cmp;
+            cmp = a.kind.compareTo(b.kind);
+            if (cmp != 0) return cmp;
+            cmp = Integer.compare(a.dim, b.dim);
+            if (cmp != 0) return cmp;
+            cmp = Integer.compare(a.x, b.x);
+            if (cmp != 0) return cmp;
+            cmp = Integer.compare(a.y, b.y);
+            if (cmp != 0) return cmp;
+            return Integer.compare(a.z, b.z);
+        }
+    };
+
+    private static final Comparator<KindStats> KIND_DESC_ORDER = new Comparator<KindStats>() {
+
+        @Override
+        public int compare(KindStats a, KindStats b) {
+            int cmp = Double.compare(b.sumUs, a.sumUs);
+            if (cmp != 0) return cmp;
+            return a.kind.compareTo(b.kind);
+        }
+    };
+
+    private OpisProfiler() {}
+
+    /**
+     * Checks whether the OPIS {@code TileEntityManager} class is present on the current classpath.
+     */
+    public static boolean isOpisInstalled() {
+        try {
+            Class.forName(OPIS_TILE_ENTITY_MANAGER, false, OpisProfiler.class.getClassLoader());
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Resets and starts OPIS profiling via {@code opis_reset} and {@code opis_start}.
+     * Never throws an uncaught exception; returns {@code false} if {@code server} is null,
+     * OPIS is not installed, or command execution fails.
+     */
+    public static boolean start(MinecraftServer server) {
+        if (server == null) return false;
+        try {
+            if (!isOpisInstalled()) return false;
+            ICommandManager commandManager = server.getCommandManager();
+            if (commandManager == null) return false;
+            if (!hasCommand(commandManager, "opis_reset") || !hasCommand(commandManager, "opis_start")) {
+                return false;
+            }
+            List<String> ignored = new ArrayList<String>();
+            ICommandSender sender = createCaptureSender(server, ignored);
+            commandManager.executeCommand(sender, "opis_reset");
+            commandManager.executeCommand(sender, "opis_start");
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Stops OPIS profiling and collects up to 15 Top-N hotspots.
+     */
+    public static Snapshot stopAndCollect(MinecraftServer server) {
+        return stopAndCollect(server, DEFAULT_TOP_LIMIT);
+    }
+
+    /**
+     * Stops OPIS profiling ({@code opis_stop}), captures {@code opis_te} chat output using a custom
+     * {@link ICommandSender}, reflects {@code TileEntityManager.INSTANCE.getWorses(500)}, and aggregates
+     * per-kind statistics and Top-N hotspots into an immutable {@link Snapshot}.
+     * <p>
+     * Never throws an uncaught exception; returns an unavailable snapshot if OPIS is absent or reflection fails.
+     */
+    public static Snapshot stopAndCollect(MinecraftServer server, int topLimit) {
+        int clampedLimit = Math.max(0, topLimit);
+        if (server == null) {
+            return unavailable("no_server", "");
+        }
+        try {
+            if (!isOpisInstalled()) {
+                return unavailable("opis_unavailable", "");
+            }
+            ICommandManager commandManager = server.getCommandManager();
+            if (commandManager == null) {
+                return unavailable("no_command_manager", "");
+            }
+            if (!hasCommand(commandManager, "opis_stop") || !hasCommand(commandManager, "opis_te")) {
+                return unavailable("opis_commands_unavailable", "");
+            }
+
+            List<String> stopCaptured = new ArrayList<String>();
+            commandManager.executeCommand(createCaptureSender(server, stopCaptured), "opis_stop");
+
+            List<String> teCaptured = new ArrayList<String>();
+            commandManager.executeCommand(createCaptureSender(server, teCaptured), "opis_te");
+            String teOutput = joinLines(teCaptured);
+
+            Class<?> mgrClass = Class.forName(OPIS_TILE_ENTITY_MANAGER);
+            Field instanceField = mgrClass.getField("INSTANCE");
+            Object instance = instanceField.get(null);
+            if (instance == null) {
+                return unavailable("opis_instance_null", teOutput);
+            }
+            Method getWorses = mgrClass.getMethod("getWorses", int.class);
+            @SuppressWarnings("unchecked")
+            List<Object> stats = (List<Object>) getWorses.invoke(instance, Integer.valueOf(DEFAULT_WORSE_LIMIT));
+            if (stats == null || stats.isEmpty()) {
+                return aggregate(Collections.<Sample>emptyList(), clampedLimit, true, "empty", teOutput);
+            }
+
+            List<Sample> samples = new ArrayList<Sample>(stats.size());
+            for (Object entry : stats) {
+                if (entry == null) continue;
+                Sample sample = extractSample(server, entry);
+                if (sample != null) {
+                    samples.add(sample);
+                }
+            }
+            String status = samples.isEmpty() ? "empty" : "ok";
+            return aggregate(samples, clampedLimit, true, status, teOutput);
+        } catch (Throwable t) {
+            String msg = t.getMessage();
+            String reason = "opis_error:" + t.getClass()
+                .getSimpleName() + (msg == null || msg.isEmpty() ? "" : ":" + msg);
+            return unavailable(reason, "");
+        }
+    }
+
+    /**
+     * Pure aggregation entry point for offline unit testing and custom sample pipelines.
+     */
+    public static Snapshot aggregate(List<Sample> samples, int topLimit) {
+        boolean empty = samples == null || samples.isEmpty();
+        return aggregate(samples, topLimit, true, empty ? "empty" : "ok", "");
+    }
+
+    /**
+     * Pure aggregation entry point with explicit availability, status, and command output metadata.
+     */
+    public static Snapshot aggregate(List<Sample> samples, int topLimit, boolean available, String status,
+        String teCommandOutput) {
+        int clampedLimit = Math.max(0, topLimit);
+        String safeStatus = (status == null || status.isEmpty()) ? (available ? "ok" : "unavailable") : status;
+        String safeTeOutput = teCommandOutput == null ? "" : teCommandOutput;
+
+        List<Sample> cleanSamples = new ArrayList<Sample>();
+        if (samples != null) {
+            for (Sample s : samples) {
+                if (s != null) {
+                    cleanSamples.add(s);
+                }
+            }
+        }
+
+        if (cleanSamples.isEmpty()) {
+            return new Snapshot(
+                available,
+                safeStatus,
+                safeTeOutput,
+                0,
+                0.0D,
+                Collections.<String, KindStats>emptyMap(),
+                Collections.<Sample>emptyList());
+        }
+
+        Map<String, KindAccumulator> accMap = new HashMap<String, KindAccumulator>();
+        double totalUs = 0.0D;
+        for (Sample s : cleanSamples) {
+            double us = sanitizeTiming(s.timingUs);
+            totalUs += us;
+            KindAccumulator acc = accMap.get(s.kind);
+            if (acc == null) {
+                acc = new KindAccumulator(s.kind);
+                accMap.put(s.kind, acc);
+            }
+            acc.add(us);
+        }
+
+        List<KindStats> sortedKinds = new ArrayList<KindStats>(accMap.size());
+        for (KindAccumulator acc : accMap.values()) {
+            sortedKinds.add(acc.toKindStats());
+        }
+        Collections.sort(sortedKinds, KIND_DESC_ORDER);
+
+        Map<String, KindStats> byKind = new LinkedHashMap<String, KindStats>(sortedKinds.size());
+        for (KindStats ks : sortedKinds) {
+            byKind.put(ks.kind, ks);
+        }
+
+        List<Sample> sortedSamples = new ArrayList<Sample>(cleanSamples);
+        Collections.sort(sortedSamples, SAMPLE_DESC_ORDER);
+        List<Sample> topN;
+        if (clampedLimit == 0) {
+            topN = Collections.emptyList();
+        } else if (sortedSamples.size() <= clampedLimit) {
+            topN = Collections.unmodifiableList(sortedSamples);
+        } else {
+            topN = Collections.unmodifiableList(new ArrayList<Sample>(sortedSamples.subList(0, clampedLimit)));
+        }
+
+        return new Snapshot(
+            available,
+            safeStatus,
+            safeTeOutput,
+            cleanSamples.size(),
+            totalUs,
+            Collections.unmodifiableMap(byKind),
+            topN);
+    }
+
+    private static Snapshot unavailable(String status, String teCommandOutput) {
+        return new Snapshot(
+            false,
+            status,
+            teCommandOutput == null ? "" : teCommandOutput,
+            0,
+            0.0D,
+            Collections.<String, KindStats>emptyMap(),
+            Collections.<Sample>emptyList());
+    }
+
+    private static boolean hasCommand(ICommandManager manager, String name) {
+        Map<?, ?> commands = manager.getCommands();
+        return commands != null && commands.containsKey(name);
+    }
+
+    private static ICommandSender createCaptureSender(final MinecraftServer server, final List<String> captured) {
+        return new ICommandSender() {
+
+            @Override
+            public String getCommandSenderName() {
+                return "Server";
+            }
+
+            @Override
+            public IChatComponent func_145748_c_() {
+                return server.func_145748_c_();
+            }
+
+            @Override
+            public void addChatMessage(IChatComponent component) {
+                if (component != null) {
+                    captured.add(component.getUnformattedText());
+                }
+            }
+
+            @Override
+            public boolean canCommandSenderUseCommand(int permLevel, String commandName) {
+                return true;
+            }
+
+            @Override
+            public ChunkCoordinates getPlayerCoordinates() {
+                return server.getPlayerCoordinates();
+            }
+
+            @Override
+            public World getEntityWorld() {
+                return server.getEntityWorld();
+            }
+        };
+    }
+
+    private static Sample extractSample(MinecraftServer server, Object entry) {
+        try {
+            Class<?> ec = entry.getClass();
+            Object updateObj = ec.getField("update")
+                .get(entry);
+            Object posObj = ec.getField("pos")
+                .get(entry);
+            if (updateObj == null || posObj == null) return null;
+
+            Object timingVal = updateObj.getClass()
+                .getField("timing")
+                .get(updateObj);
+            double us = timingVal instanceof Number ? ((Number) timingVal).doubleValue() : 0.0D;
+
+            Class<?> pc = posObj.getClass();
+            int x = pc.getField("x")
+                .getInt(posObj);
+            int y = pc.getField("y")
+                .getInt(posObj);
+            int z = pc.getField("z")
+                .getInt(posObj);
+            int dim = pc.getField("dim")
+                .getInt(posObj);
+
+            String label = resolveLabel(server, dim, x, y, z, entry.toString());
+            return new Sample(label, dim, x, y, z, us, updateObj.toString());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static String resolveLabel(MinecraftServer server, int dim, int x, int y, int z, String fallback) {
+        String safeFallback = (fallback == null || fallback.isEmpty()) ? "unknown" : fallback;
+        if (server == null) return safeFallback;
+        try {
+            World world = server.worldServerForDimension(dim);
+            if (world == null || !world.blockExists(x, y, z)) return safeFallback;
+            TileEntity te = world.getTileEntity(x, y, z);
+            if (te == null) return safeFallback;
+            // Support GregTech BaseMetaTileEntity without hard compile-time coupling.
+            try {
+                Method getMte = te.getClass()
+                    .getMethod("getMetaTileEntity");
+                Object mte = getMte.invoke(te);
+                if (mte != null) {
+                    String mteName = mte.getClass()
+                        .getSimpleName();
+                    if (mteName != null && !mteName.isEmpty()) {
+                        return mteName;
+                    }
+                }
+            } catch (NoSuchMethodException ignored) {
+                // Standard TileEntity
+            } catch (Throwable ignored) {
+                // Fall back to TileEntity simple name
+            }
+            String teName = te.getClass()
+                .getSimpleName();
+            return (teName == null || teName.isEmpty()) ? safeFallback : teName;
+        } catch (Throwable ignored) {
+            return safeFallback;
+        }
+    }
+
+    private static double sanitizeTiming(double timingUs) {
+        if (Double.isNaN(timingUs) || Double.isInfinite(timingUs) || timingUs < 0.0D) {
+            return 0.0D;
+        }
+        return timingUs;
+    }
+
+    private static String joinLines(List<String> lines) {
+        if (lines == null || lines.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lines.size(); i++) {
+            if (i > 0) sb.append(" | ");
+            sb.append(lines.get(i));
+        }
+        return sb.toString();
+    }
+
+    private static final class KindAccumulator {
+
+        final String kind;
+        int count;
+        double sumUs;
+        double maxUs;
+
+        KindAccumulator(String kind) {
+            this.kind = kind;
+        }
+
+        void add(double us) {
+            count++;
+            sumUs += us;
+            if (count == 1 || us > maxUs) {
+                maxUs = us;
+            }
+        }
+
+        KindStats toKindStats() {
+            double avg = count > 0 ? sumUs / count : 0.0D;
+            return new KindStats(kind, count, sumUs, avg, maxUs);
+        }
+    }
+
+    /** Immutable single TileEntity timing sample. */
+    public static final class Sample {
+
+        private final String kind;
+        private final int dim;
+        private final int x;
+        private final int y;
+        private final int z;
+        private final double timingUs;
+        private final String rawTiming;
+
+        public Sample(String kind, int dim, int x, int y, int z, double timingUs) {
+            this(kind, dim, x, y, z, timingUs, null);
+        }
+
+        public Sample(String kind, int dim, int x, int y, int z, double timingUs, String rawTiming) {
+            this.kind = (kind == null || kind.isEmpty()) ? "unknown" : kind;
+            this.dim = dim;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.timingUs = sanitizeTiming(timingUs);
+            this.rawTiming = rawTiming;
+        }
+
+        public String kind() {
+            return kind;
+        }
+
+        public int dim() {
+            return dim;
+        }
+
+        public int x() {
+            return x;
+        }
+
+        public int y() {
+            return y;
+        }
+
+        public int z() {
+            return z;
+        }
+
+        public double timingUs() {
+            return timingUs;
+        }
+
+        public String rawTiming() {
+            return rawTiming;
+        }
+
+        String displayTiming() {
+            if (rawTiming != null && !rawTiming.isEmpty()) {
+                return rawTiming;
+            }
+            return String.format(Locale.ROOT, "%.2fus", Double.valueOf(timingUs));
+        }
+    }
+
+    /** Immutable per-kind aggregated timing statistics. */
+    public static final class KindStats {
+
+        private final String kind;
+        private final int count;
+        private final double sumUs;
+        private final double avgUs;
+        private final double maxUs;
+
+        public KindStats(String kind, int count, double sumUs, double avgUs, double maxUs) {
+            this.kind = (kind == null || kind.isEmpty()) ? "unknown" : kind;
+            this.count = Math.max(0, count);
+            this.sumUs = sanitizeTiming(sumUs);
+            this.avgUs = sanitizeTiming(avgUs);
+            this.maxUs = sanitizeTiming(maxUs);
+        }
+
+        public String kind() {
+            return kind;
+        }
+
+        public int count() {
+            return count;
+        }
+
+        public double sumUs() {
+            return sumUs;
+        }
+
+        public double avgUs() {
+            return avgUs;
+        }
+
+        public double maxUs() {
+            return maxUs;
+        }
+    }
+
+    /** Immutable OPIS profiling snapshot. */
+    public static final class Snapshot {
+
+        private final boolean available;
+        private final String status;
+        private final String teCommandOutput;
+        private final int totalSamples;
+        private final double totalUs;
+        private final Map<String, KindStats> byKind;
+        private final List<Sample> topN;
+        private final String summaryLine;
+
+        Snapshot(boolean available, String status, String teCommandOutput, int totalSamples, double totalUs,
+            Map<String, KindStats> byKind, List<Sample> topN) {
+            this.available = available;
+            this.status = status;
+            this.teCommandOutput = teCommandOutput;
+            this.totalSamples = totalSamples;
+            this.totalUs = sanitizeTiming(totalUs);
+            this.byKind = byKind;
+            this.topN = topN;
+            this.summaryLine = buildSummaryLine(available, status, byKind, topN);
+        }
+
+        public boolean available() {
+            return available;
+        }
+
+        public String status() {
+            return status;
+        }
+
+        public String teCommandOutput() {
+            return teCommandOutput;
+        }
+
+        public int totalSamples() {
+            return totalSamples;
+        }
+
+        public double totalUs() {
+            return totalUs;
+        }
+
+        public Map<String, KindStats> byKind() {
+            return byKind;
+        }
+
+        public List<Sample> topN() {
+            return topN;
+        }
+
+        public String summaryLine() {
+            return summaryLine;
+        }
+
+        /** Serializes this snapshot to a deterministic JSON object string. */
+        public String toJson() {
+            JsonObject root = new JsonObject();
+            root.addProperty("available", Boolean.valueOf(available));
+            root.addProperty("status", status);
+            root.addProperty("teCommandOutput", teCommandOutput);
+            root.addProperty("summaryLine", summaryLine);
+            root.addProperty("totalSamples", Integer.valueOf(totalSamples));
+            root.addProperty("totalUs", Double.valueOf(totalUs));
+
+            JsonObject byKindJson = new JsonObject();
+            for (Map.Entry<String, KindStats> entry : byKind.entrySet()) {
+                KindStats ks = entry.getValue();
+                JsonObject kindObj = new JsonObject();
+                kindObj.addProperty("count", Integer.valueOf(ks.count));
+                kindObj.addProperty("sumUs", Double.valueOf(ks.sumUs));
+                kindObj.addProperty("avgUs", Double.valueOf(ks.avgUs));
+                kindObj.addProperty("maxUs", Double.valueOf(ks.maxUs));
+                byKindJson.add(entry.getKey(), kindObj);
+            }
+            root.add("byKind", byKindJson);
+
+            JsonArray topArray = new JsonArray();
+            for (Sample s : topN) {
+                JsonObject sampleObj = new JsonObject();
+                sampleObj.addProperty("kind", s.kind);
+                sampleObj.addProperty("dim", Integer.valueOf(s.dim));
+                sampleObj.addProperty("x", Integer.valueOf(s.x));
+                sampleObj.addProperty("y", Integer.valueOf(s.y));
+                sampleObj.addProperty("z", Integer.valueOf(s.z));
+                sampleObj.addProperty("timingUs", Double.valueOf(s.timingUs));
+                if (s.rawTiming != null && !s.rawTiming.isEmpty()) {
+                    sampleObj.addProperty("rawTiming", s.rawTiming);
+                }
+                topArray.add(sampleObj);
+            }
+            root.add("topN", topArray);
+            return root.toString();
+        }
+
+        private static String buildSummaryLine(boolean available, String status, Map<String, KindStats> byKind,
+            List<Sample> topN) {
+            if (!available) {
+                return "opis_unavailable(" + status + ")";
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("byKind={");
+            for (KindStats ks : byKind.values()) {
+                sb.append(
+                    String.format(
+                        Locale.ROOT,
+                        "%s:[n=%d,sum=%.2f,avg=%.2f,max=%.2f]; ",
+                        ks.kind,
+                        Integer.valueOf(ks.count),
+                        Double.valueOf(ks.sumUs),
+                        Double.valueOf(ks.avgUs),
+                        Double.valueOf(ks.maxUs)));
+            }
+            sb.append("} topN=[");
+            for (int i = 0; i < topN.size(); i++) {
+                if (i > 0) sb.append(", ");
+                Sample s = topN.get(i);
+                sb.append(
+                    String.format(
+                        Locale.ROOT,
+                        "%s@(d%d,%d,%d,%d)=%s",
+                        s.kind,
+                        Integer.valueOf(s.dim),
+                        Integer.valueOf(s.x),
+                        Integer.valueOf(s.y),
+                        Integer.valueOf(s.z),
+                        s.displayTiming()));
+            }
+            sb.append("]");
+            return sb.toString();
+        }
+    }
+}

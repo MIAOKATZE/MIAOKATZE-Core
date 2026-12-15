@@ -31,6 +31,7 @@ public final class QuestPreflightContracts {
         java.io.PrintStream output = System.out;
         jsonIdentity();
         prerequisites();
+        ownedPrerequisites();
         pack();
         output
             .println("QuestPreflightContracts: PASS (JSON identity, native parsing, prerequisite and pack preflight)");
@@ -117,6 +118,42 @@ public final class QuestPreflightContracts {
         missingHalf.appendTag(prerequisite);
         malformed.setTag("preRequisites", missingHalf);
         reject(() -> QuestDefinitionPreflight.validate(malformed));
+    }
+
+    private static void ownedPrerequisites() {
+        Map<String, NBTTagCompound> files = new HashMap<>();
+        files.put("line", identity("questLineID", 1));
+        files.put("quest", identity("questID", 62));
+        files.put("entry", identity("questID", 62));
+        NBTTagList dependencies = new NBTTagList();
+        dependencies.appendTag(identity("questID", 51));
+        files.get("quest")
+            .setTag("preRequisites", dependencies);
+        JsonArray lines = new JsonArray();
+        JsonObject first = line(1);
+        lines.add(first);
+        QuestPackPreflight.prepareResources(lines, files::get);
+        QuestPackPreflight.prepareResources(lines, files::get, 9L);
+        reject(() -> QuestPackPreflight.prepareResources(lines, files::get, 0L));
+
+        // A later line can supply the prerequisite. The resource must actually be indexed.
+        files.put("second", identity("questLineID", 2));
+        files.put("q51", identity("questID", 51));
+        files.put("e51", identity("questID", 51));
+        JsonObject second = line(2);
+        second.addProperty("lineFile", "second");
+        JsonObject entry = second.getAsJsonArray("entries")
+            .get(0)
+            .getAsJsonObject();
+        entry.addProperty("questFile", "q51");
+        entry.addProperty("entryFile", "e51");
+        lines.add(second);
+        QuestPackPreflight.prepareResources(lines, files::get, 0L);
+        files.get("q51")
+            .setLong("questIDHigh", 9);
+        files.get("e51")
+            .setLong("questIDHigh", 9);
+        reject(() -> QuestPackPreflight.prepareResources(lines, files::get, 0L));
     }
 
     private static void pack() {

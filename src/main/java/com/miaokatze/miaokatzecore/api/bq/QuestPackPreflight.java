@@ -14,6 +14,8 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraftforge.common.util.Constants;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -31,6 +33,17 @@ public final class QuestPackPreflight {
     /** Preflight custom packs as well as the bundled pack; an explicitly empty entries list is valid. */
     public static Map<String, NBTTagCompound> prepareResources(JsonArray lines,
         Function<String, NBTTagCompound> reader) {
+        return prepare(lines, reader, null);
+    }
+
+    /** For complete packs only. References into other namespaces may be supplied by another injector. */
+    public static Map<String, NBTTagCompound> prepareResources(JsonArray lines, Function<String, NBTTagCompound> reader,
+        long ownedQuestHigh) {
+        return prepare(lines, reader, ownedQuestHigh);
+    }
+
+    private static Map<String, NBTTagCompound> prepare(JsonArray lines, Function<String, NBTTagCompound> reader,
+        Long ownedQuestHigh) {
         Map<String, NBTTagCompound> resources = new HashMap<>();
         Set<UUID> lineIds = new HashSet<>();
         Map<UUID, String> questFiles = new HashMap<>();
@@ -79,6 +92,15 @@ public final class QuestPackPreflight {
             try {
                 NBTTagCompound definition = resources.get(questFile);
                 QuestDefinitionPreflight.validate(definition);
+                if (ownedQuestHigh != null) {
+                    NBTTagList prerequisites = definition.getTagList("preRequisites", Constants.NBT.TAG_COMPOUND);
+                    for (int i = 0; i < prerequisites.tagCount(); i++) {
+                        UUID target = requireId(prerequisites.getCompoundTagAt(i), "questID");
+                        if (target.getMostSignificantBits() == ownedQuestHigh && !questFiles.containsKey(target)) {
+                            throw new IllegalStateException("Missing BQ prerequisite " + target + " in " + questFile);
+                        }
+                    }
+                }
             } catch (RuntimeException e) {
                 throw new IllegalStateException("Invalid BQ quest definition: " + questFile, e);
             }

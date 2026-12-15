@@ -66,7 +66,9 @@ public enum PlayerAccessPolicy {
 
     /** Checks whether {@code -Dmiaotest.host.managedSave=true} is set. */
     public static boolean isManagedSavePropertySet() {
-        return "true".equalsIgnoreCase(System.getProperty(HOST_MANAGED_SAVE_PROPERTY, "false").trim());
+        return "true".equalsIgnoreCase(
+            System.getProperty(HOST_MANAGED_SAVE_PROPERTY, "false")
+                .trim());
     }
 
     /** Parses a policy name case-insensitively, defaulting to {@link #DENY_ALL_REAL} on null/unknown values. */

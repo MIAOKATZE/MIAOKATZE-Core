@@ -5,6 +5,7 @@ import java.util.BitSet;
 
 /** Only accepted button presses own releases. Paint changes do not reset the gesture. */
 final class TooltipButtonState {
+
     private Object owner;
     private final BitSet accepted = new BitSet();
 
@@ -15,7 +16,9 @@ final class TooltipButtonState {
         }
     }
 
-    void claim(int button) { if (button >= 0) accepted.set(button); }
+    void claim(int button) {
+        if (button >= 0) accepted.set(button);
+    }
 
     boolean release(int button) {
         if (button < 0) return false;

@@ -12,6 +12,7 @@ import com.slprime.chromatictooltips.TooltipHandler;
 /** Chromatic has no page-navigation event. Adapt only its explicit next/previous commands, never global contexts. */
 @Mixin(value = TooltipHandler.class, remap = false)
 public abstract class MixinTooltipHandler {
+
     @Inject(method = "nextTooltipPage", at = @At("HEAD"), cancellable = true)
     private static void miaokatze$nextFixedPage(CallbackInfoReturnable<Boolean> cir) {
         Boolean result = TooltipController.navigatePinned(true);

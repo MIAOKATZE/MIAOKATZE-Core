@@ -5,7 +5,6 @@ import java.awt.Point;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.function.BiConsumer;
 
@@ -20,11 +19,9 @@ import com.miaokatze.miaokatzecore.api.tooltip.component.TooltipGuide;
 import com.miaokatze.miaokatzecore.api.tooltip.component.TooltipPageBody;
 import com.slprime.chromatictooltips.api.ITooltipComponent;
 import com.slprime.chromatictooltips.api.TooltipContext;
-import com.slprime.chromatictooltips.api.TooltipModifier;
 import com.slprime.chromatictooltips.api.TooltipStyle;
 import com.slprime.chromatictooltips.api.TooltipTarget;
 import com.slprime.chromatictooltips.component.InlineComponent;
-import com.slprime.chromatictooltips.component.KeyboardModifierComponent;
 import com.slprime.chromatictooltips.component.SectionComponent;
 import com.slprime.chromatictooltips.event.TextLinesConverterEvent;
 import com.slprime.chromatictooltips.util.TooltipFontContext;
@@ -114,16 +111,28 @@ public final class NativePageAdapterContracts {
             sections.set(context, new ArrayList<>(Arrays.asList(header, content)));
             java.lang.reflect.Field renderer = TooltipContext.class.getDeclaredField("renderer");
             renderer.setAccessible(true);
-            renderer.set(context, java.lang.reflect.Proxy.newProxyInstance(getClassLoader(),
-                new Class<?>[] { com.slprime.chromatictooltips.api.ITooltipRenderer.class },
-                (proxy, method, args) -> method.getName().equals("getSectionBox")
-                    ? new com.slprime.chromatictooltips.util.SectionBox(STYLE) : null));
+            renderer
+                .set(
+                    context,
+                    java.lang.reflect.Proxy.newProxyInstance(
+                        getClassLoader(),
+                        new Class<?>[] { com.slprime.chromatictooltips.api.ITooltipRenderer.class },
+                        (proxy, method, args) -> method.getName()
+                            .equals("getSectionBox") ? new com.slprime.chromatictooltips.util.SectionBox(STYLE)
+                                : null));
             int revision = context.getRevision();
             ITooltipComponent pin = fixedLine((x, y) -> draws.add("pin"));
             NativeTooltipClient.addControls(context, Arrays.asList(pin));
-            if (context.getRevision() != revision + 1 || context.getSections().size() != 3
-                || context.getSections().get(0) != header || context.getSections().get(2) != content
-                || !(context.getSections().get(1).getComponents().get(0) instanceof InlineComponent))
+            if (context.getRevision() != revision + 1 || context.getSections()
+                .size() != 3
+                || context.getSections()
+                    .get(0) != header
+                || context.getSections()
+                    .get(2) != content
+                || !(context.getSections()
+                    .get(1)
+                    .getComponents()
+                    .get(0) instanceof InlineComponent))
                 throw new AssertionError("Public section insertion changed upstream trees or missed revision tracking");
             register.prepare("solar", body.fallbackLines(), body);
             List<Object> rows = new ArrayList<>(body.fallbackLines());
@@ -134,7 +143,9 @@ public final class NativePageAdapterContracts {
         }
     }
 
-    private static ClassLoader getClassLoader() { return NativePageAdapterContracts.class.getClassLoader(); }
+    private static ClassLoader getClassLoader() {
+        return NativePageAdapterContracts.class.getClassLoader();
+    }
 
     private static ITooltipComponent fixedLine(BiConsumer<Integer, Integer> drawAt) {
         return new ITooltipComponent() {

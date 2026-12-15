@@ -35,7 +35,9 @@ public final class LabWorldPolicy {
         return false;
     }
 
-    /** Resolves the configured {@link PlayerAccessPolicy} from {@link LabModule#dimensionInfo()}, defaulting to deny. */
+    /**
+     * Resolves the configured {@link PlayerAccessPolicy} from {@link LabModule#dimensionInfo()}, defaulting to deny.
+     */
     public static PlayerAccessPolicy resolveAccessPolicy(LabModule module) {
         if (module == null) return PlayerAccessPolicy.DENY_ALL_REAL;
         Map<String, Object> info = module.dimensionInfo();
@@ -44,7 +46,8 @@ public final class LabWorldPolicy {
         if (raw instanceof PlayerAccessPolicy) {
             return (PlayerAccessPolicy) raw;
         }
-        return PlayerAccessPolicy.parseOrDefault(raw == null ? null : String.valueOf(raw), PlayerAccessPolicy.DENY_ALL_REAL);
+        return PlayerAccessPolicy
+            .parseOrDefault(raw == null ? null : String.valueOf(raw), PlayerAccessPolicy.DENY_ALL_REAL);
     }
 
     /**

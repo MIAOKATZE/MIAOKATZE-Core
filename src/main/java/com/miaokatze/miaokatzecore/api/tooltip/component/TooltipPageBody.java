@@ -3,9 +3,9 @@ package com.miaokatze.miaokatzecore.api.tooltip.component;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.LinkedHashMap;
 
 /** Exact fallback span and the block offsets within it. Core constructs this only after a page is authored. */
 public final class TooltipPageBody implements TooltipBlock {

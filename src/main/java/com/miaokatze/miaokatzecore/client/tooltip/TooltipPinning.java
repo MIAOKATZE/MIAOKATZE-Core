@@ -17,11 +17,11 @@ import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.screen.PanelManager;
 import com.miaokatze.miaokatzecore.api.tooltip.TooltipAnimationClock;
 import com.miaokatze.miaokatzecore.api.tooltip.TooltipPages;
+import com.miaokatze.miaokatzecore.api.tooltip.component.TooltipPageBody;
 import com.slprime.chromatictooltips.TooltipHandler;
 import com.slprime.chromatictooltips.TooltipRegistry;
-import com.slprime.chromatictooltips.api.TooltipLines;
-import com.miaokatze.miaokatzecore.api.tooltip.component.TooltipPageBody;
 import com.slprime.chromatictooltips.api.TooltipContext;
+import com.slprime.chromatictooltips.api.TooltipLines;
 import com.slprime.chromatictooltips.api.TooltipModifier;
 import com.slprime.chromatictooltips.api.TooltipRequest;
 import com.slprime.chromatictooltips.api.TooltipTarget;
@@ -199,11 +199,16 @@ public final class TooltipPinning {
     static void rendered(RenderTooltipEvent event) {
         if (drawing) return;
         TooltipTarget target = event.context.getTarget();
-        if (!target.isFluid() && TooltipPages.identity(target.getItem()).isEmpty()) return;
-        TooltipRequest request = new TooltipRequest(event.context.getContextName(), target,
-            new TooltipLines(event.context.getContextTooltip()), null);
-        state.hover(Minecraft.getMinecraft().currentScreen, new Frame(request, event.context,
-            new Rectangle(event.x, event.y, event.width, event.height), null));
+        if (!target.isFluid() && TooltipPages.identity(target.getItem())
+            .isEmpty()) return;
+        TooltipRequest request = new TooltipRequest(
+            event.context.getContextName(),
+            target,
+            new TooltipLines(event.context.getContextTooltip()),
+            null);
+        state.hover(
+            Minecraft.getMinecraft().currentScreen,
+            new Frame(request, event.context, new Rectangle(event.x, event.y, event.width, event.height), null));
     }
 
     static boolean interactive(TooltipContext context) {
@@ -279,7 +284,8 @@ public final class TooltipPinning {
             source = null;
             return state.toggle(gui, null);
         }
-        Frame childHover = state.fixed() != null && preview != null && childPointed(gui, mouse) ? preview.frozen() : null;
+        Frame childHover = state.fixed() != null && preview != null && childPointed(gui, mouse) ? preview.frozen()
+            : null;
         boolean changed = state.toggle(gui, childHover);
         if (changed && state.fixed() == null) clearPaint();
         if (changed && childHover != null) {

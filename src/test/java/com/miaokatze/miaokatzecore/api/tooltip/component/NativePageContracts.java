@@ -159,10 +159,20 @@ public final class NativePageContracts {
 
     private static void documentIsolation() {
         String key = "isolated";
-        TooltipPageBody first = new TooltipPageBody(Collections.emptyList(), key,
-            Collections.singletonMap("first", 3), false, false, NativeTooltipPage.Tier.COMMON);
-        TooltipPageBody second = new TooltipPageBody(Collections.emptyList(), key,
-            Collections.singletonMap("second", 2), true, false, NativeTooltipPage.Tier.COMMON);
+        TooltipPageBody first = new TooltipPageBody(
+            Collections.emptyList(),
+            key,
+            Collections.singletonMap("first", 3),
+            false,
+            false,
+            NativeTooltipPage.Tier.COMMON);
+        TooltipPageBody second = new TooltipPageBody(
+            Collections.emptyList(),
+            key,
+            Collections.singletonMap("second", 2),
+            true,
+            false,
+            NativeTooltipPage.Tier.COMMON);
         NativeTooltipPage.remember(first);
         NativeTooltipPage.remember(second);
         check(NativeTooltipPage.selected(first, "first") && NativeTooltipPage.selected(second, "second"));
@@ -174,13 +184,16 @@ public final class NativePageContracts {
         check(!NativeTooltipPage.act(first, NativeTooltipPage.Action.VARIANT));
     }
 
-    private static void bind(String key, Map<String, Integer> charts) { bind(key, charts, false, false); }
+    private static void bind(String key, Map<String, Integer> charts) {
+        bind(key, charts, false, false);
+    }
 
     private static void bind(String key, Map<String, Integer> charts, boolean compact, boolean single) {
         NativeTooltipPage author = new NativeTooltipPage(key);
         if (compact) author.twoTiers();
         if (single) author.singleTier();
-        NativeTooltipPage.remember(new TooltipPageBody(Collections.emptyList(), key, charts, compact, single, author.tier()));
+        NativeTooltipPage
+            .remember(new TooltipPageBody(Collections.emptyList(), key, charts, compact, single, author.tier()));
     }
 
     private static void check(boolean ok) {

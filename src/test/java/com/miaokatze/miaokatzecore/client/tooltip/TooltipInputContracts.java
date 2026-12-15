@@ -18,6 +18,7 @@ import com.miaokatze.miaokatzecore.api.tooltip.component.TooltipTableLayout;
 
 /** Contracts for production ownership, deleted coupling and the preserved column allocation policy. */
 public final class TooltipInputContracts {
+
     public static void run() {
         TooltipButtonState buttons = new TooltipButtonState();
         Object first = new Object(), second = new Object();
@@ -26,30 +27,38 @@ public final class TooltipInputContracts {
         buttons.claim(0);
         buttons.claim(4);
         buttons.screen(first);
-        check(buttons.release(0) && !buttons.release(0), "Claimed release is independent of pointer position and occurs once");
+        check(
+            buttons.release(0) && !buttons.release(0),
+            "Claimed release is independent of pointer position and occurs once");
         check(buttons.release(4), "Mouse rebindings above the three primary buttons stay paired");
         buttons.claim(1);
         buttons.screen(second);
         check(!buttons.release(1), "A new GUI cannot inherit old input ownership");
         productionBoundaries();
         columnAllocation();
-        System.out.println("TooltipInputContracts: PASS (button ownership, production boundaries, batched column equivalence)");
+        System.out.println(
+            "TooltipInputContracts: PASS (button ownership, production boundaries, batched column equivalence)");
     }
 
     private static void productionBoundaries() {
         try {
             ClassNode mouse = read(NativeTooltipMouse.class);
             for (MethodNode method : mouse.methods) {
-                check(!method.name.equals("click") && !method.name.equals("consumeRelease"), "Old rectangle ownership was retained");
+                check(
+                    !method.name.equals("click") && !method.name.equals("consumeRelease"),
+                    "Old rectangle ownership was retained");
                 for (AbstractInsnNode instruction : method.instructions.toArray()) {
                     if (!(instruction instanceof MethodInsnNode)) continue;
                     String owner = ((MethodInsnNode) instruction).owner;
-                    check(!owner.endsWith("/NativeTooltipPage") && !owner.endsWith("/TooltipLinkBrowser")
-                        && !owner.endsWith("/TooltipPinning"), "Geometry executes or decides business behavior");
+                    check(
+                        !owner.endsWith("/NativeTooltipPage") && !owner.endsWith("/TooltipLinkBrowser")
+                            && !owner.endsWith("/TooltipPinning"),
+                        "Geometry executes or decides business behavior");
                 }
             }
-            for (MethodNode method : read(TooltipController.class).methods)
-                check(!method.name.equals("mouseKey") && !method.name.equals("handleRecipe"), "Duplicate routing survived");
+            for (MethodNode method : read(TooltipController.class).methods) check(
+                !method.name.equals("mouseKey") && !method.name.equals("handleRecipe"),
+                "Duplicate routing survived");
         } catch (IOException failure) {
             throw new AssertionError(failure);
         }
@@ -76,7 +85,10 @@ public final class TooltipInputContracts {
             TooltipTableLayout original = new TooltipTableLayout(table, String::length);
             int[] expected = new int[columns];
             int total = TooltipTableLayout.GAP * (columns - 1);
-            for (int c = 0; c < columns; c++) { expected[c] = original.columnWidth(c); total += expected[c]; }
+            for (int c = 0; c < columns; c++) {
+                expected[c] = original.columnWidth(c);
+                total += expected[c];
+            }
             int available = 1 + random.nextInt(180);
             // Reference policy frozen from the old implementation, independent of the new water-level algorithm.
             while (total > available) {
@@ -84,13 +96,21 @@ public final class TooltipInputContracts {
                 for (int c = 0; c < columns; c++)
                     if (expected[c] > 2 && (widest < 0 || expected[c] > expected[widest])) widest = c;
                 if (widest < 0) break;
-                expected[widest]--; total--;
+                expected[widest]--;
+                total--;
             }
             TooltipTableLayout actual = new TooltipTableLayout(table, String::length, available);
             for (int c = 0; c < columns; c++) check(actual.columnWidth(c) == expected[c], "Column allocation changed");
         }
     }
 
-    private static String text(int count) { char[] chars = new char[count]; Arrays.fill(chars, 'x'); return new String(chars); }
-    private static void check(boolean valid, String message) { if (!valid) throw new AssertionError(message); }
+    private static String text(int count) {
+        char[] chars = new char[count];
+        Arrays.fill(chars, 'x');
+        return new String(chars);
+    }
+
+    private static void check(boolean valid, String message) {
+        if (!valid) throw new AssertionError(message);
+    }
 }

@@ -2,7 +2,6 @@
 package com.miaokatze.miaokatzecore.api.tooltip.component;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,7 +31,11 @@ public final class NativeTooltipPage {
 
     private static final Map<String, State> states = new HashMap<>();
     // Compatibility lookup for key-based public APIs. Window actions use their own immutable document.
-    private static final Map<String, TooltipPageBody> documents = new LinkedHashMap<String, TooltipPageBody>(128, .75f, true) {
+    private static final Map<String, TooltipPageBody> documents = new LinkedHashMap<String, TooltipPageBody>(
+        128,
+        .75f,
+        true) {
+
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, TooltipPageBody> entry) {
             return size() > 128;
@@ -200,7 +203,10 @@ public final class NativeTooltipPage {
         synchronized (states) {
             State state = states.get(document.key);
             String selected = state == null ? "" : state.selected;
-            return document.charts.containsKey(selected) ? selected : document.charts.keySet().iterator().next();
+            return document.charts.containsKey(selected) ? selected
+                : document.charts.keySet()
+                    .iterator()
+                    .next();
         }
     }
 

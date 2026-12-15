@@ -41,7 +41,11 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
     // Weak, identity-based targets are owned by Chromatic contexts; ordinary rendering cannot retain a GUI/world.
     private static final Map<TooltipTarget, TooltipPageBody> renderedDocuments = new WeakHashMap<>();
     private final Thread clientThread = Thread.currentThread();
-    private final Map<String, Map<String, Binding>> bindings = new LinkedHashMap<String, Map<String, Binding>>(128, .75f, true) {
+    private final Map<String, Map<String, Binding>> bindings = new LinkedHashMap<String, Map<String, Binding>>(
+        128,
+        .75f,
+        true) {
+
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Map<String, Binding>> eldest) {
             return size() > 128;
@@ -49,8 +53,10 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
     };
 
     private static final class Binding {
+
         final List<String> expected;
         final TooltipBlock snapshot;
+
         Binding(List<String> expected, TooltipBlock snapshot) {
             this.expected = expected;
             this.snapshot = snapshot;
@@ -70,12 +76,14 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
         NativeTooltipClient adapter = new NativeTooltipClient();
         NativeTooltips.install(adapter);
         MinecraftForge.EVENT_BUS.register(adapter);
-        if (Minecraft.getMinecraft().getResourceManager() instanceof IReloadableResourceManager) {
-            ((IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager()).registerReloadListener(manager -> {
-                adapter.bindings.clear();
-                renderedDocuments.clear();
-                TooltipPinning.clear();
-            });
+        if (Minecraft.getMinecraft()
+            .getResourceManager() instanceof IReloadableResourceManager) {
+            ((IReloadableResourceManager) Minecraft.getMinecraft()
+                .getResourceManager()).registerReloadListener(manager -> {
+                    adapter.bindings.clear();
+                    renderedDocuments.clear();
+                    TooltipPinning.clear();
+                });
         }
     }
 
@@ -83,7 +91,8 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
         BiFunction<String, T, ITooltipComponent> renderer) {
         Objects.requireNonNull(type);
         Objects.requireNonNull(renderer);
-        if (renderers.containsKey(type)) throw new IllegalArgumentException("Duplicate tooltip renderer: " + type.getName());
+        if (renderers.containsKey(type))
+            throw new IllegalArgumentException("Duplicate tooltip renderer: " + type.getName());
         renderers.put(type, (item, block) -> renderer.apply(item, type.cast(block)));
     }
 
@@ -100,7 +109,10 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
         // exposing an iterator to a reentrant third-party renderer's prepare() call.
         Map<String, Binding> updated = current == null ? new LinkedHashMap<>() : new LinkedHashMap<>(current);
         updated.put(id, new Binding(expected, snapshot));
-        if (updated.size() > 16) updated.remove(updated.keySet().iterator().next());
+        if (updated.size() > 16) updated.remove(
+            updated.keySet()
+                .iterator()
+                .next());
         bindings.put(item, Collections.unmodifiableMap(updated));
         return true;
     }
@@ -123,7 +135,8 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
     public void positionHeader(TooltipEnricherEvent event) {
         if (Thread.currentThread() != clientThread) return;
         String item = TooltipPages.identity(event.context.getItem());
-        if (item.isEmpty() && !event.context.getTarget().isFluid()) return;
+        if (item.isEmpty() && !event.context.getTarget()
+            .isFluid()) return;
         List<ITooltipComponent> controls = new ArrayList<>();
         controls.add(new NativePinComponent(item));
         TooltipPageBody document = document(event.context);
@@ -137,12 +150,17 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
     }
 
     static void addControls(TooltipContext context, List<ITooltipComponent> controls) {
-        int afterHeader = context.getSections().indexOf(context.getSection("header")) + 1;
-        context.addSection(afterHeader, "miaokatzecore-controls",
+        int afterHeader = context.getSections()
+            .indexOf(context.getSection("header")) + 1;
+        context.addSection(
+            afterHeader,
+            "miaokatzecore-controls",
             Collections.singletonList(new InlineComponent(Collections.singletonList(controls), 4, 0)));
     }
 
-    void convert(String item, List<Object> lines) { convertDocument(item, lines); }
+    void convert(String item, List<Object> lines) {
+        convertDocument(item, lines);
+    }
 
     private TooltipPageBody convertDocument(String item, List<Object> lines) {
         Map<String, Binding> itemBindings = bindings.get(item);
@@ -158,26 +176,31 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
                     TooltipPageBody.Span span = spans.get(i);
                     BiFunction<String, TooltipBlock, ITooltipComponent> factory = renderers.get(span.block.getClass());
                     if (factory == null) continue;
-                    boolean tier = span.block instanceof TooltipGuide && ((TooltipGuide) span.block).kind == TooltipGuide.Kind.TIER;
+                    boolean tier = span.block instanceof TooltipGuide
+                        && ((TooltipGuide) span.block).kind == TooltipGuide.Kind.TIER;
                     ITooltipComponent part = tier ? null : render(factory, item, span.block);
                     if (!tier && part == null) continue;
-                    lines.subList(start + span.from, start + span.to).clear();
+                    lines.subList(start + span.from, start + span.to)
+                        .clear();
                     if (part != null) lines.add(start + span.from, part);
                 }
             } else {
-                BiFunction<String, TooltipBlock, ITooltipComponent> factory = renderers.get(binding.snapshot.getClass());
+                BiFunction<String, TooltipBlock, ITooltipComponent> factory = renderers
+                    .get(binding.snapshot.getClass());
                 if (factory == null) continue;
                 ITooltipComponent part = render(factory, item, binding.snapshot);
                 if (part == null) continue;
-                lines.subList(start, start + binding.expected.size()).clear();
+                lines.subList(start, start + binding.expected.size())
+                    .clear();
                 lines.add(start, part);
             }
         }
         NativeLinkComponent.convert(lines);
         return document;
     }
-    private static ITooltipComponent render(BiFunction<String, TooltipBlock, ITooltipComponent> factory,
-        String item, TooltipBlock block) {
+
+    private static ITooltipComponent render(BiFunction<String, TooltipBlock, ITooltipComponent> factory, String item,
+        TooltipBlock block) {
         try {
             return factory.apply(item, block);
         } catch (RuntimeException | LinkageError unavailable) {

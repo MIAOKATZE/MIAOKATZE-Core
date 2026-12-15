@@ -116,7 +116,8 @@ final class ChartPointer {
         } while (c.nextTooltipPage() && first != c.getActivePageComponent());
     }
 
-    private static boolean contains(SectionComponent page, String key, com.miaokatze.miaokatzecore.api.tooltip.component.TooltipPageBody document) {
+    private static boolean contains(SectionComponent page, String key,
+        com.miaokatze.miaokatzecore.api.tooltip.component.TooltipPageBody document) {
         for (ITooltipComponent block : page.getComponents()) {
             if (block instanceof NativeChartComponent
                 && NativeTooltipPage.selected(document, ((NativeChartComponent) block).chart().chartId)) return true;

@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -527,8 +526,7 @@ public final class ChunkTicketGuard<W, T> {
         TicketSlot<T> slot = findAvailableSlot();
         if (slot == null) {
             if (slots.size() >= maxTickets) {
-                throw new IllegalStateException(
-                    "Chunk ticket ceiling reached (" + maxTickets + ") for " + ownerTag);
+                throw new IllegalStateException("Chunk ticket ceiling reached (" + maxTickets + ") for " + ownerTag);
             }
             T ticket = bridge.requestTicket(world);
             if (ticket == null) {
@@ -554,8 +552,7 @@ public final class ChunkTicketGuard<W, T> {
         newlyForced.add(pair);
     }
 
-    private void rollbackForcedInternal(List<ChunkCoordIntPair> newlyForced,
-        List<TicketSlot<T>> newlyAllocatedSlots) {
+    private void rollbackForcedInternal(List<ChunkCoordIntPair> newlyForced, List<TicketSlot<T>> newlyAllocatedSlots) {
         for (int i = newlyForced.size() - 1; i >= 0; i--) {
             ChunkCoordIntPair pair = newlyForced.get(i);
             TicketSlot<T> slot = chunkOwners.remove(pair);

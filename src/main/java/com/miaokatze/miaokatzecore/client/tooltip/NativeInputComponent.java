@@ -113,7 +113,9 @@ final class NativeInputComponent implements ITooltipComponent {
 
     @Override
     public void draw(int x, int y, int width, TooltipContext context) {
-        NativeTooltipMouse.Drawing drawing = new NativeTooltipMouse.Drawing(context, TooltipPinning.interactive(context));
+        NativeTooltipMouse.Drawing drawing = new NativeTooltipMouse.Drawing(
+            context,
+            TooltipPinning.interactive(context));
         for (List<TooltipInput.Run> row : rows) {
             drawRuns(item, row, x, y, 0xffffffff, drawing);
             int pen = x;

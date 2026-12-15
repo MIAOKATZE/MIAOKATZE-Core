@@ -31,10 +31,8 @@ import com.miaokatze.miaokatzecore.testlab.fixtures.FakeServerWorld;
 public final class TestLabDimensionPropertyTest {
 
     @Property(tries = 100)
-    void registrationIsIdempotentAcrossRepeatedCalls(
-        @ForAll @IntRange(min = -5000, max = 5000) int dimId,
-        @ForAll @IntRange(min = -5000, max = 5000) int providerId,
-        @ForAll @IntRange(min = 2, max = 6) int repeats) {
+    void registrationIsIdempotentAcrossRepeatedCalls(@ForAll @IntRange(min = -5000, max = 5000) int dimId,
+        @ForAll @IntRange(min = -5000, max = 5000) int providerId, @ForAll @IntRange(min = 2, max = 6) int repeats) {
 
         FakeDimensionBridge bridge = new FakeDimensionBridge();
         TestLabDimensionBase dim = new TestLabDimensionBase(
@@ -83,7 +81,9 @@ public final class TestLabDimensionPropertyTest {
         assertFalse(dim.isRegistered());
         assertFalse(dim.isProviderRegistered());
         assertNotNull(dim.problem());
-        assertTrue(dim.problem().contains("simulated registerDimension failure"));
+        assertTrue(
+            dim.problem()
+                .contains("simulated registerDimension failure"));
         // Zero residue in bridge after rollback
         assertFalse(bridge.providers.containsKey(Integer.valueOf(providerId)));
         assertFalse(bridge.dimensions.containsKey(Integer.valueOf(dimId)));
@@ -97,10 +97,8 @@ public final class TestLabDimensionPropertyTest {
     }
 
     @Property(tries = 100)
-    void conflictNeverPollutesOriginalOwner(
-        @ForAll @IntRange(min = -5000, max = 5000) int dimId,
-        @ForAll @IntRange(min = -5000, max = 5000) int providerId,
-        @ForAll boolean conflictOnProviderId) {
+    void conflictNeverPollutesOriginalOwner(@ForAll @IntRange(min = -5000, max = 5000) int dimId,
+        @ForAll @IntRange(min = -5000, max = 5000) int providerId, @ForAll boolean conflictOnProviderId) {
 
         FakeDimensionBridge bridge = new FakeDimensionBridge();
         TestLabDimensionBase owner = new TestLabDimensionBase(
@@ -145,8 +143,7 @@ public final class TestLabDimensionPropertyTest {
 
     @Property(tries = 80)
     void twoPhaseCrossRestartCyclePreservesProviderAndTogglesDimension(
-        @ForAll @IntRange(min = -5000, max = 5000) int dimId,
-        @ForAll @IntRange(min = -5000, max = 5000) int providerId,
+        @ForAll @IntRange(min = -5000, max = 5000) int dimId, @ForAll @IntRange(min = -5000, max = 5000) int providerId,
         @ForAll @IntRange(min = 1, max = 6) int restartCycles) {
 
         FakeDimensionBridge bridge = new FakeDimensionBridge();
@@ -196,8 +193,7 @@ public final class TestLabDimensionPropertyTest {
     }
 
     @Property(tries = 80)
-    void ownsWorldRejectsFakeWorldUnloadedAndTamperedProviderType(
-        @ForAll @IntRange(min = -5000, max = 5000) int dimId,
+    void ownsWorldRejectsFakeWorldUnloadedAndTamperedProviderType(@ForAll @IntRange(min = -5000, max = 5000) int dimId,
         @ForAll @IntRange(min = -5000, max = 5000) int providerId) {
 
         FakeDimensionBridge bridge = new FakeDimensionBridge();

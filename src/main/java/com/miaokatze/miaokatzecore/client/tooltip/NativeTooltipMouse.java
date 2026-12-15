@@ -126,7 +126,8 @@ final class NativeTooltipMouse {
 
     static void chartLabel(TooltipContext context, String label, double x, double y, float scale,
         BooleanSupplier action) {
-        for (TooltipInput.Run run : TooltipInput.materials(label).runs()) {
+        for (TooltipInput.Run run : TooltipInput.materials(label)
+            .runs()) {
             if (run.itemId != null || run.fluidId != null) x += TooltipInput.MATERIAL_ADVANCE * scale;
             int width = TooltipFontContext.getStringWidth(run.text);
             add(context, x, y, width * scale, TooltipFontContext.getFontHeight() * scale, action, null);
@@ -139,8 +140,8 @@ final class NativeTooltipMouse {
         add(context, x, y, width, height, action, null);
     }
 
-    private static void add(TooltipContext context, double x, double y, double width, double height, BooleanSupplier action,
-        MaterialSprite.Material material) {
+    private static void add(TooltipContext context, double x, double y, double width, double height,
+        BooleanSupplier action, MaterialSprite.Material material) {
         if (context == null || width <= 0 || height <= 0) return;
         pending.computeIfAbsent(context, ignored -> new ArrayList<>())
             .add(new Hit(new Rectangle2D.Double(x, y, width, height), action, material));
@@ -204,6 +205,7 @@ final class NativeTooltipMouse {
     }
 
     static final class Pointer {
+
         final TooltipContext context;
         final BooleanSupplier action;
         final MaterialSprite.Material material;

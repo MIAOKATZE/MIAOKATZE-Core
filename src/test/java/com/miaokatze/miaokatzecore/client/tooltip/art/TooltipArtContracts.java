@@ -3,6 +3,7 @@ package com.miaokatze.miaokatzecore.client.tooltip.art;
 
 /** Pure author-mask and continuous palette checks; no GL context or shader creation. */
 public final class TooltipArtContracts {
+
     public static void run() {
         for (ArtPlate plate : ArtPlate.values()) {
             long mask = 0;
@@ -23,6 +24,7 @@ public final class TooltipArtContracts {
             }
             if (mask != plate.mask || !changed) throw new AssertionError("Author mask or animation was lost");
         }
-        System.out.println("TooltipArtContracts: PASS (11 author masks, palette bounds, continuous periodic animation)");
+        System.out
+            .println("TooltipArtContracts: PASS (11 author masks, palette bounds, continuous periodic animation)");
     }
 }

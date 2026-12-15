@@ -3,8 +3,8 @@
 
 package com.miaokatze.miaokatzecore.client.tooltip;
 
-import java.util.function.Supplier;
 import java.awt.Point;
+import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -154,12 +154,17 @@ public final class TooltipController {
         buttons.release(button);
         Minecraft mc = Minecraft.getMinecraft();
         ScaledResolution size = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
-        Point mouse = new Point(Mouse.getEventX() * size.getScaledWidth() / mc.displayWidth,
+        Point mouse = new Point(
+            Mouse.getEventX() * size.getScaledWidth() / mc.displayWidth,
             size.getScaledHeight() - Mouse.getEventY() * size.getScaledHeight() / mc.displayHeight - 1);
         int code = button - 100;
         boolean accepted = pressed(event.gui, code, mouse);
-        if (!accepted && chromatic && !configured(code) && button == 0
-            && !GuiScreen.isShiftKeyDown() && !GuiScreen.isCtrlKeyDown() && !alt()) {
+        if (!accepted && chromatic
+            && !configured(code)
+            && button == 0
+            && !GuiScreen.isShiftKeyDown()
+            && !GuiScreen.isCtrlKeyDown()
+            && !alt()) {
             TooltipPinning.screen(event.gui);
             NativeTooltipMouse.Pointer hit = NativeTooltipMouse.pointerAt(event.gui, mouse);
             if (hit != null && TooltipPinning.interactive(hit.context) && hit.action != null)
@@ -179,12 +184,14 @@ public final class TooltipController {
     private static Point pointer() {
         Minecraft mc = Minecraft.getMinecraft();
         ScaledResolution size = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
-        return new Point(Mouse.getX() * size.getScaledWidth() / mc.displayWidth,
+        return new Point(
+            Mouse.getX() * size.getScaledWidth() / mc.displayWidth,
             size.getScaledHeight() - Mouse.getY() * size.getScaledHeight() / mc.displayHeight - 1);
     }
 
     private boolean configured(int code) {
-        return matches(select, code, false) || matches(pin, code, false) || matches(details, code, true)
+        return matches(select, code, false) || matches(pin, code, false)
+            || matches(details, code, true)
             || nei && NeiInput.recognizes(code);
     }
 
@@ -244,7 +251,8 @@ public final class TooltipController {
             if (typing(gui)) return false;
             NativeTooltipMouse.Pointer hit = NativeTooltipMouse.pointerAt(gui, mouse);
             if (hit != null && TooltipPinning.interactive(hit.context)) {
-                MaterialSprite.Material material = hit.material == null ? TooltipPinning.windowMaterial(hit.context) : hit.material;
+                MaterialSprite.Material material = hit.material == null ? TooltipPinning.windowMaterial(hit.context)
+                    : hit.material;
                 if (material != null) {
                     // The material owns this query even if NEI finds no recipe. Never query a different item behind it.
                     NeiInput.open(code, material);
@@ -354,7 +362,6 @@ public final class TooltipController {
 
     // Kept in a separately loaded class: Core also runs without Chromatic Tooltips.
     public static final class ChromaticHover {
-
 
         @SubscribeEvent
         public void rendered(com.slprime.chromatictooltips.event.RenderTooltipEvent event) {

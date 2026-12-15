@@ -76,7 +76,8 @@ public final class TooltipPages {
         if (stack == null) return "";
         Item item = stack.getItem();
         // Forge 1.7.10's unique identifier lookup assumes the item already has a registry name.
-        if (item == null || GameData.getItemRegistry().getNameForObject(item) == null) return "";
+        if (item == null || GameData.getItemRegistry()
+            .getNameForObject(item) == null) return "";
         GameRegistry.UniqueIdentifier id = GameRegistry.findUniqueIdentifierFor(item);
         if (id == null) return "";
         int meta = stack.getHasSubtypes() || "gregtech:gt.blockmachines".equals(id.toString()) ? stack.getItemDamage()

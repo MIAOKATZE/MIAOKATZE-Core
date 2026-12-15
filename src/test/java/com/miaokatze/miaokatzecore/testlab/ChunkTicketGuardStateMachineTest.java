@@ -41,8 +41,7 @@ import com.miaokatze.miaokatzecore.testlab.runtime.ChunkTicketGuard;
 public final class ChunkTicketGuardStateMachineTest {
 
     @Property(tries = 120)
-    void stateMachineConservesTicketsHoldsAndShutdownSafety(
-        @ForAll("guardActions") ActionChain<GuardModel> chain) {
+    void stateMachineConservesTicketsHoldsAndShutdownSafety(@ForAll("guardActions") ActionChain<GuardModel> chain) {
         GuardModel end = chain.withInvariant("ticket-conservation", model -> {
             if (!model.shutdownTriggered) {
                 assertEquals(model.bridge.liveTickets.size(), model.guard.activeTicketCount());
@@ -87,8 +86,7 @@ public final class ChunkTicketGuardStateMachineTest {
     }
 
     @Property(tries = 60)
-    void batchForceFailureRollsBackAtomically(
-        @ForAll @IntRange(min = 1, max = 3) int maxTickets,
+    void batchForceFailureRollsBackAtomically(@ForAll @IntRange(min = 1, max = 3) int maxTickets,
         @ForAll @IntRange(min = 1, max = 3) int depthPerTicket) {
 
         int totalCapacity = maxTickets * depthPerTicket;
@@ -132,8 +130,7 @@ public final class ChunkTicketGuardStateMachineTest {
     }
 
     @Property(tries = 50)
-    void stagedReleaseTerminatesInBoundedTicks(
-        @ForAll @IntRange(min = 1, max = 12) int chunkCount,
+    void stagedReleaseTerminatesInBoundedTicks(@ForAll @IntRange(min = 1, max = 12) int chunkCount,
         @ForAll @IntRange(min = 1, max = 5) int chunksPerTick) {
 
         FakeChunkBridge bridge = new FakeChunkBridge(3);
@@ -164,8 +161,7 @@ public final class ChunkTicketGuardStateMachineTest {
 
     @Property(tries = 60)
     void opisHoldDoesNotBlockBusinessCleanupPendingAfterBusinessRelease(
-        @ForAll @IntRange(min = 1, max = 8) int businessChunks,
-        @ForAll @IntRange(min = 1, max = 4) int depthPerTicket,
+        @ForAll @IntRange(min = 1, max = 8) int businessChunks, @ForAll @IntRange(min = 1, max = 4) int depthPerTicket,
         @ForAll @IntRange(min = 1, max = 3) int opisHoldRefs) {
 
         FakeChunkBridge bridge = new FakeChunkBridge(depthPerTicket);
@@ -223,10 +219,10 @@ public final class ChunkTicketGuardStateMachineTest {
         assertEquals(2, guard.activeTicketCount());
 
         bridge.throwOnReleaseTicket = true;
-        IllegalStateException ex = assertThrows(
-            IllegalStateException.class,
-            () -> guard.onWorldUnload(false, true));
-        assertTrue(ex.getMessage().contains("simulated releaseTicket failure"));
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> guard.onWorldUnload(false, true));
+        assertTrue(
+            ex.getMessage()
+                .contains("simulated releaseTicket failure"));
         // Still attempted to release every ticket and cleared local state
         assertEquals(2, bridge.releaseTicketCalls);
         assertEquals(0, guard.activeTicketCount());

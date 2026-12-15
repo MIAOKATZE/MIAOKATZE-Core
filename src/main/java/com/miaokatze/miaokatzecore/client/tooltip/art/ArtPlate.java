@@ -54,18 +54,30 @@ enum ArtPlate {
     private static double travel(int motif, int px, int py) {
         double x = (px + .5) / 8, y = (py + .5) / 8;
         switch (motif) {
-            case 0: return x + y;
-            case 1: return y < .49 ? y * .55 : x * .55 + .35;
-            case 2: return x + Math.floor(y * 4) * .19;
-            case 3: return px + py < 8 ? .25 : .75;
-            case 4: return 1 - y + x * .18;
-            case 5: return y + (px < 4 ? .20 : -.20);
-            case 6: return Math.floor((x * .62 + y) * 3) / 3;
-            case 7: return py < 3 ? x * .3 : .65;
-            case 8: return (x - y) * .65;
-            case 9: return Math.hypot(x - .5, y - .65);
-            case 10: return (py < 4 ? x : 1 - y) * .65;
-            default: throw new IllegalArgumentException("Unknown seal motif");
+            case 0:
+                return x + y;
+            case 1:
+                return y < .49 ? y * .55 : x * .55 + .35;
+            case 2:
+                return x + Math.floor(y * 4) * .19;
+            case 3:
+                return px + py < 8 ? .25 : .75;
+            case 4:
+                return 1 - y + x * .18;
+            case 5:
+                return y + (px < 4 ? .20 : -.20);
+            case 6:
+                return Math.floor((x * .62 + y) * 3) / 3;
+            case 7:
+                return py < 3 ? x * .3 : .65;
+            case 8:
+                return (x - y) * .65;
+            case 9:
+                return Math.hypot(x - .5, y - .65);
+            case 10:
+                return (py < 4 ? x : 1 - y) * .65;
+            default:
+                throw new IllegalArgumentException("Unknown seal motif");
         }
     }
 

@@ -232,8 +232,9 @@ public final class MiaoTestCommand extends CommandBase {
 
     private void handleOpisCommand(ICommandSender sender, String[] args) {
         try {
-            if (args.length < 2 || args[1] == null || args[1].trim()
-                .isEmpty()) {
+            if (args.length < 2 || args[1] == null
+                || args[1].trim()
+                    .isEmpty()) {
                 sendOpisMessage(sender, "error usage=/miaotest opis start|stop [outPath] [topLimit]");
                 return;
             }

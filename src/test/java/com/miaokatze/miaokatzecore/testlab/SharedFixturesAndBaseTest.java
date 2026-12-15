@@ -89,9 +89,18 @@ public final class SharedFixturesAndBaseTest {
         assertTrue(decoded.getBoolean("active"));
         assertEquals(id.getMostSignificantBits(), decoded.getLong("ownerMost"));
         assertEquals(id.getLeastSignificantBits(), decoded.getLong("ownerLeast"));
-        assertEquals("hatch", decoded.getCompoundTag("nested").getString("kind"));
-        assertEquals(1, decoded.getTagList("items", 10).tagCount());
-        assertEquals("beta", decoded.getTagList("labels", 8).getStringTagAt(1));
+        assertEquals(
+            "hatch",
+            decoded.getCompoundTag("nested")
+                .getString("kind"));
+        assertEquals(
+            1,
+            decoded.getTagList("items", 10)
+                .tagCount());
+        assertEquals(
+            "beta",
+            decoded.getTagList("labels", 8)
+                .getStringTagAt(1));
     }
 
     @Test
@@ -109,8 +118,10 @@ public final class SharedFixturesAndBaseTest {
         assertEquals(1, world.blockCount());
 
         FakeTileEntity te = FakeTileEntity.create(world, 10, 64, -5);
-        te.payload().setString("mode", "benchmark");
-        te.payload().setInteger("eu", 2048);
+        te.payload()
+            .setString("mode", "benchmark");
+        te.payload()
+            .setInteger("eu", 2048);
         assertSame(te, world.getTileEntity(10, 64, -5));
         assertSame(world, te.getWorldObj());
         assertEquals(1, world.tileEntityCount());
@@ -126,8 +137,14 @@ public final class SharedFixturesAndBaseTest {
         assertEquals(10, restored.xCoord);
         assertEquals(64, restored.yCoord);
         assertEquals(-5, restored.zCoord);
-        assertEquals("benchmark", restored.payload().getString("mode"));
-        assertEquals(2048, restored.payload().getInteger("eu"));
+        assertEquals(
+            "benchmark",
+            restored.payload()
+                .getString("mode"));
+        assertEquals(
+            2048,
+            restored.payload()
+                .getInteger("eu"));
 
         world.advanceTicks(20L);
         assertEquals(20L, world.getTotalWorldTime());
@@ -150,7 +167,10 @@ public final class SharedFixturesAndBaseTest {
         assertEquals("LabTester", player.getName());
         assertEquals("LabTester", player.getCommandSenderName());
         assertNotNull(player.getUuid());
-        assertEquals(player.getUuid(), player.getGameProfile().getId());
+        assertEquals(
+            player.getUuid(),
+            player.getGameProfile()
+                .getId());
         assertTrue(player.isOp());
         assertTrue(player.canCommandSenderUseCommand(2, "miaotest"));
         assertFalse(player.canCommandSenderUseCommand(3, "stop"));
@@ -162,12 +182,16 @@ public final class SharedFixturesAndBaseTest {
 
         player.addChatMessage(new ChatComponentText("[MIAO-TESTLAB] ok"));
         assertEquals("[MIAO-TESTLAB] ok", player.getLastChatMessage());
-        assertEquals(1, player.getChatMessages().size());
+        assertEquals(
+            1,
+            player.getChatMessages()
+                .size());
 
         ItemStack stackA = FakeServerWorld.allocateOffline(ItemStack.class);
         ItemStack stackB = FakeServerWorld.allocateOffline(ItemStack.class);
         assertEquals(0, player.addToInventory(stackA));
-        player.setSlot(5, stackB).setSelectedSlot(5);
+        player.setSlot(5, stackB)
+            .setSelectedSlot(5);
         assertSame(stackB, player.getHeldItem());
         assertEquals(2, player.countNonEmptySlots());
         assertEquals(1, player.findFirstEmptySlot());
@@ -181,7 +205,12 @@ public final class SharedFixturesAndBaseTest {
     @Test
     void testLabDimensionBaseRegistrationConflictAndOwnership() {
         InMemoryDimensionBridge bridge = new InMemoryDimensionBridge();
-        TestLabDimensionBase dim = new TestLabDimensionBase(-900, SampleWorldProvider.class, false, "SAMPLE-LAB", bridge);
+        TestLabDimensionBase dim = new TestLabDimensionBase(
+            -900,
+            SampleWorldProvider.class,
+            false,
+            "SAMPLE-LAB",
+            bridge);
 
         assertFalse(dim.register(false));
         assertEquals("disabled", dim.problem());
@@ -203,7 +232,9 @@ public final class SharedFixturesAndBaseTest {
         assertFalse(conflicting.register(true));
         assertFalse(conflicting.isRegistered());
         assertNotNull(conflicting.problem());
-        assertTrue(conflicting.problem().contains("-900"));
+        assertTrue(
+            conflicting.problem()
+                .contains("-900"));
 
         SampleWorldProvider provider = new SampleWorldProvider();
         provider.dimensionId = -900;
@@ -251,7 +282,9 @@ public final class SharedFixturesAndBaseTest {
         IChunkProvider chunkProvider = provider.createChunkGenerator();
         assertTrue(chunkProvider instanceof TestLabWorldProviderBase.VoidChunkProvider);
         assertTrue(chunkProvider.chunkExists(0, 0));
-        assertTrue(chunkProvider.getPossibleCreatures(EnumCreatureType.monster, 0, 64, 0).isEmpty());
+        assertTrue(
+            chunkProvider.getPossibleCreatures(EnumCreatureType.monster, 0, 64, 0)
+                .isEmpty());
         assertEquals("Sample TestLab void", chunkProvider.makeString());
         assertSame(world, provider.worldObj);
     }
@@ -263,17 +296,27 @@ public final class SharedFixturesAndBaseTest {
         UUID strangerUuid = UUID.fromString("33333333-3333-3333-3333-333333333333");
         Set<UUID> allowlist = Collections.singleton(allowedUuid);
 
-        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.DENY_ALL_REAL, probeUuid, true, allowlist, probeUuid));
-        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.DENY_ALL_REAL, allowedUuid, true, allowlist, probeUuid));
+        assertFalse(
+            LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.DENY_ALL_REAL, probeUuid, true, allowlist, probeUuid));
+        assertFalse(
+            LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.DENY_ALL_REAL, allowedUuid, true, allowlist, probeUuid));
 
-        assertTrue(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOWLIST_ONLY, allowedUuid, false, allowlist, probeUuid));
-        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOWLIST_ONLY, probeUuid, true, allowlist, probeUuid));
+        assertTrue(
+            LabWorldPolicy
+                .isPlayerAllowed(PlayerAccessPolicy.ALLOWLIST_ONLY, allowedUuid, false, allowlist, probeUuid));
+        assertFalse(
+            LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOWLIST_ONLY, probeUuid, true, allowlist, probeUuid));
 
-        // ALLOW_PROBES recognizes probe actor UUID in managed saves, and falls back to allowlist/deny in non-managed saves
-        assertTrue(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, probeUuid, true, allowlist, probeUuid));
-        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, probeUuid, false, allowlist, probeUuid));
-        assertTrue(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, allowedUuid, false, allowlist, probeUuid));
-        assertFalse(LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, strangerUuid, true, allowlist, probeUuid));
+        // ALLOW_PROBES recognizes probe actor UUID in managed saves, and falls back to allowlist/deny in non-managed
+        // saves
+        assertTrue(
+            LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, probeUuid, true, allowlist, probeUuid));
+        assertFalse(
+            LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, probeUuid, false, allowlist, probeUuid));
+        assertTrue(
+            LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, allowedUuid, false, allowlist, probeUuid));
+        assertFalse(
+            LabWorldPolicy.isPlayerAllowed(PlayerAccessPolicy.ALLOW_PROBES, strangerUuid, true, allowlist, probeUuid));
 
         DimensionSnapshot dimSnap = DimensionSnapshot.builder()
             .dimensionId(-777)
@@ -300,22 +343,40 @@ public final class SharedFixturesAndBaseTest {
         assertEquals(PlayerAccessPolicy.ALLOW_PROBES, LabWorldPolicy.resolveAccessPolicy(LabRegistry.find("dim_mod")));
 
         MiaoTestCommand command = new MiaoTestCommand(tempDir.resolve("receipts"));
-        FakePlayer op = FakePlayer.create("OpRunner").withOpLevel(2);
+        FakePlayer op = FakePlayer.create("OpRunner")
+            .withOpLevel(2);
 
         command.processCommand(op, new String[] { "dim_mod", "status" });
-        JsonObject single = new JsonParser().parse(op.getLastChatMessage().substring("[MIAO-TESTLAB] ".length()))
+        JsonObject single = new JsonParser().parse(
+            op.getLastChatMessage()
+                .substring("[MIAO-TESTLAB] ".length()))
             .getAsJsonObject();
         assertTrue(single.has("dimInfo"));
-        assertEquals(-777, single.getAsJsonObject("dimInfo").get("dimensionId").getAsInt());
+        assertEquals(
+            -777,
+            single.getAsJsonObject("dimInfo")
+                .get("dimensionId")
+                .getAsInt());
 
         command.processCommand(op, new String[] { "*", "status" });
-        JsonObject wildcard = new JsonParser().parse(op.getLastChatMessage().substring("[MIAO-TESTLAB] ".length()))
+        JsonObject wildcard = new JsonParser().parse(
+            op.getLastChatMessage()
+                .substring("[MIAO-TESTLAB] ".length()))
             .getAsJsonObject();
         assertTrue(wildcard.has("dimensions"));
-        assertEquals(-777, wildcard.getAsJsonObject("dimensions").getAsJsonObject("dim_mod").get("dimensionId").getAsInt());
+        assertEquals(
+            -777,
+            wildcard.getAsJsonObject("dimensions")
+                .getAsJsonObject("dim_mod")
+                .get("dimensionId")
+                .getAsInt());
         assertEquals(
             -778,
-            wildcard.getAsJsonObject("snapshot").getAsJsonObject("dimensions").getAsJsonObject("dim_mod").get("providerId").getAsInt());
+            wildcard.getAsJsonObject("snapshot")
+                .getAsJsonObject("dimensions")
+                .getAsJsonObject("dim_mod")
+                .get("providerId")
+                .getAsInt());
     }
 
     @Test
@@ -328,8 +389,8 @@ public final class SharedFixturesAndBaseTest {
         assertEquals(12, portal.posX);
         assertEquals(80, portal.posY);
         assertEquals(-6, portal.posZ);
-        TestLabWorldProviderBase.VoidChunkProvider generator =
-            (TestLabWorldProviderBase.VoidChunkProvider) provider.createChunkGenerator();
+        TestLabWorldProviderBase.VoidChunkProvider generator = (TestLabWorldProviderBase.VoidChunkProvider) provider
+            .createChunkGenerator();
         assertTrue(generator.initializesBiomes());
     }
 

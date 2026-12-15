@@ -120,7 +120,8 @@ public final class BlockRendererPreviewMixinPlugin implements IMixinConfigPlugin
                         "drawWorld",
                         "it/unimi/dsi/fastutil/longs/Long2ObjectMaps",
                         "fastIterable",
-                        "(Lit/unimi/dsi/fastutil/longs/Long2ObjectMap;)Lit/unimi/dsi/fastutil/objects/ObjectIterable;") == 1
+                        "(Lit/unimi/dsi/fastutil/longs/Long2ObjectMap;)Lit/unimi/dsi/fastutil/objects/ObjectIterable;")
+                        == 1
                     && method(world, "clear", "()V")
                     && (method(world, "setBlock", "(IIILnet/minecraft/block/Block;II)Z")
                         || method(world, "func_147465_d", "(IIILnet/minecraft/block/Block;II)Z"))

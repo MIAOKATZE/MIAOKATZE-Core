@@ -39,8 +39,7 @@ import com.miaokatze.miaokatzecore.testlab.runtime.ReportRetryWriter;
 public final class ReportRetryWriterStateMachineTest {
 
     @Property(tries = 100)
-    void exactRetryCadenceAndCeilingMatchFormula(
-        @ForAll @IntRange(min = 1, max = 10) int intervalTicks,
+    void exactRetryCadenceAndCeilingMatchFormula(@ForAll @IntRange(min = 1, max = 10) int intervalTicks,
         @ForAll @IntRange(min = 0, max = 60) int maxRetryTicks) {
 
         final List<Integer> attemptTicks = new ArrayList<Integer>();
@@ -78,7 +77,10 @@ public final class ReportRetryWriterStateMachineTest {
         assertEquals(0, writer.pendingJobCount());
         assertEquals(expectedMaxAttempts, attemptTicks.size());
         for (int i = 0; i < attemptTicks.size(); i++) {
-            assertEquals(i * intervalTicks, attemptTicks.get(i).intValue());
+            assertEquals(
+                i * intervalTicks,
+                attemptTicks.get(i)
+                    .intValue());
         }
         assertEquals(1, writer.failedJobCount());
         assertEquals(1, writer.errorReceiptAttemptCount());
@@ -94,7 +96,11 @@ public final class ReportRetryWriterStateMachineTest {
             assertEquals(model.failedExpected, model.writer.failedJobCount());
             // Already-succeeded targets are never overwritten a second time
             for (Map.Entry<Path, Integer> entry : model.successCounts.entrySet()) {
-                assertEquals(1, entry.getValue().intValue(), "Target overwritten after success: " + entry.getKey());
+                assertEquals(
+                    1,
+                    entry.getValue()
+                        .intValue(),
+                    "Target overwritten after success: " + entry.getKey());
             }
             // Error receipt attempts never exceed failed jobs (zero recursion)
             assertTrue(model.writer.errorReceiptAttemptCount() <= model.writer.failedJobCount());
@@ -193,7 +199,9 @@ public final class ReportRetryWriterStateMachineTest {
         targets.put(targetB, "B".getBytes(StandardCharsets.UTF_8));
 
         Future<Boolean> future = writer.submitAsync(targets);
-        assertTrue(future.get(5, TimeUnit.SECONDS).booleanValue());
+        assertTrue(
+            future.get(5, TimeUnit.SECONDS)
+                .booleanValue());
         assertEquals(1, aCalls.get());
         assertEquals(3, bCalls.get());
         assertEquals(1, writer.completedJobCount());
@@ -219,7 +227,8 @@ public final class ReportRetryWriterStateMachineTest {
 
                 @Override
                 public void publish(Path target, byte[] bytes) throws IOException {
-                    if (target.toString().endsWith("-error.json")) {
+                    if (target.toString()
+                        .endsWith("-error.json")) {
                         errorReceiptPublishCalls++;
                         // Simulate error receipt throwing to verify non-recursion
                         throw new IOException("error receipt blocked");

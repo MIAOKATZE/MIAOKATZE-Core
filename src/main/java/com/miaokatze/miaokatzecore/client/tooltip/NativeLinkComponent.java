@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 
@@ -56,7 +57,8 @@ final class NativeLinkComponent implements ITooltipComponent {
     private static void link(TooltipContext context, String url, double x, double y, double width) {
         if (!TooltipPinning.interactive(context)) return;
         GuiScreen gui = Minecraft.getMinecraft().currentScreen;
-        NativeTooltipMouse.action(context, x, y, width, TooltipFontContext.getFontHeight(), () -> TooltipLinkBrowser.open(gui, url));
+        NativeTooltipMouse
+            .action(context, x, y, width, TooltipFontContext.getFontHeight(), () -> TooltipLinkBrowser.open(gui, url));
     }
 
     @Override

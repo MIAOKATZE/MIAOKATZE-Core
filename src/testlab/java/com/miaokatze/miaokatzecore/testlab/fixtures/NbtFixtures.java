@@ -145,12 +145,18 @@ public final class NbtFixtures {
         }
 
         public CompoundBuilder putByteArray(String key, byte[] value) {
-            tag.setByteArray(Objects.requireNonNull(key, "key"), Objects.requireNonNull(value, "value").clone());
+            tag.setByteArray(
+                Objects.requireNonNull(key, "key"),
+                Objects.requireNonNull(value, "value")
+                    .clone());
             return this;
         }
 
         public CompoundBuilder putIntArray(String key, int[] value) {
-            tag.setIntArray(Objects.requireNonNull(key, "key"), Objects.requireNonNull(value, "value").clone());
+            tag.setIntArray(
+                Objects.requireNonNull(key, "key"),
+                Objects.requireNonNull(value, "value")
+                    .clone());
             return this;
         }
 
@@ -163,7 +169,10 @@ public final class NbtFixtures {
         }
 
         public CompoundBuilder putTag(String key, NBTBase value) {
-            tag.setTag(Objects.requireNonNull(key, "key"), Objects.requireNonNull(value, "value").copy());
+            tag.setTag(
+                Objects.requireNonNull(key, "key"),
+                Objects.requireNonNull(value, "value")
+                    .copy());
             return this;
         }
 

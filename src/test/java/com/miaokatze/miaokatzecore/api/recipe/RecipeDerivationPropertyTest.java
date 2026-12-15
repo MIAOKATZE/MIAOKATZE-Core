@@ -39,6 +39,7 @@ import net.jqwik.api.constraints.IntRange;
 public class RecipeDerivationPropertyTest {
 
     enum SourceMap {
+
         CENTRIFUGE(TargetMap.CENTRIFUGE_NON_CELL),
         ELECTROLYZER(TargetMap.ELECTROLYZER_NON_CELL),
         MIXER(TargetMap.MIXER_NON_CELL),
@@ -147,8 +148,17 @@ public class RecipeDerivationPropertyTest {
 
         @Override
         public String toString() {
-            return target + ":" + materialKey + "@" + euPerTick + "eu/" + duration + "t/" + outputChance + "/"
-                + metadataTag + (customCategory ? "/custom" : "");
+            return target + ":"
+                + materialKey
+                + "@"
+                + euPerTick
+                + "eu/"
+                + duration
+                + "t/"
+                + outputChance
+                + "/"
+                + metadataTag
+                + (customCategory ? "/custom" : "");
         }
     }
 
@@ -187,7 +197,8 @@ public class RecipeDerivationPropertyTest {
                 targetMaps.put(tm, new ArrayList<DerivedKey>());
             }
             for (SyntheticRecipe r : baselineSource) {
-                sourceMaps.get(r.source).add(r.copyInstance());
+                sourceMaps.get(r.source)
+                    .add(r.copyInstance());
             }
             for (SyntheticRecipe r : baselineTarget) {
                 DerivedKey key = r.normalizedKey();
@@ -244,7 +255,8 @@ public class RecipeDerivationPropertyTest {
                 for (SyntheticRecipe recipe : added) {
                     DerivedKey converted = recipe.normalizedKey();
                     if (recipe.customCategory || seen.add(converted)) {
-                        targetMaps.get(target).add(converted);
+                        targetMaps.get(target)
+                            .add(converted);
                     }
                 }
             }
@@ -323,7 +335,8 @@ public class RecipeDerivationPropertyTest {
                 public void run() {
                     world.phaseTrace.add("main:" + batch.id);
                     for (SyntheticRecipe r : orderedRecipes) {
-                        world.sourceMaps.get(r.source).add(r);
+                        world.sourceMaps.get(r.source)
+                            .add(r);
                     }
                 }
             };
@@ -369,9 +382,8 @@ public class RecipeDerivationPropertyTest {
         Arbitrary<Integer> duration = Arbitraries.of(20, 100, 200);
         Arbitrary<Integer> chance = Arbitraries.of(10000, 7500, 5000);
         Arbitrary<String> meta = Arbitraries.of("default", "skip=false", "tier=2");
-        Arbitrary<Boolean> customCat = Arbitraries.frequency(
-            net.jqwik.api.Tuple.of(4, false),
-            net.jqwik.api.Tuple.of(1, true));
+        Arbitrary<Boolean> customCat = Arbitraries
+            .frequency(net.jqwik.api.Tuple.of(4, false), net.jqwik.api.Tuple.of(1, true));
 
         return Combinators.combine(sources, materials, eu, duration, chance, meta, customCat)
             .as(new Combinators.F7<SourceMap, String, Integer, Integer, Integer, String, Boolean, SyntheticRecipe>() {
@@ -386,40 +398,47 @@ public class RecipeDerivationPropertyTest {
 
     @Provide
     Arbitrary<List<SyntheticRecipe>> baselineRecipes() {
-        return syntheticRecipes().list().ofMinSize(0).ofMaxSize(8);
+        return syntheticRecipes().list()
+            .ofMinSize(0)
+            .ofMaxSize(8);
     }
 
     @Provide
     Arbitrary<List<SyntheticRecipe>> nonEmptyRecipes() {
-        return syntheticRecipes().list().ofMinSize(1).ofMaxSize(12);
+        return syntheticRecipes().list()
+            .ofMinSize(1)
+            .ofMaxSize(12);
     }
 
     @Provide
     Arbitrary<List<ConsumerBatch>> consumerBatches() {
-        Arbitrary<List<SyntheticRecipe>> recipeLists = syntheticRecipes().list().ofMinSize(0).ofMaxSize(8);
-        return recipeLists.list().ofMinSize(1).ofMaxSize(8).flatMap(lists -> {
-            List<Arbitrary<Boolean>> flags = new ArrayList<>();
-            for (int i = 0; i < lists.size(); i++) {
-                flags.add(Arbitraries.of(true, false));
-            }
-            return Combinators.combine(flags).as(derivedFlags -> {
-                List<ConsumerBatch> batches = new ArrayList<>();
+        Arbitrary<List<SyntheticRecipe>> recipeLists = syntheticRecipes().list()
+            .ofMinSize(0)
+            .ofMaxSize(8);
+        return recipeLists.list()
+            .ofMinSize(1)
+            .ofMaxSize(8)
+            .flatMap(lists -> {
+                List<Arbitrary<Boolean>> flags = new ArrayList<>();
                 for (int i = 0; i < lists.size(); i++) {
-                    batches.add(new ConsumerBatch("mod_" + i, lists.get(i), derivedFlags.get(i)));
+                    flags.add(Arbitraries.of(true, false));
                 }
-                return batches;
+                return Combinators.combine(flags)
+                    .as(derivedFlags -> {
+                        List<ConsumerBatch> batches = new ArrayList<>();
+                        for (int i = 0; i < lists.size(); i++) {
+                            batches.add(new ConsumerBatch("mod_" + i, lists.get(i), derivedFlags.get(i)));
+                        }
+                        return batches;
+                    });
             });
-        });
     }
 
     @Property(tries = 200)
-    void d8_crossSourceAndDeferredOrderIndependence(
-        @ForAll("baselineRecipes") List<SyntheticRecipe> baselineSource,
+    void d8_crossSourceAndDeferredOrderIndependence(@ForAll("baselineRecipes") List<SyntheticRecipe> baselineSource,
         @ForAll("baselineRecipes") List<SyntheticRecipe> baselineTarget,
-        @ForAll("consumerBatches") List<ConsumerBatch> batches,
-        @ForAll @IntRange(min = 0, max = 8) int splitA,
-        @ForAll @IntRange(min = 0, max = 8) int splitB,
-        @ForAll long permSeed) {
+        @ForAll("consumerBatches") List<ConsumerBatch> batches, @ForAll @IntRange(min = 0, max = 8) int splitA,
+        @ForAll @IntRange(min = 0, max = 8) int splitB, @ForAll long permSeed) {
 
         List<ConsumerBatch> permuted = new ArrayList<>(batches);
         Collections.shuffle(permuted, new Random(permSeed));
@@ -448,13 +467,15 @@ public class RecipeDerivationPropertyTest {
         }
         for (SyntheticRecipe r : baselineTarget) {
             if (!r.customCategory) {
-                expectedDefault.get(r.source.target).add(r.normalizedKey());
+                expectedDefault.get(r.source.target)
+                    .add(r.normalizedKey());
             }
         }
         for (ConsumerBatch batch : batches) {
             for (SyntheticRecipe r : batch.recipes) {
                 if (!r.customCategory) {
-                    expectedDefault.get(r.source.target).add(r.normalizedKey());
+                    expectedDefault.get(r.source.target)
+                        .add(r.normalizedKey());
                 }
             }
         }
@@ -468,8 +489,7 @@ public class RecipeDerivationPropertyTest {
     @Property(tries = 200)
     void d8_crossSourceDuplicateInjectionIsLosslessAndUnique(
         @ForAll("nonEmptyRecipes") List<SyntheticRecipe> rawRecipes,
-        @ForAll @IntRange(min = 1, max = 4) int duplicationFactor,
-        @ForAll long seed) {
+        @ForAll @IntRange(min = 1, max = 4) int duplicationFactor, @ForAll long seed) {
 
         Random rng = new Random(seed);
         List<SyntheticRecipe> withCrossSourceDuplicates = new ArrayList<>();
@@ -524,13 +544,15 @@ public class RecipeDerivationPropertyTest {
             if (r.customCategory) {
                 expectedCustomTotal++;
             } else {
-                expectedDefault.get(r.source.target).add(r.normalizedKey());
+                expectedDefault.get(r.source.target)
+                    .add(r.normalizedKey());
             }
         }
         assertEquals(expectedDefault, world.defaultCategoryKeySets());
 
         int actualCustomTotal = 0;
-        for (Map<DerivedKey, Integer> counts : world.customCategoryMultisets().values()) {
+        for (Map<DerivedKey, Integer> counts : world.customCategoryMultisets()
+            .values()) {
             for (int c : counts.values()) {
                 actualCustomTotal += c;
             }
@@ -539,10 +561,8 @@ public class RecipeDerivationPropertyTest {
     }
 
     @Property(tries = 200)
-    void d8_executionAndRederivationIdempotency(
-        @ForAll("baselineRecipes") List<SyntheticRecipe> baselineSource,
-        @ForAll("consumerBatches") List<ConsumerBatch> batches,
-        @ForAll @IntRange(min = 1, max = 5) int extraRuns) {
+    void d8_executionAndRederivationIdempotency(@ForAll("baselineRecipes") List<SyntheticRecipe> baselineSource,
+        @ForAll("consumerBatches") List<ConsumerBatch> batches, @ForAll @IntRange(min = 1, max = 5) int extraRuns) {
 
         final DerivationWorld world = new DerivationWorld(baselineSource, Collections.<SyntheticRecipe>emptyList());
         RecipeRegistrationEngine engine = new RecipeRegistrationEngine();
@@ -562,7 +582,8 @@ public class RecipeDerivationPropertyTest {
                 public void run() {
                     mainCount.incrementAndGet();
                     for (SyntheticRecipe r : batch.recipes) {
-                        world.sourceMaps.get(r.source).add(r.copyInstance());
+                        world.sourceMaps.get(r.source)
+                            .add(r.copyInstance());
                     }
                 }
             }, batch.hasDerivedCallback ? new Runnable() {
@@ -636,7 +657,8 @@ public class RecipeDerivationPropertyTest {
             RecipeRegistrationEngine secondEngine = new RecipeRegistrationEngine();
             secondEngine.register("rederive", () -> {
                 for (SyntheticRecipe r : defaultOnly) {
-                    secondPass.sourceMaps.get(r.source).add(r.copyInstance());
+                    secondPass.sourceMaps.get(r.source)
+                        .add(r.copyInstance());
                 }
             }, null);
             secondEngine.run(secondPass::beforeMain, secondPass::derive, secondPass::finalizeRecipes);
@@ -646,10 +668,8 @@ public class RecipeDerivationPropertyTest {
     }
 
     @Property(tries = 200)
-    void d8_duplicateConsumerIdRejectedWithoutStateCorruption(
-        @ForAll("consumerBatches") List<ConsumerBatch> batches,
-        @ForAll @IntRange(min = 0, max = 7) int duplicateIndexRaw,
-        @ForAll boolean scheduleBeforeDuplicate) {
+    void d8_duplicateConsumerIdRejectedWithoutStateCorruption(@ForAll("consumerBatches") List<ConsumerBatch> batches,
+        @ForAll @IntRange(min = 0, max = 7) int duplicateIndexRaw, @ForAll boolean scheduleBeforeDuplicate) {
 
         int duplicateIndex = duplicateIndexRaw % batches.size();
         RecipeRegistrationEngine engine = new RecipeRegistrationEngine();
@@ -665,7 +685,9 @@ public class RecipeDerivationPropertyTest {
                 IllegalArgumentException err = assertThrows(
                     IllegalArgumentException.class,
                     () -> engine.register(batch.id, () -> executed.add("CORRUPTED:" + batch.id), null));
-                assertTrue(err.getMessage().contains("id=" + batch.id));
+                assertTrue(
+                    err.getMessage()
+                        .contains("id=" + batch.id));
             }
         }
 
@@ -698,7 +720,9 @@ public class RecipeDerivationPropertyTest {
         for (int i = 0; i < trace.size(); i++) {
             String event = trace.get(i);
             if (event.startsWith("main:")) {
-                assertTrue(i > beforeIdx && i < gtDerivedIdx, "main callback must run between beforeMain and gtDerived");
+                assertTrue(
+                    i > beforeIdx && i < gtDerivedIdx,
+                    "main callback must run between beforeMain and gtDerived");
             } else if (event.startsWith("derived:")) {
                 assertTrue(
                     i > gtDerivedIdx && i < finalizeIdx,

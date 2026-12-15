@@ -19,10 +19,9 @@ A shared library for rendering, cameras, UI, recipe registration, BQ preflight a
 
 ## 开发依赖 / Development dependency
 
-```groovy
-repositories { maven { url = "https://raw.githubusercontent.com/MIAOKATZE/MIAOKATZE-Core/maven/" } }
-dependencies { api("com.miaokatze.miaokatzecore:miaokatzecore:<Core version>:dev") { transitive = false } }
-```
+将 Core 与下游仓并排检出。在 Core 运行 `./gradlew assemble testlabJar` 后，下游从 `../MIAOKATZE-Core/build/libs` 解析开发包。
+固定构建请同时传入同一提交的 `-PmiaokatzeCoreDevJar=<dev.jar>` 和 `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>`。
+也可用 `-PmiaokatzeCoreRepository=<Maven 目录或 URL>` 指定仓库，配合 `-PmiaokatzeCoreVersion=<版本>`。无本地开发包和指定仓库时，使用本机 Maven 仓库。
 
 ## 模块速览 / Modules
 

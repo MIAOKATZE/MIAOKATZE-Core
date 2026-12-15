@@ -133,16 +133,19 @@ def verify_core_repo(repo: Path) -> list[CoreFinding]:
             )
         )
 
-    # 3. README public Maven coordinate & stale-version guard
+    # 3. Keep the developer setup usable without the retired distribution branch.
     readme_file = repo / "README.md"
     if readme_file.is_file():
         readme_text = readme_file.read_text(encoding="utf-8", errors="replace")
-        if "https://raw.githubusercontent.com/MIAOKATZE/MIAOKATZE-Core/maven/" not in readme_text:
+        for option in ("miaokatzeCoreDevJar", "miaokatzeCoreTestlabDevJar", "miaokatzeCoreRepository"):
+            if "-P" + option + "=" not in readme_text:
+                findings.append(CoreFinding("readme.missing_core_input", "README.md", f"Document -P{option}="))
+        if "MIAOKATZE-Core/maven/" in readme_text:
             findings.append(
                 CoreFinding(
-                    "readme.missing_maven_url",
+                    "readme.retired_maven_url",
                     "README.md",
-                    "README.md must retain the public Maven repository URL (https://raw.githubusercontent.com/MIAOKATZE/MIAOKATZE-Core/maven/)",
+                    "Remove the retired Core Maven branch URL",
                 )
             )
         if re.search(r"RC-?2|5\.09\.54\.205", readme_text, re.I):

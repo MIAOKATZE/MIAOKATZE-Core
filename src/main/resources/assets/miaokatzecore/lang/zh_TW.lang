@@ -1,13 +1,9 @@
-miaokatzecore.tooltip.collapse=[%s] 收合說明
-miaokatzecore.tooltip.expand=[%s] 展開說明
-miaokatzecore.tooltip.animation.on=[%s] 動態提示：開
-miaokatzecore.tooltip.animation.off=[%s] 動態提示：關
 miaokatzecore.keys.category=MIAOKATZE Core · 物品提示
 miaokatzecore.keys.tooltip.category=MIAOKATZE Core Tooltip 元件
-miaokatzecore.keys.details=切換目前圖表／原稿展開
+miaokatzecore.keys.tier=切換提示檔位
+miaokatzecore.keys.details=切換目前圖表
 miaokatzecore.keys.select=選擇圖表
 miaokatzecore.keys.pin=固定／解除固定 Tooltip
-miaokatzecore.keys.effects=切換游標所在物品提示動畫
 miaokatzecore.keys.unbound=未綁定
 miaokatzecore.page.tier=§7[%s (%s§7)]
 miaokatzecore.page.quick=簡略

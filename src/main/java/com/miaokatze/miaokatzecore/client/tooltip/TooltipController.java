@@ -49,6 +49,7 @@ public final class TooltipController {
 
     private static final String CATEGORY = "miaokatzecore.keys.tooltip.category";
     private final KeyBinding details = new KeyBinding("miaokatzecore.keys.details", Keyboard.KEY_V, CATEGORY);
+    private final KeyBinding tier = new KeyBinding("miaokatzecore.keys.tier", Keyboard.KEY_Z, CATEGORY);
     private final KeyBinding select = new KeyBinding("miaokatzecore.keys.select", Keyboard.KEY_TAB, CATEGORY);
     private final KeyBinding pin = new KeyBinding("miaokatzecore.keys.pin", Keyboard.KEY_C, CATEGORY);
     private static TooltipController installed;
@@ -71,10 +72,11 @@ public final class TooltipController {
         TooltipController input = new TooltipController();
         installed = input;
         ClientRegistry.registerKeyBinding(input.details);
+        ClientRegistry.registerKeyBinding(input.tier);
         ClientRegistry.registerKeyBinding(input.select);
         ClientRegistry.registerKeyBinding(input.pin);
-        TooltipPages.bindLabels(() -> label(input.details), () -> "Alt+" + label(input.details));
-        tierHeld = () -> held(input.details) && alt() && matches(input.details, input.details.getKeyCode(), true);
+        TooltipPages.bindLabels(() -> label(input.details), () -> label(input.tier));
+        tierHeld = () -> held(input.tier) && matches(input.tier, input.tier.getKeyCode());
         MinecraftForge.EVENT_BUS.register(input);
         FMLCommonHandler.instance()
             .bus()
@@ -136,7 +138,7 @@ public final class TooltipController {
         hovered(Minecraft.getMinecraft().currentScreen, event.getItemStack());
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void keyboard(KeyboardInputEvent.Pre event) {
         if (!Keyboard.getEventKeyState() || Keyboard.isRepeatEvent()) return;
         if (pressed(event.gui, Keyboard.getEventKey(), pointer())) event.setCanceled(true);
@@ -190,8 +192,9 @@ public final class TooltipController {
     }
 
     private boolean configured(int code) {
-        return matches(select, code, false) || matches(pin, code, false)
-            || matches(details, code, true)
+        return matches(select, code) || matches(pin, code)
+            || matches(tier, code)
+            || matches(details, code)
             || nei && NeiInput.recognizes(code);
     }
 
@@ -260,10 +263,11 @@ public final class TooltipController {
                 }
             }
         }
-        boolean choose = matches(select, code, false);
-        boolean pinning = chromatic && matches(pin, code, false);
-        boolean cycle = matches(details, code, true);
-        if (!choose && !pinning && !cycle || typing(gui)) return false;
+        boolean choose = matches(select, code);
+        boolean pinning = chromatic && matches(pin, code);
+        boolean cycle = matches(details, code);
+        boolean changeTier = matches(tier, code);
+        if (!choose && !pinning && !cycle && !changeTier || typing(gui)) return false;
         Supplier<ItemStack> stackAtPointer = () -> mouse.equals(pointer()) && nei && gui instanceof GuiContainer
             ? NeiInput.stackAt((GuiContainer) gui)
             : null;
@@ -284,9 +288,8 @@ public final class TooltipController {
             }
             return changed;
         }
-        boolean changed = page
-            ? NativeTooltipPage.act(document, alt() ? NativeTooltipPage.Action.TIER : NativeTooltipPage.Action.VARIANT)
-            : TooltipPages.toggle(item, alt());
+        boolean changed = page && NativeTooltipPage
+            .act(document, changeTier ? NativeTooltipPage.Action.TIER : NativeTooltipPage.Action.VARIANT);
         if (changed && chromatic) TooltipPinning.refresh();
         return changed;
     }
@@ -306,11 +309,10 @@ public final class TooltipController {
             .getFocusedWidget() != null || nei && NeiInput.focused() || typingInVanillaField(gui);
     }
 
-    private static boolean matches(KeyBinding binding, int code, boolean allowAlt) {
+    private static boolean matches(KeyBinding binding, int code) {
         if (binding.getKeyCode() != code || code == Keyboard.KEY_NONE) return false;
-        if (Loader.isModLoaded("controlling") && Chords.available(binding))
-            return Chords.matches(binding, code, allowAlt);
-        return !GuiScreen.isCtrlKeyDown() && !GuiScreen.isShiftKeyDown() && (allowAlt || !alt());
+        if (Loader.isModLoaded("controlling") && Chords.available(binding)) return Chords.matches(binding, code);
+        return !GuiScreen.isCtrlKeyDown() && !GuiScreen.isShiftKeyDown() && !alt();
     }
 
     // Optional GTNH Controlling adapter. Match exactly the chord configured in the Controls screen.
@@ -324,12 +326,11 @@ public final class TooltipController {
             return ((ComboKeyBinding) binding).controlling$getDisplayName();
         }
 
-        static boolean matches(KeyBinding binding, int code, boolean allowAlt) {
+        static boolean matches(KeyBinding binding, int code) {
             if (binding.getKeyCode() != code) return false;
             KeyModifier wanted = ((ComboKeyBinding) binding).controlling$getKeyModifier();
             for (KeyModifier modifier : KeyModifier.VALUES) {
                 if (modifier == KeyModifier.NONE || modifier.matches(code)) continue;
-                if (allowAlt && modifier == KeyModifier.ALT && wanted != KeyModifier.ALT) continue;
                 if (modifier.isActive() != (modifier == wanted)) return false;
             }
             return true;

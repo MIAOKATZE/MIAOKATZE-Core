@@ -37,6 +37,7 @@ public final class CoreLateMixinLoader implements ILateMixinLoader {
                 "typography.MixinChildPanelPainter"));
         if (loadedMods.contains("betterquesting"))
             mixins.addAll(Arrays.asList("bq.MixinNetQuestSync", "bq.MixinNetChapterSync"));
+        if (loadedMods.contains("gregtech")) mixins.add("tooltip.MixinMachineDescription");
         if (loadedMods.contains("chromatictooltips")) mixins.addAll(Arrays.asList("tooltip.MixinTooltipHandler"));
         return mixins;
     }

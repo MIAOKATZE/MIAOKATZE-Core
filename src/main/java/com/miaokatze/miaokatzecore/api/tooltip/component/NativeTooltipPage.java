@@ -11,7 +11,6 @@ import java.util.Objects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
-import com.miaokatze.miaokatzecore.api.tooltip.MachineTooltipPages;
 import com.miaokatze.miaokatzecore.api.tooltip.TooltipPages;
 
 /** Opt-in authored GT description. Page construction is read-only; only a matching item can install its controls. */
@@ -139,7 +138,7 @@ public final class NativeTooltipPage {
         }
         return new TooltipGuide(
             TooltipGuide.Kind.TIER,
-            StatCollector.translateToLocalFormatted("miaokatzecore.page.tier", TooltipPages.effectKeyLabel(), tiers));
+            StatCollector.translateToLocalFormatted("miaokatzecore.page.tier", TooltipPages.tierKeyLabel(), tiers));
     }
 
     TooltipPageBody body() {
@@ -151,22 +150,11 @@ public final class NativeTooltipPage {
 
     /** Append only this item's own lines; never replace the existing vanilla or third-party prefix. */
     public boolean appendTo(ItemStack stack, List<String> lines) {
-        return finish(stack, lines, false);
-    }
-
-    public boolean apply(ItemStack stack, List<String> eventLines) {
-        return finish(stack, eventLines, true);
-    }
-
-    private boolean finish(ItemStack stack, List<String> lines, boolean replaceMachineDescription) {
         if (key.isEmpty() || !key.equals(TooltipPages.identity(stack))) return false;
         TooltipPageBody body = body();
-        List<String> strings = body.fallbackLines();
-        if (replaceMachineDescription) {
-            if (!MachineTooltipPages.replaceDescription(stack, lines, strings)) return false;
-        } else lines.addAll(strings);
+        lines.addAll(body.fallbackLines());
         remember(body);
-        NativeTooltips.replace(stack, lines, strings, body);
+        NativeTooltips.publish(body);
         return true;
     }
 

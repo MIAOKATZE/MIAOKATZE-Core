@@ -22,6 +22,9 @@ public final class NativeTooltipBlocks {
                 if (text.indexOf('[') >= 0) page.input(text);
                 else page.line(text);
                 return true;
+            case "structure":
+                page.structure(str(b, "text"));
+                return true;
             case "warning":
                 page.warning(str(b, "text"));
                 return true;
@@ -72,7 +75,7 @@ public final class NativeTooltipBlocks {
 
         TooltipTable table = TooltipTable.of(title, columns, rows)
             .withInputIcons();
-        for (int c = 1; c < columns.size(); c++) table = table.align(c, TooltipTable.Alignment.LEFT);
+        for (int c = 0; c < columns.size(); c++) table = table.align(c, TooltipTable.Alignment.LEFT);
         if ("table".equals(type)) page.block(table);
         else if ("heat".equals(type)) page.block(
             TooltipChart.heat(

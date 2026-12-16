@@ -37,14 +37,16 @@ public final class NativePageAdapterContracts {
         NativeTooltipClient.registerRenderer(
             TooltipGuide.class,
             (item, guide) -> guide.kind == TooltipGuide.Kind.TIER ? tier : new NativeGuideComponent(item, guide));
-        if (!register.prepare("solar", body.fallbackLines(), body)) throw new AssertionError();
+        if (!register.prepare("solar", body)) throw new AssertionError();
         List<Object> raw = new ArrayList<>();
         raw.add("safe gap");
         raw.addAll(body.fallbackLines());
         raw.add("other mod");
+        raw.add("https://example.org/foreign");
+        register.prepare("solar", tierPage);
         TextLinesConverterEvent event = new TextLinesConverterEvent(TooltipTarget.EMPTY, raw);
         register.convert("solar", event.list);
-        if (!event.list.get(0)
+        if (!"https://example.org/foreign".equals(event.list.get(6)) || !event.list.get(0)
             .equals("safe gap")
             || !event.list.get(1)
                 .equals("first")
@@ -55,9 +57,20 @@ public final class NativePageAdapterContracts {
             throw new AssertionError("Native order/ownership");
         List<Object> changed = new ArrayList<>(body.fallbackLines());
         changed.set(0, "structure");
-        List<Object> copy = new ArrayList<>(changed);
+        changed.add(1, "foreign note");
         register.convert("solar", changed);
-        if (!copy.equals(changed)) throw new AssertionError("Partial match converted");
+        if (!changed.get(0)
+            .equals("structure")
+            || !changed.get(1)
+                .equals("foreign note")
+            || !(changed.get(2) instanceof NativeGuideComponent)
+            || !(changed.get(3) instanceof NativeChartComponent))
+            throw new AssertionError("Independent components lost after another line changed");
+        List<Object> unrelated = new ArrayList<>();
+        for (String line : body.fallbackLines()) unrelated.add(new String(line));
+        register.convert("solar", unrelated);
+        if (!unrelated.equals(body.fallbackLines())) throw new AssertionError("Equal foreign text converted");
+
         headerOrder(register, tierPage, draws);
         unregisteredTarget(register);
         pinKeyDuringMouseMotion();
@@ -134,7 +147,7 @@ public final class NativePageAdapterContracts {
                     .getComponents()
                     .get(0) instanceof InlineComponent))
                 throw new AssertionError("Public section insertion changed upstream trees or missed revision tracking");
-            register.prepare("solar", body.fallbackLines(), body);
+            register.prepare("solar", body);
             List<Object> rows = new ArrayList<>(body.fallbackLines());
             register.convert("solar", rows);
             if (!rows.equals(Arrays.asList("purpose"))) throw new AssertionError("Tier controls duplicated in body");

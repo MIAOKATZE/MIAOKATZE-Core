@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.miaokatze.miaokatzecore.client.tooltip;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,7 @@ import com.slprime.chromatictooltips.api.TooltipContext;
 import com.slprime.chromatictooltips.api.TooltipModifier;
 import com.slprime.chromatictooltips.api.TooltipTarget;
 import com.slprime.chromatictooltips.component.InlineComponent;
+import com.slprime.chromatictooltips.event.ItemInfoEnricherEvent;
 import com.slprime.chromatictooltips.event.TextLinesConverterEvent;
 import com.slprime.chromatictooltips.event.TooltipEnricherEvent;
 
@@ -41,25 +44,19 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
     // Weak, identity-based targets are owned by Chromatic contexts; ordinary rendering cannot retain a GUI/world.
     private static final Map<TooltipTarget, TooltipPageBody> renderedDocuments = new WeakHashMap<>();
     private final Thread clientThread = Thread.currentThread();
-    private final Map<String, Map<String, Binding>> bindings = new LinkedHashMap<String, Map<String, Binding>>(
-        128,
-        .75f,
-        true) {
-
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Map<String, Binding>> eldest) {
-            return size() > 128;
-        }
-    };
+    // Chromatic preserves row objects. Index the component anchors themselves, so a second query
+    // for the same item cannot steal the first query's chart, tier selector or links.
+    private final Map<Object, Binding> anchors = new IdentityHashMap<>();
+    private final ArrayDeque<Binding> recent = new ArrayDeque<>();
 
     private static final class Binding {
 
-        final List<String> expected;
-        final TooltipBlock snapshot;
+        final String item;
+        final TooltipPageBody body;
 
-        Binding(List<String> expected, TooltipBlock snapshot) {
-            this.expected = expected;
-            this.snapshot = snapshot;
+        Binding(String item, TooltipPageBody body) {
+            this.item = item;
+            this.body = body;
         }
     }
 
@@ -80,7 +77,8 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
             .getResourceManager() instanceof IReloadableResourceManager) {
             ((IReloadableResourceManager) Minecraft.getMinecraft()
                 .getResourceManager()).registerReloadListener(manager -> {
-                    adapter.bindings.clear();
+                    adapter.anchors.clear();
+                    adapter.recent.clear();
                     renderedDocuments.clear();
                     TooltipPinning.clear();
                 });
@@ -97,24 +95,36 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
     }
 
     @Override
-    public boolean prepare(String item, List<String> expected, TooltipBlock snapshot) {
-        if (Thread.currentThread() != clientThread || expected.isEmpty()) return false;
-        boolean page = snapshot instanceof TooltipPageBody;
-        if (!page && !renderers.containsKey(snapshot.getClass())) return false;
-        String id = page ? "\u0000page" : expected.get(0);
-        Map<String, Binding> current = bindings.get(item);
-        Binding prior = current == null ? null : current.get(id);
-        if (prior != null && prior.snapshot == snapshot && prior.expected.equals(expected)) return true;
-        // Publish on authoring changes. Converters can iterate a stable per-item snapshot without allocating or
-        // exposing an iterator to a reentrant third-party renderer's prepare() call.
-        Map<String, Binding> updated = current == null ? new LinkedHashMap<>() : new LinkedHashMap<>(current);
-        updated.put(id, new Binding(expected, snapshot));
-        if (updated.size() > 16) updated.remove(
-            updated.keySet()
-                .iterator()
-                .next());
-        bindings.put(item, Collections.unmodifiableMap(updated));
+    public boolean prepare(String item, TooltipPageBody body) {
+        if (Thread.currentThread() != clientThread || body.fallbackLines()
+            .isEmpty()) return false;
+        List<String> rows = body.fallbackLines();
+        Binding binding = new Binding(item, body);
+        int from = 0;
+        for (TooltipPageBody.Span span : body.spans) {
+            for (; from < span.from; from++) if (rows.get(from)
+                .contains("://")) anchors.put(rows.get(from), binding);
+            anchors.put(rows.get(span.from), binding);
+            from = span.to;
+        }
+        for (; from < rows.size(); from++) if (rows.get(from)
+            .contains("://")) anchors.put(rows.get(from), binding);
+        recent.addLast(binding);
+        if (recent.size() > 128) {
+            Binding oldest = recent.removeFirst();
+            for (String row : oldest.body.fallbackLines()) anchors.remove(row, oldest);
+        }
         return true;
+    }
+
+    /** Use the typed native item section before Chromatic splits, colours or wraps lines. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void itemInfo(ItemInfoEnricherEvent event) {
+        if (Thread.currentThread() != clientThread) return;
+        String item = TooltipPages.identity(event.target.getItem());
+        if (item.isEmpty()) return;
+        TooltipPageBody document = convertDocument(item, event.tooltip);
+        if (document != null) renderedDocuments.put(event.target, document);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -163,39 +173,40 @@ public final class NativeTooltipClient implements NativeTooltips.Backend {
     }
 
     private TooltipPageBody convertDocument(String item, List<Object> lines) {
-        Map<String, Binding> itemBindings = bindings.get(item);
         TooltipPageBody document = null;
-        if (itemBindings != null) for (Binding binding : itemBindings.values()) {
-            int start = Collections.indexOfSubList(lines, binding.expected);
-            if (start < 0) continue;
-            if (binding.snapshot instanceof TooltipPageBody) {
-                if (Collections.lastIndexOfSubList(lines, binding.expected) != start) continue;
-                document = (TooltipPageBody) binding.snapshot;
-                List<TooltipPageBody.Span> spans = document.spans;
-                for (int i = spans.size() - 1; i >= 0; i--) {
-                    TooltipPageBody.Span span = spans.get(i);
-                    BiFunction<String, TooltipBlock, ITooltipComponent> factory = renderers.get(span.block.getClass());
-                    if (factory == null) continue;
-                    boolean tier = span.block instanceof TooltipGuide
-                        && ((TooltipGuide) span.block).kind == TooltipGuide.Kind.TIER;
-                    ITooltipComponent part = tier ? null : render(factory, item, span.block);
-                    if (!tier && part == null) continue;
-                    lines.subList(start + span.from, start + span.to)
-                        .clear();
-                    if (part != null) lines.add(start + span.from, part);
+        for (int start = lines.size() - 1; start >= 0; start--) {
+            Object anchor = lines.get(start);
+            Binding binding = anchors.get(anchor);
+            if (binding == null || !binding.item.equals(item)) continue;
+            TooltipPageBody body = binding.body;
+            List<String> rows = body.fallbackLines();
+            TooltipPageBody.Span span = null;
+            for (TooltipPageBody.Span candidate : body.spans) {
+                if (rows.get(candidate.from) == anchor) {
+                    span = candidate;
+                    break;
                 }
-            } else {
-                BiFunction<String, TooltipBlock, ITooltipComponent> factory = renderers
-                    .get(binding.snapshot.getClass());
-                if (factory == null) continue;
-                ITooltipComponent part = render(factory, item, binding.snapshot);
-                if (part == null) continue;
-                lines.subList(start, start + binding.expected.size())
-                    .clear();
-                lines.add(start, part);
             }
+            if (span == null) {
+                NativeLinkComponent.convert(lines.subList(start, start + 1));
+                continue;
+            }
+            int end = start + span.to - span.from;
+            if (end > lines.size()) continue;
+            int i = start + 1;
+            while (i < end && lines.get(i) == rows.get(span.from + i - start)) i++;
+            if (i != end) continue;
+            document = body;
+            BiFunction<String, TooltipBlock, ITooltipComponent> factory = renderers.get(span.block.getClass());
+            if (factory == null) continue;
+            boolean tier = span.block instanceof TooltipGuide
+                && ((TooltipGuide) span.block).kind == TooltipGuide.Kind.TIER;
+            ITooltipComponent part = tier ? null : render(factory, item, span.block);
+            if (!tier && part == null) continue;
+            lines.subList(start, end)
+                .clear();
+            if (part != null) lines.add(start, part);
         }
-        NativeLinkComponent.convert(lines);
         return document;
     }
 

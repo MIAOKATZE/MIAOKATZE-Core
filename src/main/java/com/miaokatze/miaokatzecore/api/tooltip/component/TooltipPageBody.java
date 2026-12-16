@@ -43,11 +43,15 @@ public final class TooltipPageBody implements TooltipBlock {
         List<String> lines = new ArrayList<>();
         List<Span> slices = new ArrayList<>();
         for (Object part : parts) {
-            if (part instanceof String) lines.add((String) part);
-            else {
+            if (part instanceof String) {
+                String text = (String) part;
+                lines.add(text.contains("://") ? new String(text) : text);
+            } else {
                 TooltipBlock block = (TooltipBlock) part;
                 int from = lines.size();
-                lines.addAll(block.fallbackLines());
+                // Chromatic copies the list, preserving references. Give each component its own
+                // line identities, even when another mod emits exactly the same text.
+                for (String row : block.fallbackLines()) lines.add(new String(row));
                 if (from < lines.size()) slices.add(new Span(from, lines.size(), block));
             }
         }

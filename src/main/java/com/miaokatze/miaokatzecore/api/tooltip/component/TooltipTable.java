@@ -147,14 +147,16 @@ public final class TooltipTable implements TooltipBlock {
     public List<String> fallbackLines() {
         List<String> result = new ArrayList<>();
         if (!title.isEmpty()) result.add(TooltipInput.plainMaterials(title));
+        boolean sharedHeader = headers.size() == 1 && rows.size() > 1;
+        if (sharedHeader) result.add(TooltipInput.plainMaterials(headers.get(0)));
         for (List<String> row : rows) {
             StringBuilder line = new StringBuilder();
             for (int i = 0; i < row.size(); i++) {
                 if (i > 0) line.append("  |  ");
                 TooltipInput input = input(row.get(i));
-                line.append(TooltipInput.plainMaterials(headers.get(i)))
-                    .append(": ")
-                    .append(input == null ? row.get(i) : input.plain());
+                if (!sharedHeader) line.append(TooltipInput.plainMaterials(headers.get(i)))
+                    .append(": ");
+                line.append(input == null ? row.get(i) : input.plain());
             }
             result.add(line.toString());
         }

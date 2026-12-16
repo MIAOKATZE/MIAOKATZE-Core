@@ -222,6 +222,28 @@ public final class PlatformLinkageContracts {
                 if (!annotation.values.get(i)
                     .equals("method")) continue;
                 Object values = annotation.values.get(i + 1);
+                // Production uses SRG, the dependency jars in this gate use MCP. Verify the
+                // precise invocation and its multiplicity instead of accepting inherited methods.
+                if ("gregtech/common/blocks/ItemMachines".equals(owner)
+                    && source.endsWith("/MixinMachineDescription")) {
+                    if (!java.util.Arrays.asList("addInformation", "func_77624_a")
+                        .equals(values)) failures.add("Machine tooltip requires both MCP and SRG selectors");
+                    int calls = 0;
+                    for (MethodNode m : type(owner).methods) {
+                        if (!((List<?>) values).contains(m.name)) continue;
+                        for (AbstractInsnNode instruction : m.instructions.toArray()) {
+                            if (!(instruction instanceof MethodInsnNode)) continue;
+                            MethodInsnNode call = (MethodInsnNode) instruction;
+                            if (owner.equals(call.owner) && "addDescription".equals(call.name)
+                                && "(Ljava/util/List;Lgregtech/api/interfaces/metatileentity/IMetaTileEntity;I)V"
+                                    .equals(call.desc)
+                                && call.getOpcode() != Opcodes.INVOKESTATIC) calls++;
+                        }
+                    }
+                    if (calls != 1) failures.add("Expected one GT description call; got " + calls);
+                    selectors++;
+                    continue;
+                }
                 for (Object value : values instanceof List<?> ? (List<?>) values
                     : java.util.Collections.singletonList(values)) {
                     String selector = value.toString();

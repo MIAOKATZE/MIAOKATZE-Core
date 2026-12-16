@@ -1,13 +1,9 @@
-miaokatzecore.tooltip.collapse=[%s] Collapse details
-miaokatzecore.tooltip.expand=[%s] Expand details
-miaokatzecore.tooltip.animation.on=[%s] Animation: on
-miaokatzecore.tooltip.animation.off=[%s] Animation: off
 miaokatzecore.keys.category=MIAOKATZE Core · Item tooltips
 miaokatzecore.keys.tooltip.category=MIAOKATZE Core Tooltip components
-miaokatzecore.keys.details=Cycle current chart / toggle legacy details
+miaokatzecore.keys.tier=Switch tooltip detail level
+miaokatzecore.keys.details=Cycle current chart
 miaokatzecore.keys.select=Select chart
 miaokatzecore.keys.pin=Pin / unpin tooltip
-miaokatzecore.keys.effects=Toggle hovered item tooltip animation
 miaokatzecore.keys.unbound=Unbound
 miaokatzecore.page.tier=§7[%s (%s§7)]
 miaokatzecore.page.quick=Quick

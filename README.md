@@ -12,30 +12,30 @@ Required core library for the MIAOKATZE mod family (GTSR / GTMB / GTIT / GTSWN),
 
 | Core | GTNH | MC / Forge | 运行 Java / Runtime | 下载 / Download |
 | --- | --- | --- | --- | --- |
-| 推荐 `v1.0.8`（[Releases](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases)） | 2.9.0–2.9.3 | 1.7.10 / 10.13.4.1614 | 8+ | [最新发布版 / Latest](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) |
+| 推荐 `v1.0.9`（[Releases](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases)） | 2.9.0–2.9.3 | 1.7.10 / 10.13.4.1614 | 8+ | [最新发布版 / Latest](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) |
 
 **中文安装步骤：**
 
-1. **选对普通运行包**：打开 [最新发布版](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest)，只下载无后缀的 `miaokatzecore-v<版本号>.jar`（例如 `miaokatzecore-v1.0.8.jar`）。带 `-dev.jar`、`-sources.jar` 的文件仅供开发使用，不要放进游戏。
+1. **选对普通运行包**：打开 [最新发布版](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest)，只下载无后缀的 `miaokatzecore-v<版本号>.jar`（例如 `miaokatzecore-v1.0.9.jar`）。带 `-dev.jar`、`-sources.jar` 的文件仅供开发使用，不要放进游戏。
 2. **客户端与服务端同版安装**：单人游戏放入客户端 `mods/`；联机游戏需在**客户端和服务端**的 `mods/` 目录放入**同一版本**的普通运行包。所需底层依赖 `gtnhlib` 与 `modularui2` 已随 GTNH 2.9.0–2.9.3 自带。
 3. **升级先删旧包**：更新 Core 前先删除 `mods/` 中旧版 `miaokatzecore-*.jar`（以及任何 `-testlab` 变体），目录中只能保留一个普通运行包，否则 Forge 会因重复 Mod ID 报错退出。
-4. **最低版本**　GTSR、GTMB、GTIT 和 GTSWN 本轮更新均需要 Core **1.0.8** 或更高版本。
+4. **最低版本**　GTSR、GTMB、GTIT 和 GTSWN 本轮更新均需要 Core **1.0.9** 或更高版本。
 5. **常见排错**：启动报重复 `miaokatzecore` 时检查 `mods/` 是否残留旧包或 `-testlab` 包；下游模组提示前置版本不足时，将客户端和服务端同步更新到最新正式版。
 
 **English Installation:**
 
-1. **Pick the normal runtime JAR**: Open [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) and download only the plain `miaokatzecore-v<version>.jar` (for example, `miaokatzecore-v1.0.8.jar`). Skip `-dev.jar` and `-sources.jar`—those are for developers only.
+1. **Pick the normal runtime JAR**: Open [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) and download only the plain `miaokatzecore-v<version>.jar` (for example, `miaokatzecore-v1.0.9.jar`). Skip `-dev.jar` and `-sources.jar`—those are for developers only.
 2. **Install on both client and server**: Place the JAR in `mods/` on your client (singleplayer), or in both **client and server** `mods/` with the **exact same version** (multiplayer). Required runtime libraries (`gtnhlib`, `modularui2`) are already bundled with GTNH 2.9.0–2.9.3.
 3. **Remove old JARs when upgrading**: Delete any previous `miaokatzecore-*.jar` (or `-testlab` build) from `mods/` before copying the new JAR; keeping multiple copies causes a duplicate-mod startup crash.
-4. **Minimum version**　The current updates to GTSR, GTMB, GTIT and GTSWN require Core **1.0.8** or later.
+4. **Minimum version**　The current updates to GTSR, GTMB, GTIT and GTSWN require Core **1.0.9** or later.
 5. **Troubleshooting**: If Forge reports a duplicate `miaokatzecore`, remove leftover older or `-testlab` JARs so only one normal JAR remains; if a mod requests a newer Core, update both client and server to the latest release.
 
 ## 物品提示键位 / Tooltip Controls
 
 | 默认键位 / Default Key | 中文功能 | English Function |
 | --- | --- | --- |
-| **V** | 切换当前图表 / 展开或收纳原稿说明 | Cycle current chart / toggle legacy details |
-| **Alt + 切图键**（默认 `Alt+V`） | 切换提示详略档位（简略/常规/详细）；在旧版可折叠提示上开关动态提示 | Switch detail tier (Quick/Common/Detailed); toggle animation on legacy tooltips |
+| **V** | 切换当前图表 | Cycle current chart |
+| **Z** | 切换提示档位 | Switch tooltip detail level |
 | **Tab** | 在多个图表间选择图表 | Select chart |
 | **C** | 固定 / 解除固定物品提示窗口（需 Chromatic Tooltips，GTNH 2.9.0–2.9.3 自带） | Pin / unpin tooltip window (requires Chromatic Tooltips, bundled in GTNH 2.9.0–2.9.3) |
 

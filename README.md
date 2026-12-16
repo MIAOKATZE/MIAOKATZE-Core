@@ -12,7 +12,7 @@ A shared library for rendering, cameras, UI, recipe registration, BQ preflight a
 
 | Core | GTNH | Minecraft / Forge | Java | 下载 / Download |
 | --- | --- | --- | --- | --- |
-| 见 `gradle.properties` / [Releases](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases) | 2.9.0–2.9.2 | 1.7.10 / 10.13.4.1614 | 8+ | [最新发布版 / Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) |
+| 见 `gradle.properties` / [Releases](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases) | 2.9.0–2.9.3 | 1.7.10 / 10.13.4.1614 | 8+ | [最新发布版 / Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) |
 
 - 请将普通运行 JAR 放入客户端和服务端的 `mods` 目录，两端保持同一版 Core；`testlab` 变体为完整替换包，切勿与普通 Core 并装。
 - 按键默认 **V / Tab / C**（切图 / 选图 / 固定，换档 **Alt+切图键**），可在「选项 → 控制 → MIAOKATZE Core Tooltip 组件」修改；偏好保存于 `config/miaokatzecore/tooltip.properties`。

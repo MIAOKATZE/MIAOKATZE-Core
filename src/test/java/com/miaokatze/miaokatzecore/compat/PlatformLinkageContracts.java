@@ -28,12 +28,17 @@ import org.objectweb.asm.tree.MethodNode;
 /** Checks actual modern Core bytecode against each original dev API; never initializes game classes. */
 public final class PlatformLinkageContracts {
 
+    private static final String GLOW_REPLAY_MIXIN = "com/miaokatze/miaokatzecore/mixin/camera/slice/shader/MixinSliceTileEntityGlowReplay";
+    private static final String CELERITAS_WORLD_RENDERER = "com/gtnewhorizons/angelica/rendering/celeritas/CeleritasWorldRenderer";
+
     private final Map<String, ClassNode> platform = new HashMap<>();
     private final List<String> failures = new ArrayList<>();
+    private String platformName;
     private int references, selectors;
 
     public static void main(String[] args) throws Exception {
         PlatformLinkageContracts contract = new PlatformLinkageContracts();
+        contract.platformName = args[0];
         for (String path : args[2].split(File.pathSeparator)) {
             try (JarFile jar = new JarFile(path)) {
                 java.util.Enumeration<java.util.jar.JarEntry> entries = jar.entries();
@@ -90,6 +95,7 @@ public final class PlatformLinkageContracts {
             || owner.startsWith("com/gtnewhorizon/gtnhlib/")
             || owner.startsWith("codechicken/nei/")
             || owner.startsWith("com/gtnewhorizons/angelica/")
+            || owner.startsWith("org/embeddedt/embeddium/")
             || owner.startsWith("com/slprime/chromatictooltips/");
     }
 
@@ -174,6 +180,24 @@ public final class PlatformLinkageContracts {
         if (source.invisibleAnnotations != null) annotations.addAll(source.invisibleAnnotations);
         for (AnnotationNode annotation : annotations) {
             if (!annotation.desc.equals("Lorg/spongepowered/asm/mixin/Mixin;")) continue;
+            if (GLOW_REPLAY_MIXIN.equals(source.name)) {
+                boolean hasReplayGlowDepth = member(
+                    CELERITAS_WORLD_RENDERER,
+                    "replayGlowDepth",
+                    "(F)V",
+                    false,
+                    new HashSet<>()) != null;
+                boolean expectedOnPlatform = !"290".equals(platformName) && !"291".equals(platformName)
+                    && !"292".equals(platformName);
+                if (hasReplayGlowDepth != expectedOnPlatform) {
+                    failures.add(
+                        source.name + " conditional selector expectation mismatch on GTNH "
+                            + platformName
+                            + ": replayGlowDepth(F)V present="
+                            + hasReplayGlowDepth);
+                }
+                if (!hasReplayGlowDepth) continue;
+            }
             for (int i = 0; i < annotation.values.size(); i += 2) {
                 String key = (String) annotation.values.get(i);
                 if (!key.equals("targets") && !key.equals("value")) continue;

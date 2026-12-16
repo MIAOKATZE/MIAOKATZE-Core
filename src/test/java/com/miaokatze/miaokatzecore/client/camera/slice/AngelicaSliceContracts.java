@@ -114,8 +114,57 @@ public final class AngelicaSliceContracts {
         require(
             method(read("com/gtnewhorizons/angelica/glsm/GLSMPrograms"), "glDeleteProgram").desc.equals("(I)V"),
             "program cleanup target descriptor exists");
+        verifyTileEntityGlowReplay();
         System.out
             .println("Angelica slice contracts passed (required anchors, deferred locals and finalization; no GL).");
+    }
+
+    private static void verifyTileEntityGlowReplay() throws Exception {
+        String rendererName = "com/gtnewhorizons/angelica/rendering/celeritas/CeleritasWorldRenderer";
+        ClassNode renderer = read(rendererName);
+        MethodNode beforeTranslucent = method(renderer, "renderBlockEntitiesBeforeTranslucent");
+        boolean callsPhase = false, callsGlowReplay = false;
+        for (AbstractInsnNode instruction : beforeTranslucent.instructions.toArray()) {
+            if (!(instruction instanceof MethodInsnNode)) continue;
+            MethodInsnNode call = (MethodInsnNode) instruction;
+            if (rendererName.equals(call.owner) && "renderBlockEntitiesInPhase".equals(call.name)
+                && "(F)V".equals(call.desc)) callsPhase = true;
+            if (rendererName.equals(call.owner) && "replayGlowDepth".equals(call.name) && "(F)V".equals(call.desc))
+                callsGlowReplay = true;
+        }
+        require(callsPhase && callsGlowReplay, "Angelica 2.2.53+ replays glow depth after renderBlockEntitiesInPhase");
+        MethodNode replayGlow = method(renderer, "replayGlowDepth");
+        boolean callsReplayTe = false;
+        for (AbstractInsnNode instruction : replayGlow.instructions.toArray()) {
+            if (instruction instanceof MethodInsnNode && rendererName.equals(((MethodInsnNode) instruction).owner)
+                && "replayTE".equals(((MethodInsnNode) instruction).name)) callsReplayTe = true;
+        }
+        require(callsReplayTe, "replayGlowDepth dispatches through replayTE");
+
+        ClassNode glowMixin = read(
+            "com/miaokatze/miaokatzecore/mixin/camera/slice/shader/MixinSliceTileEntityGlowReplay");
+        boolean wrapsGlowReplay = false;
+        for (MethodNode handler : glowMixin.methods) {
+            AnnotationNode wrap = annotation(handler, "WrapMethod;");
+            if (wrap == null) continue;
+            require(
+                !Integer.valueOf(0)
+                    .equals(value(wrap, "require")),
+                "glow replay wrapper must remain required when selected");
+            List<?> methods = (List<?>) value(wrap, "method");
+            if (methods != null && methods.contains("replayGlowDepth(F)V")) wrapsGlowReplay = true;
+        }
+        require(wrapsGlowReplay, "MixinSliceTileEntityGlowReplay wraps replayGlowDepth(F)V");
+        boolean registersGlowMixin = false;
+        for (AbstractInsnNode instruction : method(
+            read("com/miaokatze/miaokatzecore/bootstrap/CoreLoadingPlugin"),
+            "getMixins").instructions.toArray()) {
+            if (instruction instanceof LdcInsnNode
+                && "camera.slice.shader.MixinSliceTileEntityGlowReplay".equals(((LdcInsnNode) instruction).cst)) {
+                registersGlowMixin = true;
+            }
+        }
+        require(registersGlowMixin, "CoreLoadingPlugin conditionally registers MixinSliceTileEntityGlowReplay");
     }
 
     private static ClassNode read(String name) throws Exception {

@@ -3,6 +3,9 @@
 
 package com.miaokatze.miaokatzecore.client.camera.slice;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -398,13 +401,43 @@ public final class SliceMeshes {
             if (output.render.isDisposed()) continue;
             changed = true;
             Snapshot stamp = ((SliceMeshOutput) output).core$getSliceSnapshot();
-            if (!progress.acknowledge(output.render, stamp, output.buildTime >= output.render.getLastSubmittedFrame())
+            if (!progress.acknowledge(output.render, stamp, output.buildTime >= lastSubmittedToken(output.render))
                 || stamp == null) continue;
             if (SliceMeshRules.affectsSection(stamp.slice, output.render.getOriginY())) touched.add(output.render);
             else touched.remove(output.render);
         }
         if (changed) geometryRevision++;
         refreshStatus();
+    }
+
+    static int lastSubmittedToken(RenderSection section) {
+        try {
+            return (int) SectionSubmissionToken.GET.invokeExact(section);
+        } catch (Error | RuntimeException e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new IllegalStateException("Failed to read RenderSection submission token", t);
+        }
+    }
+
+    /** Resolves once for both Angelica 2.2.53+ (getLastSubmittedId) and 2.2.43–2.2.46 (getLastSubmittedFrame). */
+    private static final class SectionSubmissionToken {
+
+        static final MethodHandle GET = resolve();
+
+        private static MethodHandle resolve() {
+            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            MethodType type = MethodType.methodType(int.class);
+            for (String name : new String[] { "getLastSubmittedId", "getLastSubmittedFrame" }) {
+                try {
+                    return lookup.findVirtual(RenderSection.class, name, type);
+                } catch (NoSuchMethodException ignored) {} catch (IllegalAccessException e) {
+                    throw new IllegalStateException("Cannot access RenderSection." + name, e);
+                }
+            }
+            throw new IllegalStateException(
+                "RenderSection exposes neither getLastSubmittedId() nor getLastSubmittedFrame()");
+        }
     }
 
     public static FaceScope enter(Snapshot snapshot, IBlockAccess access, int x, int y, int z) {

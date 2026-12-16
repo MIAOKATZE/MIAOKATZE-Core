@@ -18,8 +18,8 @@ SPEC.loader.exec_module(VERIFIER)
 
 
 def _seed_minimal_core(root: Path) -> None:
-    (root / "gradle.properties").write_text("RELEASE_VERSION = 1.0.4\nmodId = miaokatzecore\n", encoding="utf-8")
-    (root / "dependencies.gradle").write_text("def p = ['290': [], '291': [], '292': []]\n", encoding="utf-8")
+    (root / "gradle.properties").write_text("RELEASE_VERSION = 1.0.6\nmodId = miaokatzecore\n", encoding="utf-8")
+    (root / "dependencies.gradle").write_text("def p = ['290': [], '291': [], '292': [], '293': []]\n", encoding="utf-8")
     (root / "build.gradle.kts").write_text('mainClass = "com.miaokatze.miaokatzecore.CoreContracts"\n', encoding="utf-8")
     (root / "README.md").write_text(
         "# Core\n-PmiaokatzeCoreDevJar=a -PmiaokatzeCoreTestlabDevJar=b -PmiaokatzeCoreRepository=c\n", encoding="utf-8"
@@ -67,10 +67,12 @@ class CoreContractsVerifierTests(unittest.TestCase):
             root = Path(tmp)
             _seed_minimal_core(root)
             (root / "NOTICE.md").unlink()
-            (root / "dependencies.gradle").write_text("def p = ['290': [], '291': []]\n", encoding="utf-8")
-            rules = {f.rule for f in VERIFIER.verify_core_repo(root)}
+            (root / "dependencies.gradle").write_text("def p = ['290': [], '291': [], '292': []]\n", encoding="utf-8")
+            findings = VERIFIER.verify_core_repo(root)
+            rules = {f.rule for f in findings}
             self.assertIn("legal.missing_file", rules)
             self.assertIn("gradle.missing_platform_pin", rules)
+            self.assertTrue(any("'293'" in f.message for f in findings))
 
     def test_catches_duplicate_wiring_and_retired_maven_url(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

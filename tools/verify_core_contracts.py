@@ -54,7 +54,7 @@ def verify_core_repo(repo: Path) -> list[CoreFinding]:
 
     deps_file = repo / "dependencies.gradle"
     deps_text = deps_file.read_text(encoding="utf-8", errors="replace") if deps_file.is_file() else ""
-    for pin in ("'290'", "'291'", "'292'"):
+    for pin in ("'290'", "'291'", "'292'", "'293'"):
         if pin not in deps_text:
             findings.append(
                 CoreFinding(

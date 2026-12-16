@@ -83,6 +83,10 @@ class SliceTileEntityGlowReplayTest {
                 "com/gtnewhorizons/angelica/rendering/celeritas/CeleritasWorldRenderer.class",
                 "replayGlowDepth",
                 "(F)V"));
+        String renderer = "com/gtnewhorizons/angelica/rendering/celeritas/CeleritasWorldRenderer.class";
+        for (String mismatch : new String[] { "()V", "(D)V", "(F)Z", "(FF)V" }) {
+            assertFalse(CoreLoadingPlugin.hasMethod(loader, renderer, "replayGlowDepth", mismatch));
+        }
         assertFalse(
             CoreLoadingPlugin.hasMethod(
                 loader,

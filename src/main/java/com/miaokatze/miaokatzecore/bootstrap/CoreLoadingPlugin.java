@@ -13,9 +13,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.spongepowered.asm.lib.ClassReader;
-import org.spongepowered.asm.lib.ClassVisitor;
-import org.spongepowered.asm.lib.MethodVisitor;
-import org.spongepowered.asm.lib.Opcodes;
+import org.spongepowered.asm.lib.tree.ClassNode;
+import org.spongepowered.asm.lib.tree.MethodNode;
 
 import com.gtnewhorizon.gtnhmixins.IEarlyMixinLoader;
 
@@ -96,17 +95,14 @@ public final class CoreLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLo
         if (loader == null) return false;
         try (InputStream stream = loader.getResourceAsStream(classResource)) {
             if (stream == null) return false;
-            boolean[] found = { false };
-            new ClassReader(stream).accept(new ClassVisitor(Opcodes.ASM5) {
-
-                @Override
-                public MethodVisitor visitMethod(int access, String name, String desc, String signature,
-                    String[] exceptions) {
-                    if (methodName.equals(name) && descriptor.equals(desc)) found[0] = true;
-                    return null;
-                }
-            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            return found[0];
+            // The runtime reader also visits NestMembers. Let its native tree choose the matching ASM API.
+            ClassNode type = new ClassNode();
+            new ClassReader(stream)
+                .accept(type, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            for (MethodNode method : type.methods) {
+                if (methodName.equals(method.name) && descriptor.equals(method.desc)) return true;
+            }
+            return false;
         } catch (IOException | IllegalArgumentException unreadable) {
             return false;
         }

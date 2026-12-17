@@ -1,0 +1,35 @@
+简体中文 · [English](./DEVELOPMENT.en.md) · [Core 首页](../README.md)
+
+# MIAOKATZE Core 开发指南
+
+## 构建与校验
+
+构建使用 **JDK 25**（见 [版本文件](../.java-version)），产出 **Java 8** 字节码。以下命令在 Core 仓库根目录运行，Windows 下把 `./gradlew` 换成 `gradlew.bat`。
+
+```sh
+./gradlew build --no-configuration-cache
+./gradlew check
+python -B -X utf8 tools/verify_core_contracts.py
+python -B -X utf8 -m unittest discover -s tools/tests
+```
+
+在完整 CodeGT 工作区，合同校验还可加 `--with-mod-lint` 调用工作区的模组检查。
+
+## 产物变体
+
+- **普通运行包** `miaokatzecore-v<ver>.jar`：公开发行的客户端与服务端共用包。
+- **开发与源码包** `-dev.jar`、`-sources.jar`：供下游模组编译与 IDE 查阅，不是玩家运行包。
+- **Testlab 替换包** `-testlab.jar`、`-testlab-dev.jar`：仅供本地自动化测试，内置测试驱动与 `/miaotest`。与普通 Core 共用 `modId` `miaokatzecore`，是完整替换包，**严禁与普通 Core 并装**。
+
+## 下游依赖接入
+
+- **并排本地构建**：将 Core 与下游仓并排检出，在 Core 运行 `./gradlew assemble testlabJar`。下游从 `../MIAOKATZE-Core/build/libs` 解析版本精确匹配的开发包。
+- **固定构建**：构建下游时同时传入同一提交的 `-PmiaokatzeCoreDevJar=<dev.jar>` 和 `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>`。显式路径优先。
+- **指定仓库**：`-PmiaokatzeCoreRepository=<Maven 目录或 URL>` 配合 `-PmiaokatzeCoreVersion=<版本>`，跳过并排目录查找。没有显式路径、指定仓库和匹配的本地开发包时，从本机 Maven 仓库（`mavenLocal()`）解析。
+
+## 模块速览
+
+- **渲染与特效**：`api.fx.RisingTrails`、`client.fx.RuneRenderer`、`client.fx.VoxelGeometry`、`client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`、`client.itemfx.AtlasGlintRenderer`、`client.preview.{PreviewRenderScope,ModelRendererMesh}`
+- **相机与可视场景**：`api.camera.*`、`client.camera.{WorldCameras,WorldCameraHooks}`、`client.camera.slice.SliceBackend`、`api.animation.*`、`api.miaovision.*`、`client.miaovisonlite.*`
+- **Tooltip 与 UI**：`api.tooltip.component.*`、`api.ui.*`、`ui.mui2.ScrollEdges`、`com.miaokatze.miaoui.*`
+- **通用基础与生态**：`api.recipe.RecipeRegistration`、`api.bq.{QuestDefinitionPreflight,QuestPackPreflight}`、`api.io.AtomicFilePublisher`、`api.items.NativeItemIds`、`api.collection.BoundedMru`、`api.extension.ExtensionCatalog`、`api.work.WorkGovernor`、`api.testlab.*`、`testkit.Deadline`

@@ -21,9 +21,15 @@ def _seed_minimal_core(root: Path) -> None:
     (root / "gradle.properties").write_text("RELEASE_VERSION = 1.0.6\nmodId = miaokatzecore\n", encoding="utf-8")
     (root / "dependencies.gradle").write_text("def p = ['290': [], '291': [], '292': [], '293': []]\n", encoding="utf-8")
     (root / "build.gradle.kts").write_text('mainClass = "com.miaokatze.miaokatzecore.CoreContracts"\n', encoding="utf-8")
-    (root / "README.md").write_text(
-        "# Core\n-PmiaokatzeCoreDevJar=a -PmiaokatzeCoreTestlabDevJar=b -PmiaokatzeCoreRepository=c\n", encoding="utf-8"
-    )
+    (root / "docs").mkdir()
+    for suffix in ("", ".en"):
+        guide = f"docs/DEVELOPMENT{suffix}.md"
+        (root / f"README{suffix}.md").write_text(f"# Core\n[Developer guide](./{guide})\n", encoding="utf-8")
+        (root / guide).write_text(
+            "# Developer guide\n-PmiaokatzeCoreDevJar=a -PmiaokatzeCoreTestlabDevJar=b "
+            "-PmiaokatzeCoreRepository=c -PmiaokatzeCoreVersion=1.0.9\n",
+            encoding="utf-8",
+        )
     for rel in VERIFIER.REQUIRED_LEGAL_FILES:
         fp = root / rel
         fp.parent.mkdir(parents=True, exist_ok=True)
@@ -46,6 +52,58 @@ class CoreContractsVerifierTests(unittest.TestCase):
             self.assertEqual(VERIFIER.verify_core_repo(root), [])
         real_core = Path(__file__).resolve().parents[2]
         self.assertEqual(VERIFIER.verify_core_repo(real_core), [])
+
+    def test_developer_link_must_be_visible_and_point_to_the_matching_language(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_core(root)
+            home = root / "README.en.md"
+            link = "[Guide](./docs/DEVELOPMENT.en.md)"
+            for bad in (
+                link.replace(".en.md", ".md"),
+                link.replace("docs", "Docs"),
+                link.replace("docs", "missing"),
+                f"<!--\n{link}\n-->",
+                f"```md\n{link}\n```",
+                f"`{link}`",
+                f"!{link}",
+            ):
+                with self.subTest(markdown=bad):
+                    home.write_text(bad + "\n", encoding="utf-8")
+                    failures = VERIFIER.verify_core_repo(root)
+                    self.assertIn(("readme.missing_dev_link", home.name), {(f.rule, f.path) for f in failures})
+            home.write_text(link + "\n", encoding="utf-8")
+            guide = root / "docs/DEVELOPMENT.en.md"
+            guide.unlink()
+            failures = VERIFIER.verify_core_repo(root)
+            self.assertIn(("readme.missing_document", "docs/DEVELOPMENT.en.md"), {(f.rule, f.path) for f in failures})
+
+    def test_each_guide_needs_all_four_parameters_and_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_core(root)
+            for rel in ("docs/DEVELOPMENT.md", "docs/DEVELOPMENT.en.md"):
+                guide = root / rel
+                content = guide.read_text(encoding="utf-8")
+                for param in content.splitlines()[1].split():
+                    key = param.split("=")[0]
+                    with self.subTest(guide=rel, option=key):
+                        guide.write_text(content.replace(param, f"{key}= <!-- {param} -->"), encoding="utf-8")
+                        failures = VERIFIER.verify_core_repo(root)
+                        self.assertEqual([(f.rule, f.path) for f in failures], [("readme.missing_core_input", rel)])
+                        self.assertIn(key + "=", failures[0].message)
+                guide.write_text(content, encoding="utf-8")
+
+    def test_moved_guides_still_reject_stale_platforms_and_retired_repositories(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_core(root)
+            guide = root / "docs/DEVELOPMENT.md"
+            with guide.open("a", encoding="utf-8") as stream:
+                stream.write("MIAOKATZE-Core/maven/ 5.09.54.205\n")
+            failures = VERIFIER.verify_core_repo(root)
+            self.assertEqual({f.rule for f in failures}, {"readme.retired_maven_url", "readme.stale_platform"})
+            self.assertEqual({f.path for f in failures}, {"docs/DEVELOPMENT.md"})
 
     def test_catches_orphan_contract_and_api_client_import(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

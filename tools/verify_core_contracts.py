@@ -8,6 +8,7 @@ Enforces invariants that previously lived only in unstructured prose:
 2. Shared com.miaokatze.miaokatzecore.api.* classes never import
    net.minecraft.client.* or org.lwjgl.*.
 3. Required legal license files and Gradle platform metadata stay intact.
+4. Both homepages link directly to complete, local developer documentation.
 """
 from __future__ import annotations
 
@@ -35,6 +36,46 @@ class CoreFinding:
     rule: str
     path: str
     message: str
+
+
+def _read_document(repo: Path, rel: str, findings: list[CoreFinding]) -> str:
+    # Check every path component explicitly, including on case-insensitive filesystems.
+    path = repo
+    for part in Path(rel).parts:
+        if not path.is_dir() or not any(child.name == part for child in path.iterdir()):
+            break
+        path /= part
+    else:
+        if path.is_file() and repo in path.resolve().parents:
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if "MIAOKATZE-Core/maven/" in text:
+                findings.append(CoreFinding("readme.retired_maven_url", rel, "Remove the retired Core Maven branch URL"))
+            if re.search(r"RC-?2|5\.09\.54\.205", text, re.I):
+                findings.append(CoreFinding("readme.stale_platform", rel, "Obsolete GTNH 2.9.0 RC-2 / 5.09.54.205"))
+            return re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
+    findings.append(CoreFinding("readme.missing_document", rel, "Missing document or wrong filename case"))
+    return ""
+
+
+def _verify_documentation(repo: Path) -> list[CoreFinding]:
+    findings: list[CoreFinding] = []
+    for suffix in ("", ".en"):
+        home = f"README{suffix}.md"
+        guide = f"docs/DEVELOPMENT{suffix}.md"
+        text = _read_document(repo, home, findings)
+        # Only a standalone Markdown link counts, not an image, comment or code example.
+        text = re.sub(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)", "", text, flags=re.M | re.S)
+        link = rf"^\[[^][\n]+\]\((?:\./)?{re.escape(guide)}\)[ \t]*$"
+        if not re.search(link, text, re.M):
+            findings.append(CoreFinding("readme.missing_dev_link", home, f"Link directly to {guide}"))
+            # An unlinked guide does not supply any accessible build parameters.
+            content = ""
+        else:
+            content = _read_document(repo, guide, findings)
+        for option in ("miaokatzeCoreDevJar", "miaokatzeCoreTestlabDevJar", "miaokatzeCoreRepository", "miaokatzeCoreVersion"):
+            if not re.search(rf"(?<!\w)-P{option}=[^`\s]+", content):
+                findings.append(CoreFinding("readme.missing_core_input", guide, f"Document -P{option}= with a value"))
+    return findings
 
 
 def verify_core_repo(repo: Path) -> list[CoreFinding]:
@@ -134,28 +175,7 @@ def verify_core_repo(repo: Path) -> list[CoreFinding]:
         )
 
     # 3. Keep the developer setup usable without the retired distribution branch.
-    readme_file = repo / "README.md"
-    if readme_file.is_file():
-        readme_text = readme_file.read_text(encoding="utf-8", errors="replace")
-        for option in ("miaokatzeCoreDevJar", "miaokatzeCoreTestlabDevJar", "miaokatzeCoreRepository"):
-            if "-P" + option + "=" not in readme_text:
-                findings.append(CoreFinding("readme.missing_core_input", "README.md", f"Document -P{option}="))
-        if "MIAOKATZE-Core/maven/" in readme_text:
-            findings.append(
-                CoreFinding(
-                    "readme.retired_maven_url",
-                    "README.md",
-                    "Remove the retired Core Maven branch URL",
-                )
-            )
-        if re.search(r"RC-?2|5\.09\.54\.205", readme_text, re.I):
-            findings.append(
-                CoreFinding(
-                    "readme.stale_platform",
-                    "README.md",
-                    "README.md references obsolete GTNH 2.9.0 RC-2 / 5.09.54.205",
-                )
-            )
+    findings.extend(_verify_documentation(repo))
 
     # 4. Shared api/** client-free boundary
     api_root = repo / "src" / "main" / "java" / "com" / "miaokatze" / "miaokatzecore" / "api"

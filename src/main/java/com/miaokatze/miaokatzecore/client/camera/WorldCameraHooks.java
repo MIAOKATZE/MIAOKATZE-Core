@@ -27,14 +27,64 @@ public final class WorldCameraHooks {
     private static final CameraPauseLifecycle PAUSE = new CameraPauseLifecycle();
     private static CameraRenderScope renderScope;
 
+    private static CameraTransition flight;
+    private static int keyEvent;
+    private static WorldCameras.Lease explicitExit;
+
     static {
-        WorldCameras.onCleanup(WorldCameraHooks::invalidate);
+        WorldCameras.onChange(WorldCameraHooks::activated, WorldCameraHooks::invalidate);
     }
 
     private WorldCameraHooks() {}
 
+    /** Scoped to one iteration of the native keyboard queue, including raw handlers. */
+    public static void beginKeyEvent(int code, boolean pressed, boolean repeat) {
+        keyEvent = pressed && !repeat && code > 0 ? code : 0;
+    }
+
+    public static void endKeyEvent() {
+        keyEvent = 0;
+    }
+
+    public static void worldChanging() {
+        endKeyEvent();
+        flight = null;
+    }
+
+    private static void activated(WorldCameras.Entry entry) {
+        Minecraft mc = Minecraft.getMinecraft();
+        flight = CameraTransition.matchesBinding(mc, entry, keyEvent, false) ? CameraTransition.enter(mc, entry) : null;
+    }
+
+    /** For polling clients only, immediately after a successful player toggle. Never use for recovery. */
+    public static void enterFromKey(WorldCameras.Lease lease) {
+        if (lease != null && lease == WorldCameras.entry()) {
+            flight = CameraTransition.enter(Minecraft.getMinecraft(), WorldCameras.entry());
+        }
+    }
+
+    /** Release immediately. Only the displayed pose survives for the return to first person. */
+    public static void exitFromKey(WorldCameras.Lease lease) {
+        if (lease == null || lease != WorldCameras.entry()) return;
+        explicitExit = lease;
+        try {
+            lease.close();
+        } finally {
+            explicitExit = null;
+        }
+    }
+
+    public static boolean transitioning(String ownerId) {
+        return flight != null && flight.owner.equals(ownerId);
+    }
+
+    static boolean transitioning() {
+        return flight != null;
+    }
+
     /** Tick policy boundary, before vanilla/Forge receives any mouse event. */
     public static void lifecycle(Minecraft mc) {
+        endKeyEvent();
         CameraClientEvents.install();
         PAUSE.observe(mc.currentScreen, mc.theWorld);
         SliceBackend.tick(mc);
@@ -44,6 +94,7 @@ public final class WorldCameraHooks {
     }
 
     public static void endTick() {
+        endKeyEvent();
         INPUT.endTick();
     }
 
@@ -72,6 +123,7 @@ public final class WorldCameraHooks {
     }
 
     private static void validate(Minecraft mc) {
+        if (flight != null && !flight.valid(mc)) flight = null;
         CameraFrame old = FRAMES.displayed();
         if (!SESSION.visible(mc) || old != null && !SESSION.matches(old, mc)) {
             FRAMES.clear();
@@ -84,15 +136,27 @@ public final class WorldCameraHooks {
         endWorldRender(mc);
         SESSION.sample(mc);
         validate(mc);
+        if (flight != null && flight.returning != null) {
+            WorldCameras.View returning = flight.sample(System.nanoTime(), null);
+            if (returning == null) flight = null;
+            else beginFrame(mc, partialTicks, flight.returning, returning, flight.settings);
+            return;
+        }
         if (!SESSION.visible(mc) || mc.renderViewEntity == null) return;
         WorldCameras.Entry owner = SESSION.owner();
         ScaledResolution scaled = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
         WorldCameras.View view = owner.source.sample(partialTicks, scaled.getScaledWidth(), scaled.getScaledHeight());
         if (view == null || !owner.active() || !SESSION.visible(mc) || SESSION.owner() != owner) {
+            flight = null;
             FRAMES.clear();
             INPUT.cancel();
             SliceBackend.release();
             return;
+        }
+        if (flight != null) {
+            WorldCameras.View mixed = flight.sample(System.nanoTime(), view);
+            if (mixed == null) flight = null;
+            else view = mixed;
         }
         CameraSettings settings = SESSION.settings();
         SliceBackend.Snapshot slice = SliceBackend.freeze(mc, owner.epoch, settings.slice());
@@ -122,11 +186,17 @@ public final class WorldCameraHooks {
             slice.displayed,
             slice.committed,
             slice.state,
-            slice.pickReady,
+            flight == null && slice.pickReady,
             slice.supported,
             slice.unavailableReason);
         // Source callbacks have completed; only now may this invocation mutate the real view entity.
         if (!owner.active() || !SESSION.visible(mc) || SESSION.owner() != owner) return;
+        beginFrame(mc, partialTicks, snapshot, view, settings);
+        SliceBackend.beginWorldFrame(snapshot);
+    }
+
+    private static void beginFrame(Minecraft mc, float partialTicks, CameraFrame snapshot, WorldCameras.View view,
+        CameraSettings settings) {
         Entity entity = mc.renderViewEntity;
         double realX = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partialTicks;
         double realY = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks;
@@ -141,7 +211,6 @@ public final class WorldCameraHooks {
             settings.render()
                 .disableFog());
         if (view.anchorDriven) renderScope.anchor(entity, originX, originY, originZ);
-        SliceBackend.beginWorldFrame(snapshot);
     }
 
     public static void applyProjection(Minecraft mc) {
@@ -150,7 +219,8 @@ public final class WorldCameraHooks {
         OrthographicProjection p = f.view.projection;
         GL11.glMatrixMode(GL11.GL_PROJECTION);
         GL11.glLoadIdentity();
-        GL11.glOrtho(-p.halfWidth(), p.halfWidth(), -p.halfHeight(), p.halfHeight(), p.near(), p.far());
+        if (flight != null) flight.lens.apply();
+        else GL11.glOrtho(-p.halfWidth(), p.halfWidth(), -p.halfHeight(), p.halfHeight(), p.near(), p.far());
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glLoadIdentity();
         GL11.glTranslated(0, 0, -p.depthOffset());
@@ -180,7 +250,7 @@ public final class WorldCameraHooks {
             renderScope.worldLastOrigin(f.realX, f.realY, f.realZ);
         }
         f.worldLast = true;
-        if (f.settings.render()
+        if ((flight == null || flight.lens.clearOfPlayer()) && f.settings.render()
             .renderPlayerBody()) CameraPlayerBody.render(mc, partialTicks);
     }
 
@@ -197,7 +267,7 @@ public final class WorldCameraHooks {
 
     /** Promote only after original rendering and all restoration have succeeded. */
     public static void completeWorldRender(Minecraft mc) {
-        if (candidate(mc) == null) FRAMES.abort();
+        if (candidate(mc) == null || flight != null && flight.returning != null) FRAMES.abort();
         else FRAMES.complete();
     }
 
@@ -215,7 +285,11 @@ public final class WorldCameraHooks {
         }
     }
 
-    private static void invalidate() {
+    private static void invalidate(WorldCameras.Entry closing) {
+        Minecraft mc = Minecraft.getMinecraft();
+        boolean requested = closing != null
+            && (closing == explicitExit || CameraTransition.matchesBinding(mc, closing, keyEvent, true));
+        flight = requested ? CameraTransition.exit(mc, closing, FRAMES, flight) : null;
         FRAMES.clear();
         SESSION.clear();
         INPUT.cancel();
@@ -232,6 +306,7 @@ public final class WorldCameraHooks {
 
     private static CameraFrameStore.Candidate candidate(Minecraft mc) {
         CameraFrameStore.Candidate f = FRAMES.candidate;
+        if (f != null && flight != null && flight.returning == f.frame && flight.valid(mc)) return f;
         return f != null && SESSION.matches(f.frame, mc) ? f : null;
     }
 
@@ -312,9 +387,8 @@ public final class WorldCameraHooks {
     public static boolean freezeMouseLook(Entity entity) {
         Minecraft mc = Minecraft.getMinecraft();
         CameraSettings s = inputSettings(mc);
-        return entity == mc.thePlayer && s != null
-            && s.input()
-                .freeCursor();
+        return entity == mc.thePlayer && (flight != null || s != null && s.input()
+            .freeCursor());
     }
 
     public static boolean setupFog() {
@@ -329,6 +403,11 @@ public final class WorldCameraHooks {
     }
 
     public static void filterMovement(MovementInput input) {
+        if (flight != null) {
+            input.moveForward = input.moveStrafe = 0;
+            input.jump = input.sneak = false;
+            return;
+        }
         CameraSettings s = inputSettings(Minecraft.getMinecraft());
         if (s == null || s.input()
             .movement() == WorldCameras.MovementPolicy.NONE) return;
@@ -390,7 +469,7 @@ public final class WorldCameraHooks {
     /** NDC output: Y upward. WorldLast uses that invocation's frozen transform. */
     public static ProjectedPoint projectWorld(String ownerId, Object worldToken, double x, double y, double z) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (!SESSION.matches(ownerId, worldToken, mc)) return null;
+        if (flight != null || !SESSION.matches(ownerId, worldToken, mc)) return null;
         CameraFrameStore.Candidate c = candidate(mc);
         CameraFrame f = c != null && c.applied ? c.frame : displayed(mc);
         return f == null ? null : f.project(x, y, z);

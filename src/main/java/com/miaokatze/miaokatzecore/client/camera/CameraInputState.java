@@ -82,6 +82,12 @@ final class CameraInputState {
         int eventX = Mouse.getEventX(), eventY = Mouse.getEventY(), wheel = Mouse.getEventDWheel();
         maintain(mc, session, frame);
         if (pointer.consumeSuppressed(eventButton, pressed)) return true;
+        if (WorldCameraHooks.transitioning() && mc.currentScreen == null && mc.inGameHasFocus) {
+            // The mixed lens has no orthographic pointer ray. Swallow new gestures and
+            // their eventual releases, but still pass a release for a pre-existing press.
+            if (eventButton >= 0 && pressed) pointer.suppress(eventButton);
+            return eventButton < 0 || pressed;
+        }
         if (!session.interactive(mc) || frame == null || settings == null || !session.matches(frame, mc)) return false;
         CameraControls controls = session.controls();
         if (pointer.button() >= 0) {

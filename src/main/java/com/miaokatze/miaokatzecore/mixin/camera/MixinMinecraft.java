@@ -41,6 +41,7 @@ public abstract class MixinMinecraft {
 
     @Inject(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V", at = @At("HEAD"))
     private void core$world(WorldClient world, String message, CallbackInfo ci) {
+        WorldCameraHooks.worldChanging();
         WorldCameras.worldChanged(world);
     }
 
@@ -58,8 +59,19 @@ public abstract class MixinMinecraft {
         method = "runTick",
         at = @At(value = "INVOKE", target = "Lorg/lwjgl/input/Keyboard;next()Z", remap = false))
     private boolean core$cameraKeyboard(Operation<Boolean> original) {
+        // The previous event has now left vanilla/FML dispatch. A camera can also consume
+        // the new event synchronously in allowRawKey, before FML sees it.
+        WorldCameraHooks.endKeyEvent();
         while (original.call()) {
-            if (WorldCameraHooks.allowRawKey(Keyboard.getEventKey())) return true;
+            int code = Keyboard.getEventKey();
+            WorldCameraHooks.beginKeyEvent(code, Keyboard.getEventKeyState(), Keyboard.isRepeatEvent());
+            boolean dispatched = false;
+            try {
+                dispatched = WorldCameraHooks.allowRawKey(code);
+                if (dispatched) return true;
+            } finally {
+                if (!dispatched) WorldCameraHooks.endKeyEvent();
+            }
         }
         return false;
     }

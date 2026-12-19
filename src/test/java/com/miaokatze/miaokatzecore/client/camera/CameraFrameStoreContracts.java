@@ -12,6 +12,7 @@ import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
 public final class CameraFrameStoreContracts {
 
     public static void main(String[] args) {
+        CameraLensContracts.run();
         immediateSlicePicking();
         nativeWideLineShaders();
         CameraFrameStore store = new CameraFrameStore();

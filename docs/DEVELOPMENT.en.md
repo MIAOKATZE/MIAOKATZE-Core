@@ -27,6 +27,12 @@ In a full CodeGT workspace, add `--with-mod-lint` to the contract verifier comma
 - **Pinned build**: pass both `-PmiaokatzeCoreDevJar=<dev.jar>` and `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>` to the downstream build. Both JARs must come from the same commit. Explicit paths take priority.
 - **Custom repository**: pass `-PmiaokatzeCoreRepository=<Maven directory or URL>` with `-PmiaokatzeCoreVersion=<version>` to bypass the sibling directory. If no explicit path, custom repository or matching local JAR is available, resolution falls back to `mavenLocal()`.
 
+## Isometric camera transitions
+
+Clients using `WorldCameras.tryActivate` can pair an owner ID such as `mod:mode` with a key description of `key.mod.mode`. Core checks the current binding during the key press. A successful activation starts the ascent. Closing with that binding or Escape starts the return. Repeats, background calls, world changes and preemption do not animate the outgoing camera.
+
+Clients polling a key can call `WorldCameraHooks.enterFromKey(lease)` after acquiring a lease on a press edge and `exitFromKey(lease)` on a deliberate exit. Use `tryAcquire` and `lease.close()` for other paths. The return releases ownership immediately. Gate custom input with `transitioning(ownerId)` and check `frame.pickReady()` before world picking.
+
 ## Modules
 
 - **Rendering & FX**: `api.fx.RisingTrails`, `client.fx.RuneRenderer`, `client.fx.VoxelGeometry`, `client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`, `client.itemfx.AtlasGlintRenderer`, `client.preview.{PreviewRenderScope,ModelRendererMesh}`

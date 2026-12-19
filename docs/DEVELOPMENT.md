@@ -27,6 +27,12 @@ python -B -X utf8 -m unittest discover -s tools/tests
 - **固定构建**：构建下游时同时传入同一提交的 `-PmiaokatzeCoreDevJar=<dev.jar>` 和 `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>`。显式路径优先。
 - **指定仓库**：`-PmiaokatzeCoreRepository=<Maven 目录或 URL>` 配合 `-PmiaokatzeCoreVersion=<版本>`，跳过并排目录查找。没有显式路径、指定仓库和匹配的本地开发包时，从本机 Maven 仓库（`mavenLocal()`）解析。
 
+## 等距镜头进出
+
+使用 `WorldCameras.tryActivate` 的客户端，可将相机标识 `mod:mode` 对应到按键描述 `key.mod.mode`。Core 仅在该键按下的事件内匹配实际键码。成功开启时拉升，按键关闭或按 Esc 关闭时回落。改键立即生效。重复事件、程序调用、世界切换和相机抢占均不会为旧相机播放回落。
+
+自行轮询按键的客户端，在按下边沿成功取得租约后调用 `WorldCameraHooks.enterFromKey(lease)`，主动退出时调用 `exitFromKey(lease)`。其他情况沿用 `tryAcquire` 和 `lease.close()`。回落开始时租约已释放。过渡期间请用 `transitioning(ownerId)` 暂停自定义输入，世界拾取必须检查 `frame.pickReady()`。
+
 ## 模块速览
 
 - **渲染与特效**：`api.fx.RisingTrails`、`client.fx.RuneRenderer`、`client.fx.VoxelGeometry`、`client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`、`client.itemfx.AtlasGlintRenderer`、`client.preview.{PreviewRenderScope,ModelRendererMesh}`

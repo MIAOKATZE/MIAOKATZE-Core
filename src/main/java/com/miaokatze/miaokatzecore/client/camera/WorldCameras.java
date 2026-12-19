@@ -4,6 +4,7 @@
 package com.miaokatze.miaokatzecore.client.camera;
 
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import com.miaokatze.miaokatzecore.api.camera.CameraPose;
 import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
@@ -125,7 +126,7 @@ public final class WorldCameras {
     private static volatile Entry current;
     private static boolean revoking;
     private static long epoch;
-    private static Runnable cleanup;
+    private static Consumer<Entry> activation, cleanup;
 
     private WorldCameras() {}
 
@@ -151,9 +152,10 @@ public final class WorldCameras {
         Objects.requireNonNull(source, "source");
         if (revoking || current != null
             && (priority < current.priority || priority == current.priority && !replaceEqualPriority)) return null;
-        revoke();
+        revoke(null);
         Entry entry = new Entry(ownerId, worldToken, priority, source, onRevoked, ++epoch);
         current = entry;
+        if (activation != null) activation.accept(replaceEqualPriority ? entry : null);
         return entry;
     }
 
@@ -166,24 +168,27 @@ public final class WorldCameras {
     }
 
     public static void worldChanged(Object worldToken) {
-        if (current != null && current.world != worldToken) revoke();
+        if (current != null && current.world != worldToken) revoke(null);
     }
 
     static Entry entry() {
         return current;
     }
 
-    static void onCleanup(Runnable action) {
-        cleanup = action;
+    // Only tryActivate and explicit close can carry a keyboard gesture. Replacement and world
+    // invalidation still notify the client to clear state, but never request an animation.
+    static void onChange(Consumer<Entry> activated, Consumer<Entry> revoked) {
+        activation = activated;
+        cleanup = revoked;
     }
 
-    private static void revoke() {
+    private static void revoke(Entry explicitClose) {
         Entry old = current;
         if (old == null) return;
         current = null;
         revoking = true;
         try {
-            if (cleanup != null) cleanup.run();
+            if (cleanup != null) cleanup.accept(explicitClose);
         } finally {
             try {
                 if (old.onRevoked != null) old.onRevoked.run();
@@ -223,7 +228,7 @@ public final class WorldCameras {
 
         @Override
         public void close() {
-            if (current == this) revoke();
+            if (current == this) revoke(this);
         }
     }
 }

@@ -35,6 +35,8 @@ python -B -X utf8 -m unittest discover -s tools/tests
 
 在正交视图内，滚轮输入会将当前帧和左下角起算的像素坐标传给 `CameraControls.zoomAt`。默认沿用 `zoom`。用 `OrthographicMove.zoom` 保持指针射线不动，用 `frame` 切换构图。连续输入从最后显示的姿态开始，缩放目标可按 `targetScale()` 累乘。每次采样用同一时刻读取姿态和比例。用 `CardinalHeading` 稳定方向键跨对角线时的映射，用 `RayInterval.horizontalDistance` 在可见射线上求工作面交点。
 
+相机可通过 `WorldCameras.Source.overlay()` 提供常驻的 `CameraOverlay`。用同一份 GUI 逻辑像素布局绘制和命中测试。Core 在 Forge 之前接管按下、拖动和松开，结束捕获后才调用 release。失焦、隐藏 HUD 和撤销租约时 cancel。用 `FloatingDock` 处理拖放、靠边与分辨率变化，将 `MinimapBounds.sample` 的可选矩形传给 layout 即可避开 JourneyMap。
+
 ## 模块速览
 
 - **渲染与特效**：`api.fx.RisingTrails`、`client.fx.RuneRenderer`、`client.fx.VoxelGeometry`、`client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`、`client.itemfx.AtlasGlintRenderer`、`client.preview.{PreviewRenderScope,ModelRendererMesh}`

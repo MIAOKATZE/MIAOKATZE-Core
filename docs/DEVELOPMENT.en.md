@@ -35,6 +35,8 @@ Clients polling a key can call `WorldCameraHooks.enterFromKey(lease)` after acqu
 
 In orthographic views the wheel passes the displayed frame and bottom-left pixel coordinates to `CameraControls.zoomAt`, which defaults to `zoom`. Use `OrthographicMove.zoom` to preserve the cursor ray or `frame` to change the composition. Restart from the last displayed pose, accumulating wheel input against `targetScale()`. Sample pose and scale at the same time. Use `CardinalHeading` to stabilize arrow keys near diagonals and `RayInterval.horizontalDistance` to intersect a work plane on the visible ray.
 
+A camera can return a stable `CameraOverlay` from `WorldCameras.Source.overlay()`. Draw and hit-test in the same GUI pixels. Core captures a press before Forge and calls release after capture ends. Focus loss, HUD hiding and revocation cancel the gesture. Use `FloatingDock` for dragging, snapping and resize, passing the optional `MinimapBounds.sample` rectangle to layout to avoid JourneyMap.
+
 ## Modules
 
 - **Rendering & FX**: `api.fx.RisingTrails`, `client.fx.RuneRenderer`, `client.fx.VoxelGeometry`, `client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`, `client.itemfx.AtlasGlintRenderer`, `client.preview.{PreviewRenderScope,ModelRendererMesh}`

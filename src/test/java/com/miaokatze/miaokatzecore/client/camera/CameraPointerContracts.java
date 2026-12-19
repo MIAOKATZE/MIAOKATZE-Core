@@ -3,10 +3,14 @@
 
 package com.miaokatze.miaokatzecore.client.camera;
 
+import com.miaokatze.miaokatzecore.api.camera.ViewportCoordinates;
+import com.miaokatze.miaokatzecore.client.camera.hud.FloatingDock;
+
 /** Raw sequence contracts independent of Forge event ordering or native input. */
 public final class CameraPointerContracts {
 
     public static void main(String[] args) {
+        floatingDock();
         rotationGestures();
         visibilityBoundary();
         focusBoundary();
@@ -92,6 +96,33 @@ public final class CameraPointerContracts {
             "legacy navigation rotates immediately");
         gesture.begin(0, 0, 4);
         require(gesture.click(), "a new capture clears the previous drag latch");
+    }
+
+    private static void floatingDock() {
+        FloatingDock dock = new FloatingDock();
+        ViewportCoordinates map = new ViewportCoordinates(510, 0, 130, 138);
+        dock.layout(640, 360, 144, 144, map, 0);
+        require(dock.x() == 490 && dock.y() >= 138, "minimap kept clear");
+        require(
+            dock.contains(dock.x(), dock.y()) && !dock.contains(dock.x() + 144, dock.y()),
+            "same half-open hit bounds");
+        dock.begin(dock.x() + 12, dock.y() + 5);
+        dock.drag(-60, 100);
+        require(dock.x() == 0 && dock.y() == 95, "drag clamps at edge");
+        dock.cancel();
+        require(dock.x() == 490 && dock.y() >= 138, "cancel restores safe location");
+        dock.begin(dock.x() + 4, dock.y() + 5);
+        dock.release(5, 500, 0);
+        dock.layout(640, 360, 144, 144, map, 200_000_000);
+        require(dock.x() == 6 && dock.y() == 210, "settle at bottom left");
+        dock.layout(384, 216, 94, 22, null, 300_000_000);
+        require(dock.x() == 6 && dock.y() == 188, "preserve side on collapse and resize");
+        for (int w = 160; w <= 960; w += 17) for (int h = 144; h <= 600; h += 19) {
+            ViewportCoordinates avoid = new ViewportCoordinates(0, h - 80, 80, 80);
+            dock.layout(w, h, 144, 144, avoid, 0);
+            require(dock.x() >= 0 && dock.x() + 144 <= w && dock.y() >= 0 && dock.y() + 144 <= h, "bounded HUD");
+            if (w >= 230 || h >= 230) require(dock.x() >= 80 || dock.y() + 144 <= h - 80, "keep reachable free space");
+        }
     }
 
     private static void require(boolean condition, String message) {

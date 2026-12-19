@@ -10,6 +10,7 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import com.miaokatze.miaokatzecore.client.camera.hud.CameraHud;
+import com.miaokatze.miaokatzecore.client.camera.hud.CameraPointerCapture;
 
 /** Raw mouse ownership precedes Forge's event bus, so a captured sequence cannot reach business handlers. */
 final class CameraInputState {
@@ -19,6 +20,7 @@ final class CameraInputState {
 
     private final CameraPointerState pointer = new CameraPointerState();
     private final CameraDragGesture rotation = new CameraDragGesture();
+    private CameraOverlay overlay;
     private int navigating;
     private long exclusiveEpoch = Long.MIN_VALUE;
     private int lastX, lastY;
@@ -93,6 +95,16 @@ final class CameraInputState {
         if (pointer.button() >= 0) {
             int capturedButton = pointer.button();
             if (eventButton >= 0 && eventButton != capturedButton && pressed) pointer.suppress(eventButton);
+            if (overlay != null) {
+                int x = guiX(frame, eventX), y = guiY(frame, eventY);
+                if (eventButton == capturedButton && !pressed) {
+                    CameraOverlay recipient = overlay;
+                    pointer.releaseSuppressed(capturedButton);
+                    finish();
+                    recipient.release(x, y, capturedButton);
+                } else if (eventButton < 0 && wheel == 0) overlay.drag(x, y);
+                return true;
+            }
             if (navigating != 0) {
                 if (eventButton < 0) {
                     if (navigating == 2) {
@@ -139,6 +151,23 @@ final class CameraInputState {
             }
             return true;
         }
+        // Only an initiating press or wheel can be claimed. World gestures keep their releases.
+        if (!mc.gameSettings.hideGUI && (wheel != 0 || eventButton >= 0 && pressed)) {
+            CameraOverlay surface = session.owner().source.overlay();
+            if (surface != null) {
+                int x = guiX(frame, eventX), y = guiY(frame, eventY);
+                if (surface.contains(x, y)) {
+                    if (eventButton >= 0 && pressed) {
+                        capture(session, frame, mc, eventButton, 0, eventX, eventY);
+                        if (pointer.button() == eventButton) {
+                            overlay = surface;
+                            surface.press(x, y, eventButton);
+                        }
+                    } else surface.scroll(x, y, wheel);
+                    return true;
+                }
+            }
+        }
         boolean hit = CameraHud.pointer(frame, settings, controls, eventX, eventY, eventButton, pressed, wheel);
         if (hit) {
             if (eventButton >= 0 && pressed) capture(session, frame, mc, eventButton, 0, eventX, eventY);
@@ -178,6 +207,14 @@ final class CameraInputState {
             return true;
         }
         return false;
+    }
+
+    private static int guiX(CameraFrame frame, int x) {
+        return (int) Math.floor(CameraPointerCapture.guiX(x, frame.displayWidth(), frame.scaledWidth()));
+    }
+
+    private static int guiY(CameraFrame frame, int y) {
+        return (int) Math.floor(CameraPointerCapture.guiY(y, frame.displayHeight(), frame.scaledHeight()));
     }
 
     private static boolean wheelZoom(CameraSettings.Navigation.WheelZoom policy) {
@@ -233,13 +270,16 @@ final class CameraInputState {
     }
 
     void cancel() {
+        CameraOverlay recipient = overlay;
         pointer.cancel();
         finish();
         CameraHud.cancel();
+        if (recipient != null) recipient.cancel();
     }
 
     private void finish() {
         pointer.finish();
+        overlay = null;
         navigating = 0;
     }
 

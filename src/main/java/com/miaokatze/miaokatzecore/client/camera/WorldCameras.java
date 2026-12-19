@@ -100,6 +100,11 @@ public final class WorldCameras {
             return CameraControls.NONE;
         }
 
+        /** Optional lease-local input surface, stable for the lifetime of its capture. */
+        default CameraOverlay overlay() {
+            return null;
+        }
+
         /** Opt-in short rotation-button click, after capture ends; coordinates are bottom-left framebuffer pixels. */
         default void rotationClick(int button, int displayX, int displayY) {}
 

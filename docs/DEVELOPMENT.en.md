@@ -33,6 +33,8 @@ Clients using `WorldCameras.tryActivate` can pair an owner ID such as `mod:mode`
 
 Clients polling a key can call `WorldCameraHooks.enterFromKey(lease)` after acquiring a lease on a press edge and `exitFromKey(lease)` on a deliberate exit. Use `tryAcquire` and `lease.close()` for other paths. The return releases ownership immediately. Gate custom input with `transitioning(ownerId)` and check `frame.pickReady()` before world picking.
 
+In orthographic views the wheel passes the displayed frame and bottom-left pixel coordinates to `CameraControls.zoomAt`, which defaults to `zoom`. Use `OrthographicMove.zoom` to preserve the cursor ray or `frame` to change the composition. Restart from the last displayed pose, accumulating wheel input against `targetScale()`. Sample pose and scale at the same time. Use `CardinalHeading` to stabilize arrow keys near diagonals and `RayInterval.horizontalDistance` to intersect a work plane on the visible ray.
+
 ## Modules
 
 - **Rendering & FX**: `api.fx.RisingTrails`, `client.fx.RuneRenderer`, `client.fx.VoxelGeometry`, `client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`, `client.itemfx.AtlasGlintRenderer`, `client.preview.{PreviewRenderScope,ModelRendererMesh}`

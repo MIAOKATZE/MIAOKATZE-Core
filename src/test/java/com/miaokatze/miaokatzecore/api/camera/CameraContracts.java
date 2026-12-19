@@ -14,6 +14,7 @@ public final class CameraContracts {
         intersections();
         invalidNumbers();
         motion();
+        navigation();
         System.out.println("CameraContracts: PASS (projection, intersections, validation, zoom, angles)");
     }
 
@@ -198,6 +199,63 @@ public final class CameraContracts {
         near(90, angle.sample(50), "positive half-turn tie");
         angle.transitionTo(45, 50, 0);
         near(45, angle.sample(50), "zero duration snaps");
+    }
+
+    private static void navigation() {
+        long start = Long.MAX_VALUE - 80;
+        for (int yaw = -315; yaw <= 360; yaw += 45) {
+            CardinalHeading heading = new CardinalHeading(7);
+            double initial = heading.update(yaw);
+            near(initial, heading.update(yaw + 360), "heading wraps");
+            near(initial, heading.update(initial - 51), "small movement keeps direction");
+            near((initial + 270) % 360, heading.update(initial - 53), "intentional turn changes direction");
+            for (double pitch : new double[] { 15, 35.264, 89.9, 90 }) {
+                CameraBasis basis = new CameraBasis(new CameraPose(15, -23, 42, yaw, pitch));
+                OrthographicProjection original = OrthographicProjection.scaled(853, 481, 10, 256);
+                for (double scale : new double[] { .4, 4, 10, 14, 128 }) {
+                    for (double x : new double[] { -.999, -.4, 0, .7, .999 }) {
+                        double y = -.69;
+                        CameraRay ray = basis.ray(original, x, y);
+                        OrthographicMove move = OrthographicMove.zoom(basis, original, x, y, 10, scale, start, 140);
+                        for (int t = 0; t <= 140; t += 7) {
+                            CameraBasis next = new CameraBasis(move.pose(start + t));
+                            OrthographicProjection view = OrthographicProjection
+                                .scaled(853, 481, move.scale(start + t), 256);
+                            for (double d : new double[] { 12, 210, 440 }) {
+                                ProjectedPoint result = next.project(
+                                    view,
+                                    ray.originX() + d * ray.directionX(),
+                                    ray.originY() + d * ray.directionY(),
+                                    ray.originZ() + d * ray.directionZ());
+                                near(x, result.ndcX(), "cursor x");
+                                near(y, result.ndcY(), "cursor y");
+                            }
+                        }
+                        near(scale, move.scale(start + 140), "exact end");
+                    }
+                }
+            }
+        }
+        OrthographicMove turn = OrthographicMove
+            .frame(new CameraPose(12, 0, 7, 350, 90), 12, new CameraPose(24, 2, 3, 10, 30), 3, start, 220);
+        near(
+            360,
+            turn.pose(start + 110)
+                .yawDegrees(),
+            "short turn at wrap");
+        near(6, turn.scale(start + 110), "log zoom");
+        near(
+            18,
+            turn.pose(start + 110)
+                .anchorX(),
+            "continuous framing");
+        RayInterval ray = new RayInterval(new CameraRay(4, 20, 6, 0, -1, 0), 2, 10);
+        near(10, ray.horizontalDistance(10), "plane boundary");
+        check(Double.isNaN(ray.horizontalDistance(9)), "outside interval");
+        check(
+            Double.isNaN(new RayInterval(new CameraRay(4, 20, 6, 1, 0, 0), 2, 10).horizontalDistance(20)),
+            "ambiguous plane");
+        expect(() -> new CardinalHeading(45));
     }
 
     private static void expect(Runnable action) {

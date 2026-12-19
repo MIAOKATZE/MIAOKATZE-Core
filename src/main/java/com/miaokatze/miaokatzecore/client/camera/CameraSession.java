@@ -71,6 +71,11 @@ final class CameraSession {
             }
 
             @Override
+            public void zoomAt(double factor, CameraFrame frame, int pixelX, int pixelY) {
+                if (owner == sampledOwner && matches(frame, mc)) delegate.zoomAt(factor, frame, pixelX, pixelY);
+            }
+
+            @Override
             public void resetView() {
                 delegate.resetView();
             }

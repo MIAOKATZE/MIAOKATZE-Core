@@ -20,6 +20,11 @@ public interface CameraControls {
 
     default void zoom(double factor) {}
 
+    /** Wheel gesture at a bottom-left framebuffer pixel. Older consumers still zoom about the center. */
+    default void zoomAt(double factor, CameraFrame frame, int pixelX, int pixelY) {
+        zoom(factor);
+    }
+
     default void resetView() {}
 
     default void requestSlice(HeightSlice slice) {}

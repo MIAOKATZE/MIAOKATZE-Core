@@ -174,7 +174,7 @@ final class CameraInputState {
                     settings.navigation()
                         .maxScale(),
                     current * CameraWheel.factor(wheel, navigation, UNIT_WHEEL)));
-            controls.zoom(target / current);
+            controls.zoomAt(target / current, frame, eventX, eventY);
             return true;
         }
         return false;

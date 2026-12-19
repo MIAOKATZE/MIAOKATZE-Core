@@ -30,6 +30,12 @@ public final class RayInterval {
         return maxDistance;
     }
 
+    /** Distance to a unique horizontal hit inside this interval. A parallel ray has no unique hit. */
+    public double horizontalDistance(double y) {
+        return ray.directionY() == 0 ? Double.NaN
+            : CameraIntersections.plane(ray, 0, 1, 0, y, minDistance, maxDistance);
+    }
+
     /**
      * Clips only distances; never moves the ray origin or invents a hit/face on a clipping plane.
      * Continuous boundary distances remain available for real outward-facing cap surfaces.

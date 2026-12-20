@@ -39,6 +39,8 @@ python -B -X utf8 -m unittest discover -s tools/tests
 
 只有面板和内置 HUD 均未命中时，Core 才会在导航前询问 `CameraOverlay.worldGesture(button)`。只接管所需按钮并复用同一捕获与取消流程，滚轮仍归相机。
 
+拖动时每个轴使用一个 `BoxFaceSnap`，传入按下时冻结的移动与固定半开包围盒。网格间距传 0 时只吸附相邻面。
+
 ## 模块速览
 
 - **渲染与特效**：`api.fx.RisingTrails`、`client.fx.RuneRenderer`、`client.fx.VoxelGeometry`、`client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`、`client.itemfx.AtlasGlintRenderer`、`client.preview.{PreviewRenderScope,ModelRendererMesh}`

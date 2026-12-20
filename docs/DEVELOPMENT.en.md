@@ -39,6 +39,8 @@ A camera can return a stable `CameraOverlay` from `WorldCameras.Source.overlay()
 
 After both HUDs decline a press, Core checks `CameraOverlay.worldGesture(button)` before navigation. Claim only the required buttons. Handles use the same capture and cancellation rules, and scrolling stays with the camera.
 
+Use one `BoxFaceSnap` per drag axis with the original moving and fixed half-open bounds. Pass zero grid spacing to snap only to touching faces.
+
 ## Modules
 
 - **Rendering & FX**: `api.fx.RisingTrails`, `client.fx.RuneRenderer`, `client.fx.VoxelGeometry`, `client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`, `client.itemfx.AtlasGlintRenderer`, `client.preview.{PreviewRenderScope,ModelRendererMesh}`

@@ -37,6 +37,8 @@ In orthographic views the wheel passes the displayed frame and bottom-left pixel
 
 A camera can return a stable `CameraOverlay` from `WorldCameras.Source.overlay()`. Draw and hit-test in the same GUI pixels. Core captures a press before Forge and calls release after capture ends. Focus loss, HUD hiding and revocation cancel the gesture. Use `FloatingDock` for dragging, snapping and resize, passing the optional `MinimapBounds.sample` rectangle to layout to avoid JourneyMap.
 
+After both HUDs decline a press, Core checks `CameraOverlay.worldGesture(button)` before navigation. Claim only the required buttons. Handles use the same capture and cancellation rules, and scrolling stays with the camera.
+
 ## Modules
 
 - **Rendering & FX**: `api.fx.RisingTrails`, `client.fx.RuneRenderer`, `client.fx.VoxelGeometry`, `client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`, `client.itemfx.AtlasGlintRenderer`, `client.preview.{PreviewRenderScope,ModelRendererMesh}`

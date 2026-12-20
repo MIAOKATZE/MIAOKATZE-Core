@@ -13,6 +13,11 @@ public interface CameraOverlay {
     /** Include inactive controls and panel padding in the hit area. */
     boolean contains(int x, int y);
 
+    /** Optional world handle below both HUDs and above navigation. Only queried for new presses. */
+    default CameraOverlay worldGesture(int button) {
+        return null;
+    }
+
     default void press(int x, int y, int button) {}
 
     default void drag(int x, int y) {}

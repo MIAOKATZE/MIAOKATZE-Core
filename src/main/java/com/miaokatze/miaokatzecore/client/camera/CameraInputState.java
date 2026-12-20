@@ -158,11 +158,7 @@ final class CameraInputState {
                 int x = guiX(frame, eventX), y = guiY(frame, eventY);
                 if (surface.contains(x, y)) {
                     if (eventButton >= 0 && pressed) {
-                        capture(session, frame, mc, eventButton, 0, eventX, eventY);
-                        if (pointer.button() == eventButton) {
-                            overlay = surface;
-                            surface.press(x, y, eventButton);
-                        }
+                        captureSurface(mc, session, frame, surface, eventButton, eventX, eventY);
                     } else surface.scroll(x, y, wheel);
                     return true;
                 }
@@ -172,6 +168,14 @@ final class CameraInputState {
         if (hit) {
             if (eventButton >= 0 && pressed) capture(session, frame, mc, eventButton, 0, eventX, eventY);
             return true;
+        }
+        if (pressed && eventButton >= 0 && !mc.gameSettings.hideGUI) {
+            CameraOverlay surface = session.owner().source.overlay();
+            CameraOverlay handle = surface == null ? null : surface.worldGesture(eventButton);
+            if (handle != null && handle.contains(guiX(frame, eventX), guiY(frame, eventY))) {
+                captureSurface(mc, session, frame, handle, eventButton, eventX, eventY);
+                return true;
+            }
         }
         CameraSettings.Navigation navigation = settings.navigation();
         if (pressed && eventButton >= 0
@@ -207,6 +211,15 @@ final class CameraInputState {
             return true;
         }
         return false;
+    }
+
+    private void captureSurface(Minecraft mc, CameraSession session, CameraFrame frame, CameraOverlay surface,
+        int button, int x, int y) {
+        capture(session, frame, mc, button, 0, x, y);
+        if (pointer.button() == button) {
+            overlay = surface;
+            surface.press(guiX(frame, x), guiY(frame, y), button);
+        }
     }
 
     private static int guiX(CameraFrame frame, int x) {

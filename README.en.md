@@ -26,11 +26,11 @@ On GTSR’s TCDS Flow Terminal, a gold dot-matrix display shows the dense steam 
 
 ## Downloads and development
 
-[Core v1.0.17](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/tag/v1.0.17) · [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [Mod family Wiki](https://miaokatze.com/en/wiki)
+[Core v1.0.18](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/tag/v1.0.18) · [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [Mod family Wiki](https://miaokatze.com/en/wiki)
 
 **GTNH 2.9.0–2.9.3** (primarily tested on 2.9.3) · Minecraft 1.7.10 · Forge 10.13.4.1614 · Java 8+
 
-Client and server JAR: `miaokatzecore-v1.0.17.jar`. Required mods: GregTech, GTNHLib and ModularUI 2.
+Client and server JAR: `miaokatzecore-v1.0.18.jar`. Required mods: GregTech, GTNHLib and ModularUI 2.
 
 Core also supports recipe registration, BetterQuesting preflight checks and Testlab.
 

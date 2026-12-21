@@ -3,30 +3,19 @@ package com.miaokatze.miaokatzecore.client.camera.hud;
 
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 
-import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
-import net.minecraft.client.renderer.RenderBlocks;
-import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.IWorldAccess;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
-import net.minecraftforge.client.ForgeHooksClient;
-import net.minecraftforge.client.MinecraftForgeClient;
-
-import org.lwjgl.opengl.GL11;
-
-import com.miaokatze.miaokatzecore.client.miaovisonlite.MiaoVisonLiteDisplayList;
-import com.miaokatze.miaokatzecore.client.miaovisonlite.MiaoVisonLiteRenderScope;
 
 /**
  * A bounded second view of loaded client sections. No second RenderGlobal, camera swap or chunk requests.
@@ -37,6 +26,7 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
     private final Map<Long, Section> sections = new HashMap<>();
     private final PriorityQueue<Section> pending = new PriorityQueue<>(Comparator.comparingDouble(s -> s.priority));
     private final Set<Section> drawable = new LinkedHashSet<>();
+    private final Set<Section> unloaded = new LinkedHashSet<>();
     private WorldClient world;
     private int cx, cy, cz, range;
     private int failed;
@@ -84,16 +74,10 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
         return true;
     }
 
-    // An orthographic section projects to the centre plus the support of the three half axes.
-    // Keep a block of guard space for models that extend beyond the unit cube.
     void viewport(double x, double y, double z, double halfX, double halfY, double yaw, double pitch, double ceiling) {
-        double c = Math.cos(yaw), s = Math.sin(yaw), t = Math.sin(pitch), r = Math.cos(pitch);
-        double horizontal = halfX + 9 * (Math.abs(c) + Math.abs(s));
-        double vertical = halfY + 9 * ((Math.abs(c) + Math.abs(s)) * t + r);
+        InsetFrustum view = new InsetFrustum(x, y, z, halfX, halfY, yaw, pitch, ceiling);
         for (Section section : sections.values()) {
-            double dx = section.x + 8 - x, dy = section.y + 8 - y, dz = section.z + 8 - z;
-            section.visible = section.y < ceiling && Math.abs(dx * c - dz * s) <= horizontal
-                && Math.abs((dx * s + dz * c) * t - dy * r) <= vertical;
+            section.visible = view.visible(section.x, section.y, section.z);
             if (section.visible && section.dirty && !section.queued) {
                 pending.add(section);
                 section.queued = true;
@@ -102,7 +86,7 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
     }
 
     boolean pending() {
-        return !pending.isEmpty();
+        return !pending.isEmpty() || !unloaded.isEmpty();
     }
 
     int loaded() {
@@ -117,6 +101,15 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
         long start = System.nanoTime();
         int work = 0;
         boolean changed = false;
+        // WorldClient reports an unloaded column with a full-height range update. Drop its old lists
+        // before submitting any view, including views where the section has only just become visible.
+        if (!unloaded.isEmpty()) {
+            for (Section section : unloaded) {
+                changed |= drawable.remove(section);
+                section.close();
+            }
+            unloaded.clear();
+        }
         while (!pending.isEmpty() && work < 3 && System.nanoTime() - start < 2_000_000L) {
             Section s = pending.remove();
             s.queued = false;
@@ -133,26 +126,25 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
             }
             // Light propagation and client render hints can repeatedly flag identical terrain.
             // Only inspect notified sections; include the one-block halo used by face culling and AO.
-            long next = s.revision(world, layer);
-            if (!s.recorded) newSections++;
-            else if (s.tileUpdate) tileChanges++;
-            else if (next != s.stamp) blockChanges++;
-            else if (s.nextLight != s.lightStamp) lightingChanges++;
-            else continue;
-            s.tileUpdate = false;
-            changed = true;
-            work++;
-            try (MiaoVisonLiteRenderScope ignored = MiaoVisonLiteRenderScope.enter()) {
-                s.compile(mc, world, layer);
-                s.stamp = next;
-                s.lightStamp = s.nextLight;
-                s.recorded = true;
+            if (s.mesh == null) s.mesh = new InsetSection(world, s.x >> 4, s.y >> 4, s.z >> 4);
+            try {
+                InsetSection.Update update = s.mesh.refresh(mc, layer);
+                if (update != InsetSection.Update.UNCHANGED) work++;
+                if (!s.mesh.changed()) continue;
+                changed = true;
+                update = s.mesh.lastUpdate();
+                if (update == InsetSection.Update.TILE) tileChanges++;
+                else if (update == InsetSection.Update.BLOCKS) blockChanges++;
+                else if (update == InsetSection.Update.LIGHT) lightingChanges++;
+                else newSections++;
             } catch (RuntimeException | LinkageError brokenRenderer) {
+                changed |= drawable.remove(s);
                 s.close();
+                work++;
                 if (failed++ == 0) org.apache.logging.log4j.LogManager.getLogger("WorldInset")
                     .warn("Unable to draw client section at {},{},{}", s.x, s.y, s.z, brokenRenderer);
             }
-            if (s.solid == null && s.translucent == null) drawable.remove(s);
+            if (s.mesh == null || !s.mesh.hasPass(0) && !s.mesh.hasPass(1)) drawable.remove(s);
             else drawable.add(s);
         }
         return changed;
@@ -163,15 +155,7 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
             .getTextureManager()
             .bindTexture(TextureMap.locationBlocksTexture);
         for (Section s : drawable) {
-            MiaoVisonLiteDisplayList list = pass == 0 ? s.solid : s.translucent;
-            if (list == null || !s.visible || s.y >= ceiling) continue;
-            GL11.glPushMatrix();
-            try {
-                GL11.glTranslated(s.x - x, s.y - y, s.z - z);
-                list.draw();
-            } finally {
-                GL11.glPopMatrix();
-            }
+            if (s.visible && s.y < ceiling) s.mesh.draw(x, y, z, pass);
         }
     }
 
@@ -179,8 +163,9 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
     public void close() {
         if (world != null) world.removeWorldAccess(this);
         world = null;
-        for (Section s : drawable) s.close();
+        for (Section s : sections.values()) s.close();
         drawable.clear();
+        unloaded.clear();
         sections.clear();
         pending.clear();
         failed = 0;
@@ -191,8 +176,10 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
         markBlockRangeForRenderUpdate(x, y, z, x, y, z);
         if (y >= 0 && y < 256) {
             Section s = sections.get(key(x >> 4, y >> 4, z >> 4));
-            if (s != null && world.getBlock(x, y, z)
-                .hasTileEntity(world.getBlockMetadata(x, y, z))) s.tileUpdate = true;
+            if (s != null && s.mesh != null
+                && world.getBlock(x, y, z)
+                    .hasTileEntity(world.getBlockMetadata(x, y, z)))
+                s.mesh.tileChanged();
         }
     }
 
@@ -204,16 +191,19 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
     @Override
     public void markBlockRangeForRenderUpdate(int x0, int y0, int z0, int x1, int y1, int z1) {
         for (int i = Math.max(cx - range, (x0 - 1) >> 4); i <= Math.min(cx + range, (x1 + 1) >> 4); i++)
-            for (int k = Math.max(cz - range, (z0 - 1) >> 4); k <= Math.min(cz + range, (z1 + 1) >> 4); k++)
+            for (int k = Math.max(cz - range, (z0 - 1) >> 4); k <= Math.min(cz + range, (z1 + 1) >> 4); k++) {
+                boolean gone = y0 <= 0 && y1 >= 255 && !world.getChunkFromChunkCoords(i, k).isChunkLoaded;
                 for (int j = Math.max(0, (y0 - 1) >> 4); j <= Math.min(15, (y1 + 1) >> 4); j++) {
                     Section s = sections.get(key(i, j, k));
                     if (s == null) continue;
                     s.dirty = true;
+                    if (gone && s.mesh != null) unloaded.add(s);
                     if (s.visible && !s.queued) {
                         s.queued = true;
                         pending.add(s);
                     }
                 }
+            }
     }
 
     @Override
@@ -251,41 +241,8 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
 
         final int x, y, z;
         double priority;
-        boolean dirty = true, visible, queued, recorded, tileUpdate;
-        long stamp, lightStamp, nextLight;
-
-        long revision(WorldClient world, ExtendedBlockStorage own) {
-            long value = 1;
-            nextLight = 1;
-            for (int dy = -1; dy <= 1; dy++) {
-                int row = (y >> 4) + dy;
-                if (row < 0 || row > 15) continue;
-                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-                    ExtendedBlockStorage blocks = dx == 0 && dy == 0 && dz == 0 ? own
-                        : world.getChunkFromChunkCoords((x >> 4) + dx, (z >> 4) + dz)
-                            .getBlockStorageArray()[row];
-                    if (blocks == null) {
-                        value = 31 * value;
-                        continue;
-                    }
-                    for (int j = dy < 0 ? 15 : 0; j < (dy > 0 ? 1 : 16); j++)
-                        for (int k = dz < 0 ? 15 : 0; k < (dz > 0 ? 1 : 16); k++)
-                            for (int i = dx < 0 ? 15 : 0; i < (dx > 0 ? 1 : 16); i++) {
-                                int id = Block.getIdFromBlock(blocks.getBlockByExtId(i, j, k));
-                                int meta = blocks.getExtBlockMetadata(i, j, k);
-                                int light = blocks.getBlocklightArray()
-                                    .get(i, j, k);
-                                if (blocks.getSkylightArray() != null) light |= blocks.getSkylightArray()
-                                    .get(i, j, k) << 4;
-                                value = 1000003L * value + (id * 65536L + meta);
-                                nextLight = 1000003L * nextLight + light;
-                            }
-                }
-            }
-            return value;
-        }
-
-        MiaoVisonLiteDisplayList solid, translucent;
+        boolean dirty = true, visible, queued;
+        InsetSection mesh;
 
         Section(int i, int j, int k) {
             x = i << 4;
@@ -293,99 +250,10 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
             z = k << 4;
         }
 
-        void compile(Minecraft mc, WorldClient world, ExtendedBlockStorage layer) {
-            MiaoVisonLiteDisplayList first = compilePass(mc, world, layer, 0);
-            try {
-                MiaoVisonLiteDisplayList second = compilePass(mc, world, layer, 1);
-                close();
-                solid = first;
-                translucent = second;
-            } catch (RuntimeException | Error failure) {
-                if (first != null) first.close();
-                throw failure;
-            }
-        }
-
-        private MiaoVisonLiteDisplayList compilePass(Minecraft mc, WorldClient world, ExtendedBlockStorage layer,
-            int pass) {
-            MiaoVisonLiteDisplayList mesh = null;
-            Tessellator tess = null;
-            MiaoVisonLiteRenderScope.ClientTessState caller;
-            try {
-                caller = new MiaoVisonLiteRenderScope.ClientTessState(Tessellator.instance);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException("Cannot isolate inset terrain tessellation", failure);
-            }
-            Map<Block, double[]> original = new IdentityHashMap<>();
-            RenderBlocks renderer = new RenderBlocks(world);
-            int oldPass = MinecraftForgeClient.getRenderPass();
-            boolean rendered = false, retained = false;
-            try {
-                mc.getTextureManager()
-                    .bindTexture(TextureMap.locationBlocksTexture);
-                ForgeHooksClient.setRenderPass(pass);
-                for (int ly = 0; ly < 16; ly++) {
-                    for (int lz = 0; lz < 16; lz++) {
-                        for (int lx = 0; lx < 16; lx++) {
-                            Block block = layer.getBlockByExtId(lx, ly, lz);
-                            int bx = x + lx, by = y + ly, bz = z + lz;
-                            if (block.isAir(world, bx, by, bz) || block.getRenderType() < 0
-                                || !block.canRenderInPass(pass)) continue;
-                            if (tess == null) {
-                                mesh = MiaoVisonLiteDisplayList.allocate();
-                                if (mesh == null)
-                                    throw new IllegalStateException("Inset terrain display list unavailable");
-                                mesh.begin();
-                                // Angelica selects the capture tessellator when it opens this list.
-                                tess = Tessellator.instance;
-                                tess.startDrawingQuads();
-                                tess.setTranslation(-x, -y, -z);
-                            }
-                            original.computeIfAbsent(
-                                block,
-                                value -> new double[] { value.getBlockBoundsMinX(), value.getBlockBoundsMinY(),
-                                    value.getBlockBoundsMinZ(), value.getBlockBoundsMaxX(), value.getBlockBoundsMaxY(),
-                                    value.getBlockBoundsMaxZ() });
-                            rendered |= renderer.renderBlockByRenderType(block, bx, by, bz);
-                        }
-                    }
-                }
-                if (tess != null) {
-                    tess.draw();
-                    mesh.finish();
-                }
-                retained = rendered;
-                return retained ? mesh : null;
-            } finally {
-                try {
-                    if (mesh != null && !retained) mesh.close();
-                } finally {
-                    ForgeHooksClient.setRenderPass(oldPass);
-                    original.forEach((block, b) -> {
-                        block.setBlockBounds(
-                            (float) b[0],
-                            (float) b[1],
-                            (float) b[2],
-                            (float) b[3],
-                            (float) b[4],
-                            (float) b[5]);
-                        MiaoVisonLiteRenderScope.releaseNativeContext(block);
-                    });
-                    try {
-                        caller.restore();
-                    } catch (IllegalAccessException failure) {
-                        throw new IllegalStateException("Cannot restore inset terrain tessellation", failure);
-                    }
-                }
-            }
-        }
-
         @Override
         public void close() {
-            if (solid != null) solid.close();
-            if (translucent != null) translucent.close();
-            solid = translucent = null;
-            recorded = false;
+            if (mesh != null) mesh.close();
+            mesh = null;
         }
     }
 }

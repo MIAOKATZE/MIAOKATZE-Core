@@ -3,12 +3,18 @@
 
 package com.miaokatze.miaokatzecore.client.camera.hud;
 
+import java.util.function.Predicate;
+
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.settings.GameSettings;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.util.MovementInput;
 
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
 
 import com.miaokatze.miaokatzecore.client.camera.CameraOverlay;
+import com.miaokatze.miaokatzecore.client.camera.internal.HudSprintBinding;
 
 /** Transparent first-person controls. Vanilla owns grabbing, key reset and GUI event dispatch. */
 public abstract class HudPointerScreen extends GuiScreen {
@@ -39,6 +45,7 @@ public abstract class HudPointerScreen extends GuiScreen {
 
     private CameraOverlay captured;
     private int held = -1;
+    private ExtendedKeys extended;
 
     protected abstract CameraOverlay overlayAt(int x, int y);
 
@@ -59,14 +66,80 @@ public abstract class HudPointerScreen extends GuiScreen {
         return false;
     }
 
-    public final void movement(net.minecraft.util.MovementInput movement) {
-        if (!walkWithPointer() || !pointerFocused() || mc.currentScreen != this) return;
-        net.minecraft.client.settings.GameSettings keys = mc.gameSettings;
+    /** In addition to walkWithPointer, opt into rebound jump, sneak and vanilla sprint controls. */
+    protected boolean extendedMovement() {
+        return false;
+    }
+
+    private void releaseMovement() {
+        if (extended != null) {
+            extended.release();
+            extended = null;
+        }
+    }
+
+    public final void movement(MovementInput movement) {
+        if (!walkWithPointer() || !pointerFocused() || mc.currentScreen != this) {
+            releaseMovement();
+            return;
+        }
+        GameSettings keys = mc.gameSettings;
+        if (extendedMovement()) {
+            if (extended == null) extended = new ExtendedKeys();
+            extended.sample(movement, keys, GameSettings::isKeyDown);
+            return;
+        }
+        releaseMovement();
         movement.moveForward = held(keys.keyBindForward) - held(keys.keyBindBack);
         movement.moveStrafe = held(keys.keyBindLeft) - held(keys.keyBindRight);
     }
 
-    private static int held(net.minecraft.client.settings.KeyBinding key) {
+    /** Only the opt-in HUD path owns these samples; no gameplay press events are synthesized. */
+    static final class ExtendedKeys {
+
+        private MovementInput sampled;
+        private HudSprintBinding sprint;
+
+        void sample(MovementInput input, GameSettings keys, Predicate<KeyBinding> down) {
+            sampled = input;
+            input.jump = down.test(keys.keyBindJump);
+            input.sneak = down.test(keys.keyBindSneak);
+            float speed = input.sneak ? .3f : 1f;
+            input.moveForward = speed * axis(down, keys.keyBindForward, keys.keyBindBack);
+            input.moveStrafe = speed * axis(down, keys.keyBindLeft, keys.keyBindRight);
+
+            // EntityPlayerSP already owns sprint eligibility and cancellation. Feed only its held binding;
+            // setting an entity flag or calling KeyBinding.onTick here would bypass vanilla or create a press.
+            KeyBinding binding = keys.keyBindSprint;
+            HudSprintBinding target = binding instanceof HudSprintBinding ? (HudSprintBinding) binding : null;
+            int code = binding.getKeyCode();
+            boolean wanted = target != null && target.miaokatze$isMappedSprint(code) && down.test(binding);
+            if (sprint != null && (sprint != target || !wanted)) releaseSprint();
+            if (wanted && !binding.getIsKeyPressed() && target.miaokatze$pressSprint(code)) sprint = target;
+        }
+
+        void release() {
+            if (sampled != null) {
+                sampled.moveForward = sampled.moveStrafe = 0;
+                sampled.jump = sampled.sneak = false;
+                sampled = null;
+            }
+            releaseSprint();
+        }
+
+        private void releaseSprint() {
+            if (sprint != null) {
+                sprint.miaokatze$releaseSprint();
+                sprint = null;
+            }
+        }
+
+        private static int axis(Predicate<KeyBinding> down, KeyBinding positive, KeyBinding negative) {
+            return (down.test(positive) ? 1 : 0) - (down.test(negative) ? 1 : 0);
+        }
+    }
+
+    private static int held(KeyBinding key) {
         int code = key.getKeyCode();
         return code > 0 && code < org.lwjgl.input.Keyboard.KEYBOARD_SIZE && org.lwjgl.input.Keyboard.isKeyDown(code) ? 1
             : 0;
@@ -78,6 +151,9 @@ public abstract class HudPointerScreen extends GuiScreen {
 
     @Override
     public void updateScreen() {
+        if (extended != null
+            && (!pointerFocused() || mc.currentScreen != this || !walkWithPointer() || !extendedMovement()))
+            releaseMovement();
         if (captured != null && (!pointerFocused() || mc.currentScreen != this)) cancelGesture();
     }
 
@@ -88,6 +164,7 @@ public abstract class HudPointerScreen extends GuiScreen {
 
     @Override
     public void onGuiClosed() {
+        releaseMovement();
         cancelGesture();
     }
 

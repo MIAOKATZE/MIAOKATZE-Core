@@ -204,7 +204,7 @@ public final class WorldInset implements AutoCloseable {
             net.minecraft.util.Vec3 sky = mc.theWorld.getSkyColor(mc.thePlayer, partial);
             GL11.glClearColor((float) sky.xCoord, (float) sky.yCoord, (float) sky.zCoord, 1);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
-            SceneInset.orthographic(halfX, halfY, Math.max(256, halfX * 4), yaw, pitch);
+            SceneInset.orthographic(halfX, halfY, InsetFrustum.viewDepth(halfX), yaw, pitch);
             if (Double.isFinite(ceiling)) {
                 plane.clear();
                 plane.put(0)

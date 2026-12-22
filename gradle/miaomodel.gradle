@@ -14,7 +14,8 @@ class MiaoPack {
     static void safe(Path path) {
         for (Path p = path; p != null; p = p.parent) {
             check(!Files.isSymbolicLink(p) && (!Files.exists(p, LinkOption.NOFOLLOW_LINKS) ||
-                p.toRealPath() == p), "link or alias: $p")
+                (!Files.getAttribute(p, 'basic:isOther', LinkOption.NOFOLLOW_LINKS) && p.toRealPath() == p)),
+                "link or alias: $p")
         }
     }
 
@@ -36,17 +37,19 @@ class MiaoPack {
             stream.forEach { Path file ->
                 if (file == root) return
                 String rel = root.relativize(file).toString().replace(File.separator, '/')
-                check(!Files.isSymbolicLink(file) && file.toRealPath() == file, "link: $file")
+                check(!Files.isSymbolicLink(file) && !Files.getAttribute(file, 'basic:isOther', LinkOption.NOFOLLOW_LINKS)
+                    && file.toRealPath() == file, "link: $file")
                 if (installed && rel == 'manifest.json') return
                 String group = rel.tokenize('/').first()
-                check(names.contains(group) && rel.indexOf(92) < 0 && seen.add(rel.toLowerCase(Locale.ROOT)),
-                    "unexpected or duplicate path: $rel")
+                check(names.contains(group) && rel.indexOf(92) < 0, "unexpected path: $rel")
                 if (Files.isDirectory(file)) return
                 check(Files.isRegularFile(file) && rel ==~ /.+\/(.+)\.(bin|json|gz|mfd|png|mtl|rigmesh|gcjb|weaponmesh)/,
                     "unsupported resource: $rel")
                 long size = Files.size(file)
                 check(size > 0, "empty resource: $rel")
-                groups[group] << [path: rel.substring(group.length()+1), sha256: digest(file), bytes: size]
+                String resource = rel.substring(group.length()+1)
+                check(seen.add(resource.toLowerCase(Locale.ROOT)), "duplicate resource: $rel")
+                groups[group] << [path: resource, sha256: digest(file), bytes: size]
             }
         }
         groups.each { name, rows ->
@@ -95,9 +98,10 @@ class MiaoPack {
         try {
             (changes + ['manifest.json']).each { rel ->
                 Path dest = root.resolve(rel)
-                if (Files.exists(dest)) {
+                if (before.containsKey(rel) || (rel == 'manifest.json' && before)) {
                     Path old = backup.resolve(rel)
                     Files.createDirectories(old.parent)
+                    check(Files.isRegularFile(dest, LinkOption.NOFOLLOW_LINKS), "destination changed: $dest")
                     Files.move(dest, old)
                     saved << rel
                 }
@@ -131,15 +135,24 @@ def build = layout.buildDirectory.get().asFile.toPath().toAbsolutePath().normali
 def base = projectDir.toPath().toAbsolutePath().normalize()
 def source = build.resolve('miaomodel/candidate')
 def output = source.parent.resolve('manifest.json')
+def modelSource = file(providers.gradleProperty('miaomodel.sourceDir').getOrElse('model')).toPath().normalize()
+def sourceDirs = project.ext.has('miaoSourceDirs') ? project.ext.miaoSourceDirs : null
 MiaoPack.check(mode in ['pack','dev','rebuild'], "invalid mode: $mode")
 MiaoPack.check(ns ==~ /[a-z0-9_-]+/ && names && names.every { it ==~ /[a-z0-9_-]+/ } &&
     names.toSet().size() == names.size(), 'invalid namespace or groups')
 
+// Protect the destination before a Sync task can clean the candidate directory.
+MiaoPack.check(!pack.startsWith(build) && !build.startsWith(pack), "overlapping build and model pack: $pack")
+tasks.register('verifyBaseModelPack') {
+    group = 'miaomodel'
+    doLast { MiaoPack.validate(pack, ns, version, names) }
+}
 def update = tasks.register('updateModelPack') {
     group = 'miaomodel'
     dependsOn 'prepareModelPack'
     doLast {
-        def protectedPaths = [build] + ['src','build','.git','.gradle','gradle'].collect { base.resolve(it) }
+        def protectedPaths = [modelSource] + ['src','build','.git','.gradle','gradle','tools','plan','model'].collect { base.resolve(it) }
+        if (sourceDirs != null) protectedPaths.addAll(sourceDirs.get().collect { it.toPath().toAbsolutePath().normalize() })
         MiaoPack.check(!base.startsWith(pack) && !protectedPaths.any { pack.startsWith(it) || it.startsWith(pack) },
             "unsafe destination: $pack")
         def groups = MiaoPack.scan(source, names, false)

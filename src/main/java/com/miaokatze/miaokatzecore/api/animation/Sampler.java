@@ -13,11 +13,22 @@ public strictfp final class Sampler {
     private Sampler() {}
 
     public static SampledFrame sample(AnimationV1.Document document, long localTimeMs) {
-        if (document == null) throw new IllegalArgumentException("document");
-        long time = Math.max(0, Math.min(document.durationMs, localTimeMs));
+        long time = clamp(document, localTimeMs);
         Map<String, Double> values = new LinkedHashMap<String, Double>();
         for (AnimationV1.Track track : document.tracks) values.put(track.id, value(track, time));
         return new SampledFrame(document, time, values);
+    }
+
+    /** Read one track by document order without constructing a frame or boxing scalar values. */
+    public static double sampleTrack(AnimationV1.Document document, int trackIndex, long localTimeMs) {
+        long time = clamp(document, localTimeMs);
+        if (trackIndex < 0 || trackIndex >= document.tracks.size()) throw new IllegalArgumentException("trackIndex");
+        return value(document.tracks.get(trackIndex), time);
+    }
+
+    private static long clamp(AnimationV1.Document document, long localTimeMs) {
+        if (document == null) throw new IllegalArgumentException("document");
+        return Math.max(0, Math.min(document.durationMs, localTimeMs));
     }
 
     private static double value(AnimationV1.Track track, long time) {

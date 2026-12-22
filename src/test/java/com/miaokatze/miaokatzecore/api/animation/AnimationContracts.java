@@ -107,6 +107,10 @@ public final class AnimationContracts {
                     }
                 }
                 SampledFrame frame = Sampler.sample(doc, requested);
+                check(
+                    Double.doubleToRawLongBits(Sampler.sampleTrack(doc, 0, requested))
+                        == Double.doubleToRawLongBits(frame.value("alpha")),
+                    "single track bit parity");
                 check(Math.abs(expected - frame.value("alpha")) < 1e-14, "independent interpolation oracle");
                 check(frame.sampledFrom(doc) && frame.localTimeMs == t, "exact definition and clamp");
                 check(frame.valuesByTrack.equals(Sampler.sample(doc, requested).valuesByTrack), "repeat deterministic");
@@ -120,6 +124,11 @@ public final class AnimationContracts {
                 "logical ID is not exact definition");
         }
         AnimationV1.Document doc = fixture();
+        expect(IllegalArgumentException.class, () -> Sampler.sampleTrack(null, 0, 0));
+        expect(IllegalArgumentException.class, () -> Sampler.sampleTrack(doc, -1, 0));
+        expect(IllegalArgumentException.class, () -> Sampler.sampleTrack(doc, 1, 0));
+        check(Sampler.sampleTrack(doc, 0, Long.MIN_VALUE) == 0, "track minimum");
+        check(Sampler.sampleTrack(doc, 0, Long.MAX_VALUE) == 1, "track maximum");
         check(
             Sampler.sample(doc, Long.MIN_VALUE)
                 .value("alpha") == 0,

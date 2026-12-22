@@ -69,4 +69,29 @@ class ModelCacheTest {
         assertEquals(1, assertThrows(IllegalStateException.class, cache::clear).getSuppressed().length);
         assertEquals(0, cache.size());
     }
+
+    @Test
+    void pinsOccupyOnlyLoadedSlotsAndNeverEvictTheNewBorrow() {
+        for (int pins : new int[] { 0, 1, 2, 16 }) {
+            List<Integer> released = new ArrayList<>();
+            ModelCache<Integer, Integer> cache = new ModelCache<>(16, released::add, value -> value < pins);
+            for (int i = 0; i < 16; i++) cache.put(i, i);
+            assertTrue(released.isEmpty());
+            assertEquals(
+                16,
+                cache.getOrLoad(16, key -> key)
+                    .intValue());
+            assertEquals(16, cache.size());
+            assertEquals(
+                16,
+                cache.get(16)
+                    .intValue());
+            assertEquals(
+                pins % 16,
+                released.get(0)
+                    .intValue());
+            cache.clear();
+            assertEquals(17, new HashSet<>(released).size());
+        }
+    }
 }

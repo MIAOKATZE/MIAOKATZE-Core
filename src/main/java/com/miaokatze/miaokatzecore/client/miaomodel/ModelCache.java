@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -31,9 +32,20 @@ public final class ModelCache<K, V> {
     private final Set<Entry<V>> retired = new HashSet<>();
     private final int capacity;
     private final Consumer<V> release;
+    private final Predicate<V> pinned;
     private long generation;
 
     public ModelCache(int capacity, Consumer<V> release) {
+        this(capacity, release, value -> false);
+    }
+
+    /**
+     * Prefer keeping pinned values, without reserving unused slots. If all existing values are
+     * pinned, evict the oldest one. The new borrow always survives the insertion. The predicate
+     * runs only on overflow and must be side-effect free.
+     */
+    public ModelCache(int capacity, Consumer<V> release, Predicate<V> pinned) {
+        this.pinned = Objects.requireNonNull(pinned);
         if (capacity < 1) throw new IllegalArgumentException("capacity");
         this.capacity = capacity;
         this.release = Objects.requireNonNull(release);
@@ -143,12 +155,19 @@ public final class ModelCache<K, V> {
             previous.attempt = generation;
             return;
         }
+        K victim = previous == null && entries.size() == capacity ? victim() : null;
         entries.put(key, new Entry<>(value, generation));
         if (previous != null) retire(previous);
-        if (entries.size() > capacity) invalidate(
-            entries.keySet()
-                .iterator()
-                .next());
+        if (victim != null) invalidate(victim);
+    }
+
+    private K victim() {
+        K oldest = null;
+        for (Map.Entry<K, Entry<V>> entry : entries.entrySet()) {
+            if (oldest == null) oldest = entry.getKey();
+            if (!pinned.test(entry.getValue().value)) return entry.getKey();
+        }
+        return oldest;
     }
 
     public boolean invalidate(K key) {

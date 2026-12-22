@@ -50,9 +50,7 @@ class ModelCacheTest {
         ModelCache<Integer, String> cache = new ModelCache<>(1, released::add);
         cache.put(1, "old");
         cache.invalidateAll();
-        assertThrows(IOException.class, () -> cache.getOrLoad(1, key -> {
-            throw new IOException();
-        }));
+        assertThrows(IOException.class, () -> cache.getOrLoad(1, key -> { throw new IOException(); }));
         assertEquals("old", cache.getOrLoad(1, key -> fail()));
         assertTrue(released.isEmpty());
         cache.invalidateAll();
@@ -65,9 +63,7 @@ class ModelCacheTest {
 
     @Test
     void oneFaultyReleaseDoesNotLeakRemainingResources() {
-        ModelCache<Integer, Integer> cache = new ModelCache<>(2, value -> {
-            throw new IllegalStateException();
-        });
+        ModelCache<Integer, Integer> cache = new ModelCache<>(2, value -> { throw new IllegalStateException(); });
         cache.put(1, 1);
         cache.put(2, 2);
         assertEquals(1, assertThrows(IllegalStateException.class, cache::clear).getSuppressed().length);

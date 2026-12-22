@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.miaokatze.miaokatzecore.api.animation.runtime.FeatureAdmission;
+import com.miaokatze.miaokatzecore.api.animation.runtime.FrameBudget;
+import com.miaokatze.miaokatzecore.api.animation.runtime.FramePose;
 import com.miaokatze.miaokatzecore.api.animation.runtime.MetricWindow;
 import com.miaokatze.miaokatzecore.api.animation.runtime.QualityGovernor;
 import com.miaokatze.miaokatzecore.api.animation.runtime.ResourceLedger;
@@ -33,7 +35,48 @@ public final class RuntimeContracts {
         System.out.println("RuntimeContracts PASS (" + assertions + " assertions)");
     }
 
+    private static void frames() {
+        FramePose<String> pose = new FramePose<>();
+        check(pose.get(0, 0, 0) == null, "empty frame");
+        String value = pose.put(1, 2, 0, "pose");
+        check(pose.get(1, 2, -0.0) == null, "different time bits");
+        check(pose.get(1, 3, 0) == null, "revision changed");
+        check(pose.get(2, 2, 0) == null, "next frame");
+        check(pose.get(1, 2, 0) == value, "same pose across passes");
+        pose.clear();
+        check(pose.get(1, 2, 0) == null, "rebind");
+
+        for (int capacity : new int[] { 0, 1, 4 }) {
+            for (boolean backgroundFirst : new boolean[] { false, true }) {
+                FrameBudget budget = new FrameBudget(capacity);
+                int primary = 0;
+                int secondary = 0;
+                for (int frame = 1; frame <= 20; frame++) {
+                    budget.begin(frame);
+                    check(budget.used() == 0 && budget.deferred() == 0, "new frame");
+                    for (int i = 0; i < 10; i++) {
+                        budget.begin(frame);
+                        budget.begin(frame - 1);
+                        boolean background = (i < 5) == backgroundFirst;
+                        if (!budget.tryAcquire(background)) continue;
+                        if (background) secondary++;
+                        else primary++;
+                    }
+                    check(budget.used() == capacity && budget.deferred() == 10 - capacity, "bounded attempts");
+                }
+                if (capacity > 0) check(primary >= 10 && secondary >= 10, "both lanes progress");
+            }
+        }
+        FrameBudget main = new FrameBudget(4);
+        for (int i = 0; i < 4; i++) check(main.tryAcquire(false), "full foreground capacity");
+        check(!main.tryAcquire(true), "background denied");
+        main.begin(1);
+        for (int i = 0; i < 3; i++) check(main.tryAcquire(false), "three primary slots");
+        check(!main.tryAcquire(false) && main.tryAcquire(true), "one reserved slot");
+    }
+
     public static void run() throws Exception {
+        frames();
         generations();
         lifecycle();
         ledger();

@@ -274,6 +274,10 @@ public final class SliceMeshes {
             + sample;
     }
 
+    public static boolean fullTerrain() {
+        return !committed.enabled() && !displayTarget.enabled() && touched.isEmpty();
+    }
+
     public static long managerGeneration() {
         return managerGeneration;
     }
@@ -400,6 +404,8 @@ public final class SliceMeshes {
             if (!(output instanceof ChunkBuildOutput)) continue;
             if (output.render.isDisposed()) continue;
             changed = true;
+            com.miaokatze.miaokatzecore.client.camera.hud.InsetTerrain
+                .invalidate(output.render.getChunkX(), output.render.getChunkY(), output.render.getChunkZ());
             Snapshot stamp = ((SliceMeshOutput) output).core$getSliceSnapshot();
             if (!progress.acknowledge(output.render, stamp, output.buildTime >= lastSubmittedToken(output.render))
                 || stamp == null) continue;

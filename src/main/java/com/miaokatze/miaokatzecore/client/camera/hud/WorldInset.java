@@ -25,7 +25,7 @@ public final class WorldInset implements AutoCloseable {
 
     private final InsetTerrain terrain = new InsetTerrain();
     private final DoubleBuffer plane = BufferUtils.createDoubleBuffer(4);
-    private final int width, height;
+    private int width, height;
     private MiaoVisonLiteTarget target;
     private boolean listening, failed, changed, presented;
     private long last, frames, entityStamp, sampledTick = Long.MIN_VALUE;
@@ -33,7 +33,15 @@ public final class WorldInset implements AutoCloseable {
     private double cx, cy, cz, span, azimuth, elevation, cut;
 
     public WorldInset(int width, int height) {
+        resize(width, height);
+    }
+
+    /** Keep the world lease and resident geometry when the HUD or framebuffer changes size. */
+    public void resize(int width, int height) {
         if (width <= 0 || height <= 0 || width > 1024 || height > 1024) throw new IllegalArgumentException();
+        if (this.width == width && this.height == height) return;
+        changed = true;
+        presented = false;
         this.width = width;
         this.height = height;
     }
@@ -48,6 +56,14 @@ public final class WorldInset implements AutoCloseable {
 
     public int sections() {
         return terrain.loaded();
+    }
+
+    public int sharedSections() {
+        return terrain.sharedSections();
+    }
+
+    public long sharedDraws() {
+        return terrain.sharedDraws;
     }
 
     public int failedSections() {
@@ -131,6 +147,11 @@ public final class WorldInset implements AutoCloseable {
             terrain.viewport(x, y, z, halfX, halfY, yaw, pitch, ceiling);
             changed = true;
         }
+        boolean terrainUpdated = terrain.synchronize(!Double.isFinite(ceiling));
+        if (terrainUpdated) {
+            terrainChanges++;
+            changed = true;
+        }
         long tick = mc.theWorld.getTotalWorldTime();
         if (tick != sampledTick && (changed || now - last >= 100_000_000L)) {
             sampledTick = tick;
@@ -157,7 +178,7 @@ public final class WorldInset implements AutoCloseable {
             scope.useProgram(0);
             scope.cleanTextureUnits();
             if (terrain.pending() && terrain.advance(mc)) {
-                terrainChanges++;
+                if (!terrainUpdated) terrainChanges++;
                 changed = true;
             }
             // Coalesce streaming updates while the initial scene fills in. Never delay a camera gesture.
@@ -248,6 +269,13 @@ public final class WorldInset implements AutoCloseable {
         }
     }
 
+    private long presentations;
+
+    /** Successful screen submissions, including cached frames. */
+    public long presentations() {
+        return presentations;
+    }
+
     public void present(int x, int y, int w, int h) {
         if (!ready()) return;
         target.bindColorTexture();
@@ -261,6 +289,7 @@ public final class WorldInset implements AutoCloseable {
         t.addVertexWithUV(x + w, y, 0, 1, 1);
         t.addVertexWithUV(x, y, 0, 0, 1);
         t.draw();
+        presentations++;
         GL11.glEnable(GL11.GL_ALPHA_TEST);
         GL11.glEnable(GL11.GL_BLEND);
     }

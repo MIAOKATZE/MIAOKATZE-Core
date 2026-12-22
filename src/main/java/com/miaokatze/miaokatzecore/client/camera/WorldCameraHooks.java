@@ -408,7 +408,10 @@ public final class WorldCameraHooks {
             input.jump = input.sneak = false;
             return;
         }
-        CameraSettings s = inputSettings(Minecraft.getMinecraft());
+        Minecraft client = Minecraft.getMinecraft();
+        if (client.currentScreen instanceof com.miaokatze.miaokatzecore.client.camera.hud.HudPointerScreen)
+            ((com.miaokatze.miaokatzecore.client.camera.hud.HudPointerScreen) client.currentScreen).movement(input);
+        CameraSettings s = inputSettings(client);
         if (s == null || s.input()
             .movement() == WorldCameras.MovementPolicy.NONE) return;
         input.moveForward = input.moveStrafe = 0;

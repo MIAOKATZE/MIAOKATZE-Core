@@ -13,6 +13,30 @@ import com.miaokatze.miaokatzecore.client.camera.CameraOverlay;
 /** Transparent first-person controls. Vanilla owns grabbing, key reset and GUI event dispatch. */
 public abstract class HudPointerScreen extends GuiScreen {
 
+    private final java.nio.FloatBuffer model = org.lwjgl.BufferUtils.createFloatBuffer(16);
+    private final java.nio.FloatBuffer projection = org.lwjgl.BufferUtils.createFloatBuffer(16);
+    private final java.nio.IntBuffer viewport = org.lwjgl.BufferUtils.createIntBuffer(16);
+    private final java.nio.FloatBuffer near = org.lwjgl.BufferUtils.createFloatBuffer(4);
+    private final java.nio.FloatBuffer far = org.lwjgl.BufferUtils.createFloatBuffer(4);
+
+    /** Sample before entering a HUD or model-local transform. Includes view bobbing, dynamic FOV and roll. */
+    protected final com.miaokatze.miaokatzecore.api.camera.CameraRay pointerRay(double x, double y, double z) {
+        if (mc.currentScreen != this || !pointerFocused()) return null;
+        org.lwjgl.opengl.GL11.glGetFloat(org.lwjgl.opengl.GL11.GL_MODELVIEW_MATRIX, model);
+        org.lwjgl.opengl.GL11.glGetFloat(org.lwjgl.opengl.GL11.GL_PROJECTION_MATRIX, projection);
+        org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_VIEWPORT, viewport);
+        float px = Mouse.getX() + .5f, py = Mouse.getY() + .5f;
+        if (!org.lwjgl.util.glu.GLU.gluUnProject(px, py, 0, model, projection, viewport, near)
+            || !org.lwjgl.util.glu.GLU.gluUnProject(px, py, .9f, model, projection, viewport, far)) return null;
+        return new com.miaokatze.miaokatzecore.api.camera.CameraRay(
+            x + near.get(0),
+            y + near.get(1),
+            z + near.get(2),
+            far.get(0) - near.get(0),
+            far.get(1) - near.get(1),
+            far.get(2) - near.get(2));
+    }
+
     private CameraOverlay captured;
     private int held = -1;
 
@@ -28,6 +52,24 @@ public abstract class HudPointerScreen extends GuiScreen {
         captured = null;
         held = -1;
         if (old != null) old.cancel();
+    }
+
+    /** Opt into walking without releasing use, attack or inventory bindings to the world. */
+    protected boolean walkWithPointer() {
+        return false;
+    }
+
+    public final void movement(net.minecraft.util.MovementInput movement) {
+        if (!walkWithPointer() || !pointerFocused() || mc.currentScreen != this) return;
+        net.minecraft.client.settings.GameSettings keys = mc.gameSettings;
+        movement.moveForward = held(keys.keyBindForward) - held(keys.keyBindBack);
+        movement.moveStrafe = held(keys.keyBindLeft) - held(keys.keyBindRight);
+    }
+
+    private static int held(net.minecraft.client.settings.KeyBinding key) {
+        int code = key.getKeyCode();
+        return code > 0 && code < org.lwjgl.input.Keyboard.KEYBOARD_SIZE && org.lwjgl.input.Keyboard.isKeyDown(code) ? 1
+            : 0;
     }
 
     protected boolean pointerFocused() {

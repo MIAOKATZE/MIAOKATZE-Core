@@ -62,6 +62,11 @@ public final class CoreLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLo
         }
         if (getClass().getClassLoader()
             .getResource("com/gtnewhorizons/angelica/rendering/celeritas/AngelicaRenderSectionManager.class") != null) {
+            ClassLoader loader = getClass().getClassLoader();
+            if (insetSupported(loader)) {
+                mixins.add("camera.MixinInsetSource");
+                mixins.add("camera.MixinInsetDraw");
+            }
             mixins.addAll(
                 Arrays.asList(
                     "camera.slice.shader.MixinSliceShaderLoader",
@@ -89,6 +94,47 @@ public final class CoreLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLo
             }
         }
         return mixins;
+    }
+
+    private static boolean insetSupported(ClassLoader loader) {
+        String chunk = "org/embeddedt/embeddium/impl/render/chunk/";
+        String renderer = "com/gtnewhorizons/angelica/rendering/celeritas/AngelicaChunkRenderer";
+        if (loader.getResource("com/gtnewhorizons/angelica/rendering/culling/GpuTerrainCuller.class") == null
+            || !hasMethod(
+                loader,
+                chunk + "RenderSectionManager.class",
+                "getRenderSection",
+                "(III)L" + chunk + "RenderSection;")
+            || !hasMethod(loader, chunk + "RenderSectionManager.class", "onSectionRemoved", "(III)V")
+            || !hasMethod(loader, renderer + ".class", "getRenderView", "()Ljava/lang/Object;")) return false;
+        try (InputStream a = loader.getResourceAsStream(chunk + "RenderSectionManager.class");
+            InputStream b = loader.getResourceAsStream(renderer + ".class")) {
+            if (a == null || b == null) return false;
+            ClassNode manager = new ClassNode(), draw = new ClassNode();
+            new ClassReader(a)
+                .accept(manager, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            new ClassReader(b).accept(draw, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            boolean source = false, render = false, batch = false;
+            for (org.spongepowered.asm.lib.tree.FieldNode field : manager.fields) {
+                if ("chunkRenderer".equals(field.name) && ("L" + chunk + "ChunkRenderer;").equals(field.desc))
+                    source = true;
+            }
+            for (MethodNode method : draw.methods) {
+                if (!"render".equals(method.name) && !"getRegionBatch".equals(method.name)) continue;
+                for (org.spongepowered.asm.lib.tree.AbstractInsnNode op : method.instructions.toArray()) {
+                    if (!(op instanceof org.spongepowered.asm.lib.tree.FieldInsnNode)) continue;
+                    org.spongepowered.asm.lib.tree.FieldInsnNode field = (org.spongepowered.asm.lib.tree.FieldInsnNode) op;
+                    if (renderer.equals(field.owner) && "culler".equals(field.name)
+                        && "Lcom/gtnewhorizons/angelica/rendering/culling/GpuTerrainCuller;".equals(field.desc)) {
+                        render |= "render".equals(method.name);
+                        batch |= "getRegionBatch".equals(method.name);
+                    }
+                }
+            }
+            return source && render && batch;
+        } catch (IOException | IllegalArgumentException unsupported) {
+            return false;
+        }
     }
 
     public static boolean hasMethod(ClassLoader loader, String classResource, String methodName, String descriptor) {

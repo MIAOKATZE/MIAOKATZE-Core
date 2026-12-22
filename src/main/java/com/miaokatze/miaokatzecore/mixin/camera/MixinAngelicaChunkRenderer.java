@@ -17,6 +17,7 @@ public abstract class MixinAngelicaChunkRenderer {
 
     @Inject(method = "useBlockFaceCulling", at = @At("HEAD"), cancellable = true, remap = false)
     private void core$orthographicFaceCulling(CallbackInfoReturnable<Boolean> cir) {
-        if (WorldCameraHooks.skipCullFaceEnable()) cir.setReturnValue(false);
+        if (WorldCameraHooks.skipCullFaceEnable()
+            || com.miaokatze.miaokatzecore.client.camera.hud.InsetCamera.drawing()) cir.setReturnValue(false);
     }
 }

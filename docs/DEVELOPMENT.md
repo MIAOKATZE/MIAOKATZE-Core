@@ -41,6 +41,14 @@ python -B -X utf8 -m unittest discover -s tools/tests
 
 拖动时每个轴使用一个 `BoxFaceSnap`，传入按下时冻结的移动与固定半开包围盒。网格间距传 0 时只吸附相邻面。
 
+## 小窗相机与鼠标接管
+
+`client.camera.hud.WorldInset` 自动借用可用的 Angelica 地形。用物理像素调用 `resize`，折叠时暂停 `render` 和 `present`。展开后可继续贴出缓存画面。`sharedSections()` 统计当前借用的区段，`sharedDraws()` 统计完成两遍绘制的次数，`presentations()` 也计入缓存画面的贴图。换世界、重载资源或销毁窗口时调用 `close()`。
+
+自定义透视窗口可以在渲染线程使用 `InsetCamera.create()`。逐帧先调用 `begin(world)`，从近到远将可见区段坐标交给 `include(x,y,z)`。没有相机、返回 false 或区段缺失时使用原有 `InsetSection` 路径。保持自己的帧缓冲、投影、模型视图、方块图集和光照贴图，在同一帧依次调用 `draw(eyeX,eyeY,eyeZ,0)` 和 `draw(eyeX,eyeY,eyeZ,1)`。传入方块单位的视点坐标。区段内透明面沿用主视角的排序。自定义剖面应走独立绘制路径。
+
+`HudPointerScreen` 子类通过 `walkWithPointer()` 启用移动键。绘制世界时用 `pointerRay` 获取鼠标射线，调用方负责遮挡、距离和目标权限。
+
 ## 模块速览
 
 - **渲染与特效**：`api.fx.RisingTrails`、`client.fx.RuneRenderer`、`client.fx.VoxelGeometry`、`client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`、`client.itemfx.AtlasGlintRenderer`、`client.preview.{PreviewRenderScope,ModelRendererMesh}`

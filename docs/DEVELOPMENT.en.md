@@ -41,6 +41,14 @@ After both HUDs decline a press, Core checks `CameraOverlay.worldGesture(button)
 
 Use one `BoxFaceSnap` per drag axis with the original moving and fixed half-open bounds. Pass zero grid spacing to snap only to touching faces.
 
+## Inset cameras and pointer control
+
+`client.camera.hud.WorldInset` automatically reuses available Angelica terrain. Supply physical pixels to `resize`. Skip `render` and `present` while folded and reuse the cached frame on return. Inspect `sharedSections()` for the current count and `sharedDraws()` for completed terrain passes. `presentations()` includes blits of cached frames. Call `close()` on world changes, resource reloads and window disposal.
+
+For a custom perspective window, use `InsetCamera.create()` on the render thread. Start each frame with `begin(world)`. Feed visible section coordinates to `include(x,y,z)` nearest first. Keep your existing `InsetSection` path for a null camera, a false return or missing sections. With your framebuffer, projection, modelview, block atlas and lightmap active, call `draw(eyeX,eyeY,eyeZ,0)` then `draw(eyeX,eyeY,eyeZ,1)` within that frame. Use eye coordinates in blocks. Translucent faces within each section retain the main view's sort order. Use local geometry for custom slices.
+
+Override `walkWithPointer()` in a `HudPointerScreen` to enable movement keys. Read `pointerRay` during world rendering and apply your own occlusion, reach and permission checks.
+
 ## Modules
 
 - **Rendering & FX**: `api.fx.RisingTrails`, `client.fx.RuneRenderer`, `client.fx.VoxelGeometry`, `client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`, `client.itemfx.AtlasGlintRenderer`, `client.preview.{PreviewRenderScope,ModelRendererMesh}`

@@ -21,7 +21,9 @@ import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
  * A bounded second view of loaded client sections. No second RenderGlobal, camera swap or chunk requests.
  * Section capture follows GTMD's BattlefieldStrikeTerrain, including Angelica's list-local tessellator.
  */
-final class InsetTerrain implements AutoCloseable, IWorldAccess {
+public final class InsetTerrain implements AutoCloseable, IWorldAccess {
+
+    InsetTerrain() {}
 
     private final Map<Long, Section> sections = new HashMap<>();
     private final PriorityQueue<Section> pending = new PriorityQueue<>(Comparator.comparingDouble(s -> s.priority));
@@ -30,6 +32,42 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
     private WorldClient world;
     private int cx, cy, cz, range;
     private int failed;
+    private InsetCamera camera = InsetCamera.create();
+    private final java.util.List<Section> visibleSections = new java.util.ArrayList<>();
+    private boolean rescan;
+    // Render-thread events. No references to the host's sections survive retirement.
+    private static final long[] recent = new long[256];
+    private static long changes;
+    private long revision, lastManager;
+    private boolean sharing;
+
+    public static void invalidate(int x, int y, int z) {
+        recent[(int) changes++ & (recent.length - 1)] = key(x, y, z);
+    }
+
+    private boolean affected() {
+        if (revision == changes) return false;
+        if (changes - revision > recent.length) {
+            for (Section s : visibleSections) s.uploaded = true;
+            return true;
+        }
+        boolean dirty = false;
+        while (revision < changes) {
+            Section s = sections.get(recent[(int) revision++ & (recent.length - 1)]);
+            if (s != null && s.visible) {
+                s.uploaded = true;
+                dirty = true;
+            }
+        }
+        return dirty;
+    }
+
+    long sharedDraws;
+
+    int sharedSections() {
+        return camera == null ? 0 : camera.sections();
+    }
+
     long newSections, tileChanges, blockChanges, lightingChanges;
 
     private static long key(int x, int y, int z) {
@@ -75,13 +113,86 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
     }
 
     void viewport(double x, double y, double z, double halfX, double halfY, double yaw, double pitch, double ceiling) {
+        rescan = true;
+        visibleSections.clear();
         InsetFrustum view = new InsetFrustum(x, y, z, halfX, halfY, yaw, pitch, ceiling);
         for (Section section : sections.values()) {
             section.visible = view.visible(section.x, section.y, section.z);
+            if (section.visible) visibleSections.add(section);
             if (section.visible && section.dirty && !section.queued) {
                 pending.add(section);
                 section.queued = true;
             }
+        }
+    }
+
+    /** Reuse the host's own compiled geometry, including sections outside its current view. */
+    boolean synchronize(boolean uncut) {
+        if (camera == null) return false;
+        try {
+            boolean share = uncut && camera.compatible(world);
+            long manager = com.miaokatze.miaokatzecore.client.camera.slice.SliceMeshes.managerGeneration();
+            boolean stale = manager != lastManager || share != sharing;
+            if (!affected() && !rescan && !stale) return false;
+            if (rescan) visibleSections.sort(Comparator.comparingDouble(section -> section.priority));
+            rescan = false;
+            lastManager = manager;
+            sharing = share;
+            revision = changes;
+            camera.close();
+            boolean shared = share && camera.begin(world);
+            boolean changed = false;
+            for (Section s : visibleSections) {
+                if (shared && camera.include(s.x >> 4, s.y >> 4, s.z >> 4)) {
+                    if (!s.borrowed) {
+                        newSections++;
+                        drawable.remove(s);
+                        unloaded.remove(s);
+                        s.close();
+                        s.borrowed = true;
+                        changed = true;
+                    } else if (s.uploaded || stale) {
+                        blockChanges++;
+                        changed = true;
+                    }
+                    s.dirty = false;
+                } else if (s.borrowed) {
+                    s.borrowed = false;
+                    blockChanges++;
+                    changed = true;
+                    enqueue(s);
+                }
+                s.uploaded = false;
+            }
+            pending.removeIf(s -> {
+                if (!s.borrowed) return false;
+                s.queued = false;
+                return true;
+            });
+            return changed;
+        } catch (LinkageError | RuntimeException unavailable) {
+            disableSharing(unavailable);
+            return true;
+        }
+    }
+
+    private void enqueue(Section s) {
+        s.dirty = true;
+        if (s.visible && !s.queued) {
+            s.queued = true;
+            pending.add(s);
+        }
+    }
+
+    private void disableSharing(Throwable failure) {
+        org.apache.logging.log4j.LogManager.getLogger("WorldInset")
+            .warn("Falling back to local terrain", failure);
+        camera.close();
+        camera = null;
+        for (Section s : sections.values()) {
+            if (!s.borrowed) continue;
+            s.borrowed = false;
+            enqueue(s);
         }
     }
 
@@ -90,7 +201,7 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
     }
 
     int loaded() {
-        return drawable.size();
+        return drawable.size() + sharedSections();
     }
 
     int failed() {
@@ -113,7 +224,7 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
         while (!pending.isEmpty() && work < 3 && System.nanoTime() - start < 2_000_000L) {
             Section s = pending.remove();
             s.queued = false;
-            if (!s.visible) continue;
+            if (!s.visible || s.borrowed) continue;
             s.dirty = false;
             net.minecraft.world.chunk.Chunk chunk = world.getChunkFromChunkCoords(s.x >> 4, s.z >> 4);
             ExtendedBlockStorage layer = chunk.isChunkLoaded && !chunk.isEmpty()
@@ -154,6 +265,16 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(TextureMap.locationBlocksTexture);
+        if (sharedSections() > 0) {
+            try (
+                com.miaokatze.miaokatzecore.client.miaovisonlite.MiaoVisonLiteRenderScope scope = com.miaokatze.miaokatzecore.client.miaovisonlite.MiaoVisonLiteRenderScope
+                    .enter()) {
+                camera.draw(x, y, z, pass);
+                if (pass == 1) sharedDraws++;
+            } catch (RuntimeException | LinkageError failure) {
+                disableSharing(failure);
+            }
+        }
         for (Section s : drawable) {
             if (s.visible && s.y < ceiling) s.mesh.draw(x, y, z, pass);
         }
@@ -164,6 +285,8 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
         if (world != null) world.removeWorldAccess(this);
         world = null;
         for (Section s : sections.values()) s.close();
+        if (camera != null) camera.close();
+        visibleSections.clear();
         drawable.clear();
         unloaded.clear();
         sections.clear();
@@ -196,6 +319,10 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
                 for (int j = Math.max(0, (y0 - 1) >> 4); j <= Math.min(15, (y1 + 1) >> 4); j++) {
                     Section s = sections.get(key(i, j, k));
                     if (s == null) continue;
+                    if (s.borrowed) {
+                        if (gone) rescan = true;
+                        continue; // Re-read only after a completed native upload or eviction.
+                    }
                     s.dirty = true;
                     if (gone && s.mesh != null) unloaded.add(s);
                     if (s.visible && !s.queued) {
@@ -243,6 +370,7 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
         double priority;
         boolean dirty = true, visible, queued;
         InsetSection mesh;
+        boolean borrowed, uploaded;
 
         Section(int i, int j, int k) {
             x = i << 4;
@@ -254,6 +382,7 @@ final class InsetTerrain implements AutoCloseable, IWorldAccess {
         public void close() {
             if (mesh != null) mesh.close();
             mesh = null;
+            borrowed = false;
         }
     }
 }

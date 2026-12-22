@@ -180,6 +180,13 @@ public final class PlatformLinkageContracts {
         if (source.invisibleAnnotations != null) annotations.addAll(source.invisibleAnnotations);
         for (AnnotationNode annotation : annotations) {
             if (!annotation.desc.equals("Lorg/spongepowered/asm/mixin/Mixin;")) continue;
+            if (source.name.endsWith("/camera/MixinInsetDraw")) {
+                String renderer = "com/gtnewhorizons/angelica/rendering/celeritas/AngelicaChunkRenderer";
+                boolean view = member(renderer, "getRenderView", "()Ljava/lang/Object;", false, new HashSet<>())
+                    != null;
+                if (!view && "293".equals(platformName)) failures.add("Missing shared inset batch key on 293");
+                if (!view && !"293".equals(platformName)) continue; // Optional mixin gated by CoreLoadingPlugin.
+            }
             if (GLOW_REPLAY_MIXIN.equals(source.name)) {
                 boolean hasReplayGlowDepth = member(
                     CELERITAS_WORLD_RENDERER,

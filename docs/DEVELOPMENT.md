@@ -1,4 +1,4 @@
-简体中文 · [English](./DEVELOPMENT.en.md) · [Core 首页](../README.md)
+简体中文 · [English](./DEVELOPMENT.en.md) · [Core 首页](../README.zh-CN.md)
 
 # MIAOKATZE Core 开发指南
 

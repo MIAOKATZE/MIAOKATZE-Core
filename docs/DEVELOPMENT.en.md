@@ -1,4 +1,4 @@
-[简体中文](./DEVELOPMENT.md) · English · [Core home](../README.md)
+[简体中文](./DEVELOPMENT.md) · English · [Core home](../README.en.md)
 
 # MIAOKATZE Core developer guide
 

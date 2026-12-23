@@ -1,0 +1,43 @@
+[简体中文](./README.md) · English
+
+# MIAOKATZE Core
+
+<p align="center">
+  <img alt="MIAOKATZE Core latest release" src="https://img.shields.io/github/v/release/MIAOKATZE/MIAOKATZE-Core?label=Core&amp;color=green">
+</p>
+
+MIAOKATZE Core is the required library for GTSR, GTMB, GTIT and GTSWN. All four mods share its rendering, cameras, interfaces and item tooltips.
+
+## Tooltip charts and tables
+
+<p align="center">
+  <a href="README/components/chart-en.png"><img src="README/components/chart-en.png" width="468" alt="Core sample graph of output over time at two settings"></a>
+  <a href="README/components/table-en.png"><img src="README/components/table-en.png" width="330" alt="Core sample table showing quantities and times for eight materials"></a><br>
+  <em>Core samples: output curves and materials</em>
+</p>
+
+## Instruments and controls
+
+On GTSR’s TCDS Flow Terminal, a gold dot-matrix display shows the dense steam equivalent. The chart plots efficiency against flow, with a dashed line at the selected rate. Fuel use sits alongside it.
+
+<p align="center">
+  <a href="README/ui/gtsr-tcds-en.png"><img src="README/ui/gtsr-tcds-en.png" alt="GTSR TCDS Flow Terminal: 2,560 L/t dense steam equivalent at 100% flow efficiency"></a>
+</p>
+
+## Downloads and development
+
+[Core v1.0.20](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/tag/v1.0.20) · [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [Mod family Wiki](https://miaokatze.com/en/wiki)
+
+**GTNH 2.9.0–2.9.3** (primarily tested on 2.9.3) · Minecraft 1.7.10 · Forge 10.13.4.1614 · Java 8+
+
+Client and server JAR: `miaokatzecore-v1.0.20.jar`. Required mods: GregTech, GTNHLib and ModularUI 2.
+
+Core also supports recipe registration, BetterQuesting preflight checks and Testlab.
+
+[Developer guide: dependencies, builds and modules](./docs/DEVELOPMENT.en.md)
+
+## Licensing & credits
+
+**Code:** [AGPLv3](LICENSE) with [reasonable additional terms](AGPL-ADDITIONAL-TERMS.md). **Designated independent assets:** [CC BY-NC-ND 4.0](ASSET-LICENSE.md). These licenses cover different material from v0.2.10 onward. Earlier grants remain in effect. [Attribution, third-party exceptions and compliance](NOTICE.md) · [Asset scope](LICENSES/asset-scope.json)
+
+Interface example from [GT-Steam-Reborn](https://github.com/MIAOKATZE/GT-Steam-Reborn). Thanks to the developers of GTNH, GTNHLib and ModularUI 2.

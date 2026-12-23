@@ -1,30 +1,43 @@
-English · [简体中文](./README.zh-CN.md)
+简体中文 · [English](./README.en.md)
 
 # MIAOKATZE Core
 
 <p align="center">
-  <img alt="MIAOKATZE Core latest release" src="https://img.shields.io/github/v/release/MIAOKATZE/MIAOKATZE-Core?label=Core&amp;color=green">
+  <img alt="MIAOKATZE Core 最新版本" src="https://img.shields.io/github/v/release/MIAOKATZE/MIAOKATZE-Core?label=Core&amp;color=green">
 </p>
 
-[Core v1.0.22](https://github.com/MIAOKATZE/MIAOKATZE-Core/tree/v1.0.22) · [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [Wiki](https://miaokatze.com/en/wiki)
+MIAOKATZE 系列模组的必装前置库。GTSR、GTMB、GTIT 和 GTSWN 共用一套渲染、相机、界面和物品提示组件。
 
-MIAOKATZE Core provides shared rendering, camera controls and UI components for GTIT, GTMB, GTSWN and GTSR.
-
-## Charts and gauges
+## 物品提示里的图表
 
 <p align="center">
-  <a href="README/components/chart-en.png"><img src="README/components/chart-en.png" width="58%" alt="Output curves"></a>
-  <a href="README/components/table-en.png"><img src="README/components/table-en.png" width="34%" alt="Material requirements"></a><br>
-  <em>Output curves · Material requirements</em>
+  <a href="README/components/chart-zh.png"><img src="README/components/chart-zh.png" width="504" alt="Core 曲线示例：两档产出随时间的变化"></a>
+  <a href="README/components/table-zh.png"><img src="README/components/table-zh.png" width="290" alt="Core 表格示例：八种材料的用量与耗时"></a><br>
+  <em>Core 原生组件示例 · 两档产出曲线与材料用量表</em>
 </p>
+
+## 仪表与界面
+
+GTSR 的热化学致密蒸汽发生器流量终端把燃料消耗、蒸汽当量和效率曲线放在同一屏。金色点阵显示产量，图上的虚线标出试算流量。
 
 <p align="center">
-  <a href="README/ui/gtsr-tcds-en.png"><img src="README/ui/gtsr-tcds-en.png" width="59%" alt="GTSR flow terminal"></a><br>
-  <em>GTSR flow terminal</em>
+  <a href="README/ui/gtsr-tcds-zh.png"><img src="README/ui/gtsr-tcds-zh.png" alt="GTSR 流量终端：致密蒸汽当量 2,560 L/t，流量效率 100%"></a>
 </p>
 
-[Developer documentation](./docs/DEVELOPMENT.en.md)
+## 下载与开发
 
-## License
+[Core v1.0.20](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/tag/v1.0.20) · [最新发布版](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [系列模组 Wiki](https://miaokatze.com/wiki)
 
-**Code** [AGPLv3](LICENSE) with [reasonable additional terms](AGPL-ADDITIONAL-TERMS.md). **Designated independent assets** [CC BY-NC-ND 4.0](ASSET-LICENSE.md). These licenses cover different material from v0.2.10 onward. Earlier grants remain in effect. [Attribution, third-party exceptions and compliance](NOTICE.md) · [Asset scope](LICENSES/asset-scope.json)
+**GTNH 2.9.0–2.9.3**（主测 2.9.3） · Minecraft 1.7.10 · Forge 10.13.4.1614 · Java 8+
+
+客户端与服务端共用 `miaokatzecore-v1.0.20.jar`。依赖 GregTech、GTNHLib 和 ModularUI 2。
+
+Core 还提供配方注册、BetterQuesting 任务预检与 Testlab 支持。
+
+[开发指南：依赖、构建与模块](./docs/DEVELOPMENT.md)
+
+## 许可与来源
+
+代码采用 [AGPLv3](LICENSE) 及[合理附加条款](AGPL-ADDITIONAL-TERMS.zh-CN.md)，指定独立素材采用 [CC BY-NC-ND 4.0](ASSET-LICENSE.zh-CN.md)。两项许可自 v0.2.10 起分别适用，既有有效授权不受影响。[署名、第三方例外与合规声明](NOTICE.zh-CN.md) · [素材范围](LICENSES/asset-scope.json)
+
+界面示例来自 [GT-Steam-Reborn](https://github.com/MIAOKATZE/GT-Steam-Reborn)。感谢 GTNH、GTNHLib 与 ModularUI 2 的开发者。

@@ -59,7 +59,8 @@ def _read_document(repo: Path, rel: str, findings: list[CoreFinding]) -> str:
 
 def _verify_documentation(repo: Path) -> list[CoreFinding]:
     findings: list[CoreFinding] = []
-    for home, suffix in (("README.md", ".en"), ("README.zh-CN.md", "")):
+    for suffix in ("", ".en"):
+        home = f"README{suffix}.md"
         guide = f"docs/DEVELOPMENT{suffix}.md"
         text = _read_document(repo, home, findings)
         # Only a standalone Markdown link counts, not an image, comment or code example.

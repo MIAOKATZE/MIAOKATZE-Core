@@ -22,9 +22,9 @@ def _seed_minimal_core(root: Path) -> None:
     (root / "dependencies.gradle").write_text("def p = ['290': [], '291': [], '292': [], '293': []]\n", encoding="utf-8")
     (root / "build.gradle.kts").write_text('mainClass = "com.miaokatze.miaokatzecore.CoreContracts"\n', encoding="utf-8")
     (root / "docs").mkdir()
-    for home, suffix in (("README.md", ".en"), ("README.zh-CN.md", "")):
+    for suffix in ("", ".en"):
         guide = f"docs/DEVELOPMENT{suffix}.md"
-        (root / home).write_text(f"# Core\n[Developer guide](./{guide})\n", encoding="utf-8")
+        (root / f"README{suffix}.md").write_text(f"# Core\n[Developer guide](./{guide})\n", encoding="utf-8")
         (root / guide).write_text(
             "# Developer guide\n-PmiaokatzeCoreDevJar=a -PmiaokatzeCoreTestlabDevJar=b "
             "-PmiaokatzeCoreRepository=c -PmiaokatzeCoreVersion=1.0.9\n",
@@ -57,7 +57,7 @@ class CoreContractsVerifierTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _seed_minimal_core(root)
-            home = root / "README.md"
+            home = root / "README.en.md"
             link = "[Guide](./docs/DEVELOPMENT.en.md)"
             for bad in (
                 link.replace(".en.md", ".md"),

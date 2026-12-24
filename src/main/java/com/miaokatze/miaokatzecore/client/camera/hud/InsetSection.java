@@ -11,6 +11,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.client.MinecraftForgeClient;
@@ -40,11 +41,22 @@ public final class InsetSection implements AutoCloseable {
     private final Mesh mesh;
     private long observed;
 
-    /** Coordinates are section indices, including the vertical index (0..15). */
+    /** Read an existing section in the client column. Never request missing cubes. */
+    public static ExtendedBlockStorage loadedStorage(Chunk chunk, int sectionY) {
+        return InsetStorage.read(chunk, sectionY);
+    }
+
+    // The world border fits in 22 signed bits per horizontal section index.
+    static long key(int x, int y, int z) {
+        return ((long) x << 42) | (((long) z & 0x3FFFFFL) << 20) | (y & 0xFFFFFL);
+    }
+
+    /** Coordinates are section indices. Vertical indices follow the client world's build height. */
     public InsetSection(WorldClient world, int i, int j, int k) {
-        if (world == null || j < 0 || j > 15) throw new IllegalArgumentException("Invalid inset section");
+        if (world == null || j < 0 || j > (world.getHeight() - 1) >> 4)
+            throw new IllegalArgumentException("Invalid inset section");
         this.world = world;
-        key = ((long) i << 32) | (((long) k & 0x0fffffffL) << 4) | j;
+        key = key(i, j, k);
         mesh = WORLDS.computeIfAbsent(world, ignored -> new HashMap<>())
             .computeIfAbsent(key, ignored -> new Mesh(i, j, k));
         mesh.references++;
@@ -136,11 +148,10 @@ public final class InsetSection implements AutoCloseable {
             cursor = 0;
             for (int dy = -1; dy <= 1; dy++) {
                 int row = (y >> 4) + dy;
-                if (row < 0 || row > 15) continue;
+                if (row < 0 || row > (world.getHeight() - 1) >> 4) continue;
                 for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
                     ExtendedBlockStorage blocks = dx == 0 && dy == 0 && dz == 0 ? own
-                        : world.getChunkFromChunkCoords((x >> 4) + dx, (z >> 4) + dz)
-                            .getBlockStorageArray()[row];
+                        : loadedStorage(world.getChunkFromChunkCoords((x >> 4) + dx, (z >> 4) + dz), row);
                     if (blocks == null) {
                         int end = cursor + (dy == 0 ? 16 : 1) * (dx == 0 ? 16 : 1) * (dz == 0 ? 16 : 1);
                         while (cursor < end) {

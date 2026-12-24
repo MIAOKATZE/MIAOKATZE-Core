@@ -16,6 +16,8 @@ import java.util.Map;
 import java.util.Random;
 
 import net.minecraft.client.multiplayer.WorldClient;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
@@ -31,7 +33,7 @@ class InsetFrustumTest {
             double yaw = i % 4 == 0 ? (i / 4 % 4) * Math.PI / 2 : (2 * samples.nextDouble() - 1) * Math.PI;
             double pitch = i % 7 == 0 ? (i / 7 % 3 - 1) * Math.PI / 2 : (samples.nextDouble() - .5) * Math.PI;
             int x = (samples.nextInt(3600001) - 1800000) * 16, z = (samples.nextInt(3600001) - 1800000) * 16;
-            int y = 16 * samples.nextInt(16);
+            int y = 16 * samples.nextInt(224);
             double hx = .125 + 96 * samples.nextDouble(), hy = .125 + 96 * samples.nextDouble();
 
             // WorldInset draws with Rx(pitch) Ry(-yaw). Unproject a known in-window point, rather than
@@ -115,12 +117,104 @@ class InsetFrustumTest {
         return new InsetFrustum(x, y, -8, 2, 3, 0, 0, cut).visible(-32, 32, -16);
     }
 
+    private static final class TestWorld extends WorldClient {
+
+        int height;
+
+        private TestWorld() {
+            super(null, null, 0, null, null);
+        }
+
+        @Override
+        public int getHeight() {
+            return height;
+        }
+    }
+
+    public static class TestChunk extends Chunk {
+
+        ExtendedBlockStorage[] vanilla;
+
+        public TestChunk() {
+            super(null, 0, 0);
+        }
+
+        @Override
+        public ExtendedBlockStorage[] getBlockStorageArray() {
+            return vanilla;
+        }
+    }
+
+    public static final class TestColumn extends TestChunk {
+
+        TestCube top;
+
+        public TestCube getLoadedCube(int row) {
+            return row == 223 ? top : null;
+        }
+    }
+
+    public static final class TestCube {
+
+        final ExtendedBlockStorage layer = new ExtendedBlockStorage(3568, true);
+
+        public ExtendedBlockStorage getStorage() {
+            return layer;
+        }
+    }
+
+    // The test uses only identities and loaded storage. Do not start a client or graphics context.
+    private static <T> T allocate(Class<T> type) throws ReflectiveOperationException {
+        Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        return type.cast(((sun.misc.Unsafe) field.get(null)).allocateInstance(type));
+    }
+
+    private static TestWorld world(int height) throws ReflectiveOperationException {
+        TestWorld world = allocate(TestWorld.class);
+        world.height = height;
+        return world;
+    }
+
+    @Test
+    void tallColumnReadsOnlyLoadedCubesAndOrdinaryStorageStaysNative() throws Exception {
+        TestColumn column = allocate(TestColumn.class);
+        column.worldObj = world(3584);
+        column.top = new TestCube();
+        column.vanilla = new ExtendedBlockStorage[16];
+        column.vanilla[15] = new ExtendedBlockStorage(240, true);
+        assertSame(column.top.layer, InsetSection.loadedStorage(column, 223));
+        assertNull(InsetSection.loadedStorage(column, 15));
+        assertNull(InsetSection.loadedStorage(column, 224));
+        column.worldObj = world(256);
+        assertSame(column.vanilla[15], InsetSection.loadedStorage(column, 15));
+        assertNull(InsetSection.loadedStorage(column, 223));
+        TestChunk other = allocate(TestChunk.class);
+        other.worldObj = world(512);
+        other.vanilla = new ExtendedBlockStorage[32];
+        other.vanilla[31] = new ExtendedBlockStorage(496, true);
+        assertSame(other.vanilla[31], InsetSection.loadedStorage(other, 31));
+    }
+
     @Nested
     class SharedSectionLeases {
 
         @Test
+        void highRowsDoNotAliasNeighbouringColumnsAndRespectTheExclusiveCeiling() throws Exception {
+            WorldClient world = world(3584);
+            try (InsetSection low = new InsetSection(world, -1, 0, -1);
+                InsetSection high = new InsetSection(world, -1, 16, -2);
+                InsetSection roof = new InsetSection(world, -1, 223, -2)) {
+                assertEquals(3, entries(world).size());
+                assertThrows(IllegalArgumentException.class, () -> new InsetSection(world, -1, 224, -2));
+                assertEquals(3, entries(world).size());
+            }
+            assertNull(entries(world));
+        }
+
+        @Test
         void onlyTheLastLeaseEvictsItsWorldAndAFreshLeaseDoesNotReuseTheRetiredMesh() throws Exception {
-            WorldClient world = identityOnlyWorld(), other = identityOnlyWorld();
+            WorldClient world = world(256), other = world(256);
             try (InsetSection first = new InsetSection(world, -1, 0, -2);
                 InsetSection peer = new InsetSection(world, -1, 0, -2);
                 InsetSection foreign = new InsetSection(other, -1, 0, -2)) {
@@ -153,18 +247,11 @@ class InsetFrustumTest {
 
         @Test
         void invalidVerticalIndicesNeverAcquireAnEntry() throws Exception {
-            WorldClient world = identityOnlyWorld();
+            WorldClient world = world(256);
             assertThrows(IllegalArgumentException.class, () -> new InsetSection(world, 0, -1, 0));
             assertThrows(IllegalArgumentException.class, () -> new InsetSection(world, 0, 16, 0));
             assertThrows(IllegalArgumentException.class, () -> new InsetSection(null, 0, 0, 0));
             assertNull(entries(world));
-        }
-
-        // As in TestlabContracts: only object identity is used; no Minecraft constructor, world or GL is started.
-        private WorldClient identityOnlyWorld() throws ReflectiveOperationException {
-            Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            field.setAccessible(true);
-            return (WorldClient) ((sun.misc.Unsafe) field.get(null)).allocateInstance(WorldClient.class);
         }
 
         // Observe cache membership without mutating production internals, rebuilding a mesh or allocating GL.

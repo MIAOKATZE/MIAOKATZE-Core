@@ -42,7 +42,7 @@ public final class InsetTerrain implements AutoCloseable, IWorldAccess {
     private boolean sharing;
 
     public static void invalidate(int x, int y, int z) {
-        recent[(int) changes++ & (recent.length - 1)] = key(x, y, z);
+        recent[(int) changes++ & (recent.length - 1)] = InsetSection.key(x, y, z);
     }
 
     private boolean affected() {
@@ -70,10 +70,6 @@ public final class InsetTerrain implements AutoCloseable, IWorldAccess {
 
     long newSections, tileChanges, blockChanges, lightingChanges;
 
-    private static long key(int x, int y, int z) {
-        return ((long) x << 32) | (((long) z & 0x0fffffffL) << 4) | y;
-    }
-
     boolean focus(WorldClient next, double x, double y, double z, int radius) {
         int a = MathHelper.floor_double(x) >> 4, b = MathHelper.floor_double(y) >> 4,
             c = MathHelper.floor_double(z) >> 4;
@@ -88,7 +84,7 @@ public final class InsetTerrain implements AutoCloseable, IWorldAccess {
         cy = b;
         cz = c;
         range = r;
-        int vertical = Math.min(4, range + 1);
+        int vertical = Math.min(4, range + 1), last = (world.getHeight() - 1) >> 4;
         pending.clear();
         sections.values()
             .removeIf(s -> {
@@ -99,8 +95,8 @@ public final class InsetTerrain implements AutoCloseable, IWorldAccess {
                 return true;
             });
         for (int i = cx - r; i <= cx + r; i++) for (int k = cz - r; k <= cz + r; k++)
-            for (int j = Math.max(0, cy - vertical); j <= Math.min(15, cy + vertical); j++) {
-                long key = key(i, j, k);
+            for (int j = Math.max(0, cy - vertical); j <= Math.min(last, cy + vertical); j++) {
+                long key = InsetSection.key(i, j, k);
                 Section s = sections.get(key);
                 if (s == null) {
                     s = new Section(i, j, k);
@@ -228,7 +224,7 @@ public final class InsetTerrain implements AutoCloseable, IWorldAccess {
             s.dirty = false;
             net.minecraft.world.chunk.Chunk chunk = world.getChunkFromChunkCoords(s.x >> 4, s.z >> 4);
             ExtendedBlockStorage layer = chunk.isChunkLoaded && !chunk.isEmpty()
-                ? chunk.getBlockStorageArray()[s.y >> 4]
+                ? InsetSection.loadedStorage(chunk, s.y >> 4)
                 : null;
             if (layer == null || layer.isEmpty()) {
                 changed |= drawable.remove(s);
@@ -297,8 +293,8 @@ public final class InsetTerrain implements AutoCloseable, IWorldAccess {
     @Override
     public void markBlockForUpdate(int x, int y, int z) {
         markBlockRangeForRenderUpdate(x, y, z, x, y, z);
-        if (y >= 0 && y < 256) {
-            Section s = sections.get(key(x >> 4, y >> 4, z >> 4));
+        if (y >= 0 && y < world.getHeight()) {
+            Section s = sections.get(InsetSection.key(x >> 4, y >> 4, z >> 4));
             if (s != null && s.mesh != null
                 && world.getBlock(x, y, z)
                     .hasTileEntity(world.getBlockMetadata(x, y, z)))
@@ -313,11 +309,12 @@ public final class InsetTerrain implements AutoCloseable, IWorldAccess {
 
     @Override
     public void markBlockRangeForRenderUpdate(int x0, int y0, int z0, int x1, int y1, int z1) {
+        int last = world.getHeight() - 1;
         for (int i = Math.max(cx - range, (x0 - 1) >> 4); i <= Math.min(cx + range, (x1 + 1) >> 4); i++)
             for (int k = Math.max(cz - range, (z0 - 1) >> 4); k <= Math.min(cz + range, (z1 + 1) >> 4); k++) {
-                boolean gone = y0 <= 0 && y1 >= 255 && !world.getChunkFromChunkCoords(i, k).isChunkLoaded;
-                for (int j = Math.max(0, (y0 - 1) >> 4); j <= Math.min(15, (y1 + 1) >> 4); j++) {
-                    Section s = sections.get(key(i, j, k));
+                boolean gone = y0 <= 0 && y1 >= last && !world.getChunkFromChunkCoords(i, k).isChunkLoaded;
+                for (int j = Math.max(0, (y0 - 1) >> 4); j <= Math.min(last >> 4, (y1 + 1) >> 4); j++) {
+                    Section s = sections.get(InsetSection.key(i, j, k));
                     if (s == null) continue;
                     if (s.borrowed) {
                         if (gone) rescan = true;

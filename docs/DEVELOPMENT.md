@@ -23,7 +23,7 @@ python -B -X utf8 -m unittest discover -s tools/tests
 
 ## 下游依赖接入
 
-- **并排本地构建**：将 Core 与下游仓并排检出，在 Core 运行 `./gradlew assemble testlabJar`。下游从 `../MIAOKATZE-Core/build/libs` 解析版本精确匹配的开发包。
+- **并排本地构建**可在 Core 运行 `./gradlew assemble`。四件套齐全时，`build/local-core/<版本>.txt` 会记录本次构建的文件名前缀。GTMD 用它在 `build/libs` 选取同一次构建的开发包与运行包。此索引不进入发行包。
 - **固定构建**：构建下游时同时传入同一提交的 `-PmiaokatzeCoreDevJar=<dev.jar>` 和 `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>`。显式路径优先。
 - **指定仓库**：`-PmiaokatzeCoreRepository=<Maven 目录或 URL>` 配合 `-PmiaokatzeCoreVersion=<版本>`，跳过并排目录查找。没有显式路径、指定仓库和匹配的本地开发包时，从本机 Maven 仓库（`mavenLocal()`）解析。
 

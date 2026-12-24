@@ -23,7 +23,7 @@ In a full CodeGT workspace, add `--with-mod-lint` to the contract verifier comma
 
 ## Downstream dependencies
 
-- **Side-by-side build**: check out Core next to the downstream repository and run `./gradlew assemble testlabJar` in Core. Downstream builds look for exact-version development JARs in `../MIAOKATZE-Core/build/libs`.
+- **Side-by-side builds** use `./gradlew assemble` in Core. Once all four artifacts are present, `build/local-core/<version>.txt` records the common filename stem of this build. GTMD uses it to select matching development and runtime JARs under `build/libs`. The index stays local.
 - **Pinned build**: pass both `-PmiaokatzeCoreDevJar=<dev.jar>` and `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>` to the downstream build. Both JARs must come from the same commit. Explicit paths take priority.
 - **Custom repository**: pass `-PmiaokatzeCoreRepository=<Maven directory or URL>` with `-PmiaokatzeCoreVersion=<version>` to bypass the sibling directory. If no explicit path, custom repository or matching local JAR is available, resolution falls back to `mavenLocal()`.
 

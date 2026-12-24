@@ -250,7 +250,31 @@ afterEvaluate {
         publications.withType<MavenPublication>().configureEach { version = coreReleaseVersion.get() }
     }
 }
-tasks.named("assemble") { dependsOn("reobfTestlabJar") }
+// Local consumers need the four files of this build, even when the release version has not changed.
+// Publish only a basename outside libs. Never overwrite a released JAR or pick a candidate by timestamp.
+val writeLocalCoreIndex = tasks.register("writeLocalCoreIndex") {
+    group = "build"
+    val normal = tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfJar")
+    val laboratory = tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfTestlabJar")
+    val filesBySuffix = mapOf(
+        ".jar" to normal.flatMap { it.archiveFile },
+        "-dev.jar" to tasks.jar.flatMap { it.archiveFile },
+        "-testlab.jar" to laboratory.flatMap { it.archiveFile },
+        "-testlab-dev.jar" to testlabJar.flatMap { it.archiveFile }
+    )
+    val index = layout.buildDirectory.file(coreReleaseVersion.map { "local-core/$it.txt" })
+    inputs.files(filesBySuffix.values)
+    outputs.file(index)
+    doLast {
+        val base = filesBySuffix.getValue(".jar").get().asFile.nameWithoutExtension
+        filesBySuffix.forEach { (suffix, archive) ->
+            val jar = archive.get().asFile
+            check(jar.isFile && jar.name == base + suffix) { "Inconsistent local Core artifacts: $jar" }
+        }
+        index.get().asFile.writeText(base + "\n")
+    }
+}
+tasks.named("assemble") { dependsOn(writeLocalCoreIndex) }
 
 // Package and verify the project-specific code and independent-asset licenses.
 apply(from = "gradle/licensing.gradle.kts")

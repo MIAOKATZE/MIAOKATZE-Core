@@ -27,6 +27,37 @@ In a full CodeGT workspace, add `--with-mod-lint` to the contract verifier comma
 - **Pinned build**: pass both `-PmiaokatzeCoreDevJar=<dev.jar>` and `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>` to the downstream build. Both JARs must come from the same commit. Explicit paths take priority.
 - **Custom repository**: pass `-PmiaokatzeCoreRepository=<Maven directory or URL>` with `-PmiaokatzeCoreVersion=<version>` to bypass the sibling directory. If no explicit path, custom repository or matching local JAR is available, resolution falls back to `mavenLocal()`.
 
+## Registering standard firearms
+
+In a standalone Forge project, add `implementation(files("libs/core-dev.jar"))` to Gradle's `dependencies`, using the path to a development jar containing `api.firearm.Firearms`. Run both sides with the normal jar from the same build. Guns accept ammo and parts from their own kit. Register in your mod's `preInit` on both sides with the active mod ID. This example adds three items to the Combat tab.
+
+```java
+import com.miaokatze.miaokatzecore.api.firearm.Firearms;
+import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+
+@Mod(modid = "range", name = "Range", version = "1", dependencies = "required-after:miaokatzecore")
+public final class Range {
+    private Firearms kit;
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        kit = Firearms.builder("range")
+            .ammo("round")
+            .attachment("barrel", "muzzle", 2, 1.5)
+            .gun("carbine", "round", 6, 300, 5, 40)
+            .allow("carbine", "barrel")
+            .register();
+    }
+}
+```
+
+The carbine holds 6 rounds including the chamber, fires at up to 300 rounds per minute, deals 5 damage and reaches 40 blocks. The barrel changes damage to `(5 + 2) × 1.5 = 10.5`. Supported rates are 1 to 1200 RPM and range must be positive and at most 96 blocks. Right-click the empty gun to load from inventory, then right-click after 20 ticks to fire. The server targets the nearest collidable entity along the player's sight line. Blocks and unloaded terrain stop the trace.
+
+Vanilla repeats a held right-click about every 4 ticks. Put a compatible part one hotbar slot to the right of the gun, wrapping from slot nine to one. Sneak and tap right-click with the gun to install it. Leave the adjacent slot empty to retrieve the most recently installed part. Each mount takes one part. Allow at least 7 ticks between refit inputs to avoid repeated swaps. Use `kit.item("carbine")` for recipes and `loaded(stack)`, `damage(stack)` and `installed(stack, "muzzle")` to inspect a gun.
+
+Vanilla icons work by default. To override one, add `.texture("carbine", "range:carbine")` before registration and provide `assets/range/textures/items/carbine.png`. The localization key is `item.range.carbine.name`. Mods with custom controls, ballistics or persistence can use `FirearmCatalog`, `Magazine`, `ShotClock` and `Modifiers` independently. Run `./gradlew runFirearmContracts` to verify two independent registrations, assembly and firing.
+
 ## Isometric camera transitions
 
 Clients using `WorldCameras.tryActivate` can pair an owner ID such as `mod:mode` with a key description of `key.mod.mode`. Core checks the current binding during the key press. A successful activation starts the ascent. Closing with that binding or Escape starts the return. Repeats, background calls, world changes and preemption do not animate the outgoing camera.

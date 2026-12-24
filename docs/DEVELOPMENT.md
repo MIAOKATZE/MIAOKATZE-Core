@@ -27,6 +27,37 @@ python -B -X utf8 -m unittest discover -s tools/tests
 - **固定构建**：构建下游时同时传入同一提交的 `-PmiaokatzeCoreDevJar=<dev.jar>` 和 `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>`。显式路径优先。
 - **指定仓库**：`-PmiaokatzeCoreRepository=<Maven 目录或 URL>` 配合 `-PmiaokatzeCoreVersion=<版本>`，跳过并排目录查找。没有显式路径、指定仓库和匹配的本地开发包时，从本机 Maven 仓库（`mavenLocal()`）解析。
 
+## 注册标准枪械
+
+独立 Forge 工程可在 Gradle 的 `dependencies` 中加入 `implementation(files("libs/core-dev.jar"))`，将路径改为包含 `api.firearm.Firearms` 的开发包。游戏两端使用同次构建的普通包。每次注册的枪、弹和配件只在本套内匹配。两端都在 `preInit` 中用当前模组 ID 注册。下例会在战斗标签页添加三件物品。
+
+```java
+import com.miaokatze.miaokatzecore.api.firearm.Firearms;
+import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+
+@Mod(modid = "range", name = "Range", version = "1", dependencies = "required-after:miaokatzecore")
+public final class Range {
+    private Firearms kit;
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        kit = Firearms.builder("range")
+            .ammo("round")
+            .attachment("barrel", "muzzle", 2, 1.5)
+            .gun("carbine", "round", 6, 300, 5, 40)
+            .allow("carbine", "barrel")
+            .register();
+    }
+}
+```
+
+这把枪含膛可装 6 发，射速上限为每分钟 300 发，基础伤害 5 点，射程 40 格。装上枪管后伤害为 `(5 + 2) × 1.5 = 10.5`。支持每分钟 1 至 1200 发，射程大于 0 且最多 96 格。右键空枪会从背包扣弹，20 刻后再右键射击。服务器按玩家视线命中首个可碰撞目标，方块和未加载区块会截断射线。
+
+原版按住右键约每 4 刻触发一次。把配件放在持枪快捷栏右一格，潜行点按右键安装。第九格的右一格是第一格。右一格留空时，潜行点按右键按安装逆序取回配件。每槽限一件。两次换件输入至少间隔 7 刻，避免长按时反复装卸。用 `kit.item("carbine")` 获得原生物品供配方使用，用 `loaded(stack)`、`damage(stack)` 和 `installed(stack, "muzzle")` 读取当前装配。
+
+默认使用原版图标。可在注册前追加 `.texture("carbine", "range:carbine")`，把图片放在 `assets/range/textures/items/carbine.png`，语言文件中的名称键为 `item.range.carbine.name`。需要自行处理输入、弹道或存档的模组可直接使用 `FirearmCatalog`、`Magazine`、`ShotClock` 与 `Modifiers`。运行 `./gradlew runFirearmContracts` 可验证两套独立注册、装卸与射击。
+
 ## 等距镜头进出
 
 使用 `WorldCameras.tryActivate` 的客户端，可将相机标识 `mod:mode` 对应到按键描述 `key.mod.mode`。Core 仅在该键按下的事件内匹配实际键码。成功开启时拉升，按键关闭或按 Esc 关闭时回落。改键立即生效。重复事件、程序调用、世界切换和相机抢占均不会为旧相机播放回落。

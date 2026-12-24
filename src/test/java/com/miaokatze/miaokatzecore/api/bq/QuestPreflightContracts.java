@@ -3,18 +3,10 @@
 
 package com.miaokatze.miaokatzecore.api.bq;
 
-import java.io.File;
-import java.lang.reflect.Field;
-import java.lang.reflect.Proxy;
-import java.net.URL;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import net.minecraft.launchwrapper.Launch;
-import net.minecraft.launchwrapper.LaunchClassLoader;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagString;
@@ -22,12 +14,13 @@ import net.minecraft.nbt.NBTTagString;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.miaokatze.miaokatzecore.ForgeServerFixture;
 
 /** Native NBT/BQ contracts without a game, live quest database changes or disk writes. */
 public final class QuestPreflightContracts {
 
     public static void main(String[] args) throws Exception {
-        if (!bootstrap(args)) return;
+        if (!ForgeServerFixture.bootstrap(QuestPreflightContracts.class, args)) return;
         java.io.PrintStream output = System.out;
         jsonIdentity();
         prerequisites();
@@ -35,52 +28,6 @@ public final class QuestPreflightContracts {
         pack();
         output
             .println("QuestPreflightContracts: PASS (JSON identity, native parsing, prerequisite and pack preflight)");
-    }
-
-    private static boolean bootstrap(String[] args) throws Exception {
-        if (!(QuestPreflightContracts.class.getClassLoader() instanceof LaunchClassLoader)) {
-            List<URL> urls = new ArrayList<>();
-            for (String path : System.getProperty("java.class.path")
-                .split(File.pathSeparator)) {
-                urls.add(
-                    new File(path).toURI()
-                        .toURL());
-            }
-            Launch.classLoader = new LaunchClassLoader(urls.toArray(new URL[0]));
-            Launch.blackboard = new HashMap<>();
-            Launch.blackboard.put("fml.deobfuscatedEnvironment", true);
-            Launch.minecraftHome = new File(".");
-            Thread.currentThread()
-                .setContextClassLoader(Launch.classLoader);
-            Launch.classLoader.loadClass("cpw.mods.fml.common.Loader")
-                .getMethod("injectData", Object[].class)
-                .invoke(
-                    null,
-                    (Object) new Object[] { "7", "10", "99", "99", "1.7.10", "9.05", new File("."),
-                        new ArrayList<>() });
-            Launch.classLoader.loadClass(QuestPreflightContracts.class.getName())
-                .getMethod("main", String[].class)
-                .invoke(null, (Object) args);
-            return false;
-        }
-        Thread.currentThread()
-            .setName("Server thread");
-        Field home = cpw.mods.fml.relauncher.FMLInjectionData.class.getDeclaredField("minecraftHome");
-        home.setAccessible(true);
-        home.set(null, new File("."));
-        Field logSide = cpw.mods.fml.relauncher.FMLRelaunchLog.class.getDeclaredField("side");
-        logSide.setAccessible(true);
-        logSide.set(null, cpw.mods.fml.relauncher.Side.SERVER);
-        Object side = Proxy.newProxyInstance(
-            QuestPreflightContracts.class.getClassLoader(),
-            new Class<?>[] { cpw.mods.fml.common.IFMLSidedHandler.class },
-            (proxy, method, arguments) -> method.getName()
-                .equals("getSide") ? cpw.mods.fml.relauncher.Side.SERVER : null);
-        Field delegate = cpw.mods.fml.common.FMLCommonHandler.class.getDeclaredField("sidedDelegate");
-        delegate.setAccessible(true);
-        delegate.set(cpw.mods.fml.common.FMLCommonHandler.instance(), side);
-        net.minecraft.init.Bootstrap.func_151354_b();
-        return true;
     }
 
     private static void jsonIdentity() {

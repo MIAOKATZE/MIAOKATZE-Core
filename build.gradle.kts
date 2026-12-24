@@ -113,6 +113,7 @@ tasks.named("check") { dependsOn("runRecipeRegistrationContracts") }
 configurations.named("testCompileOnly") { extendsFrom(configurations.getByName("compileOnly")) }
 
 mapOf(
+    "runFirearmContracts" to "com.miaokatze.miaokatzecore.api.firearm.FirearmContracts",
     "runQuestPreflightContracts" to "com.miaokatze.miaokatzecore.api.bq.QuestPreflightContracts",
     "runAngelicaHandContracts" to "com.miaokatze.miaokatzecore.client.camera.AngelicaHandContracts",
     "runAngelicaProgramContracts" to "com.miaokatze.miaokatzecore.client.camera.AngelicaProgramContracts",

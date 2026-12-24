@@ -60,6 +60,8 @@ public final class Range {
 
 原版按住右键约每 4 刻触发一次。把配件放在持枪快捷栏右一格，潜行点按右键安装。第九格的右一格是第一格。右一格留空时，潜行点按右键按安装逆序取回配件。每槽限一件。两次换件输入至少间隔 7 刻，避免长按时反复装卸。用 `kit.item("carbine")` 获得原生物品供配方使用，用 `loaded(stack)`、`damage(stack)` 和 `installed(stack, "muzzle")` 读取当前装配。
 
+自定义输入时先选 `FireMode` 并创建 `Trigger`，把按下、松开和心跳交给它。当 `wantsShot()` 与 `ShotClock.ready(tick)` 均成立时，先用 `Magazine.fire` 扣弹。成功后调用 `Trigger.paid()` 和 `ShotClock.advance`，空击则调用 `discard()`，换手调用 `cancel()`。`ShotTimeline` 叠加已确认的射击动作，`AimResponse` 平滑开镜权重，两者均可脱离客户端使用。
+
 默认使用原版图标。可在注册前追加 `.texture("carbine", "range:carbine")`，把图片放在 `assets/range/textures/items/carbine.png`，语言文件中的名称键为 `item.range.carbine.name`。需要自行处理输入、弹道或存档的模组可直接使用 `FirearmCatalog`、`Magazine`、`ShotClock` 与 `Modifiers`。运行 `./gradlew runFirearmContracts` 可验证两套独立注册、装卸与射击。
 
 ## 等距镜头进出

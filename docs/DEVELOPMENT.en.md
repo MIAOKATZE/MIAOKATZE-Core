@@ -60,6 +60,8 @@ To use an existing item, replace `.ammo("round")` with `.ammo("round", sample)` 
 
 Vanilla repeats a held right-click about every 4 ticks. Put a compatible part one hotbar slot to the right of the gun, wrapping from slot nine to one. Sneak and tap right-click with the gun to install it. Leave the adjacent slot empty to retrieve the most recently installed part. Each mount takes one part. Allow at least 7 ticks between refit inputs to avoid repeated swaps. Use `kit.item("carbine")` for recipes and `loaded(stack)`, `damage(stack)` and `installed(stack, "muzzle")` to inspect a gun.
 
+For custom controls, choose a `FireMode` and construct a `Trigger`. Feed edges and heartbeats to the trigger. When `wantsShot()` and `ShotClock.ready(tick)` are true, spend a real round with `Magazine.fire` before calling `Trigger.paid()` and `ShotClock.advance`. On a dry shot call `discard()`, and on a slot change call `cancel()`. `ShotTimeline` layers confirmed shots and `AimResponse` filters numeric aim weights. Neither requires a client API.
+
 Vanilla icons work by default. To override one, add `.texture("carbine", "range:carbine")` before registration and provide `assets/range/textures/items/carbine.png`. The localization key is `item.range.carbine.name`. Mods with custom controls, ballistics or persistence can use `FirearmCatalog`, `Magazine`, `ShotClock` and `Modifiers` independently. Run `./gradlew runFirearmContracts` to verify two independent registrations, assembly and firing.
 
 ## Isometric camera transitions

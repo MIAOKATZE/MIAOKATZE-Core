@@ -20,15 +20,18 @@ import cpw.mods.fml.common.registry.GameRegistry;
 
 /**
  * Register a set of standard items in the calling mod's preInit. IDs are local registry names.
- * Each returned kit owns its compatibility rules and item identities. No event or tick handler is required.
+ * Each returned kit owns its compatibility rules and item identities.
  */
 public final class Firearms {
 
     private final Map<String, Item> items;
+    private final Map<String, ItemStack> references;
     private final FirearmCatalog<String, StandardGun, Item, Part> catalog;
 
     private Firearms(Builder builder) {
         items = new LinkedHashMap<>(builder.items);
+        references = new LinkedHashMap<>(builder.references);
+        references.forEach((id, stack) -> items.put(id, stack.getItem()));
         FirearmCatalog.Builder<String, StandardGun, Item, Part> rules = FirearmCatalog
             .builder(builder.guns, builder.rounds, builder.parts);
         builder.guns.forEach(
@@ -66,6 +69,19 @@ public final class Firearms {
 
     public boolean allows(String gun, String attachment) {
         return catalog.direct(gun, attachment);
+    }
+
+    /** A fresh recipe stack including the metadata and NBT of an existing ammunition type. */
+    public ItemStack stack(String name) {
+        ItemStack sample = references.get(name);
+        return sample == null ? new ItemStack(item(name)) : sample.copy();
+    }
+
+    boolean accepts(String ammo, ItemStack stack) {
+        if (stack == null || stack.stackSize <= 0 || stack.getItem() != item(ammo)) return false;
+        ItemStack sample = references.get(ammo);
+        return sample == null
+            || (sample.getItemDamage() == stack.getItemDamage() && ItemStack.areItemStackTagsEqual(sample, stack));
     }
 
     public int loaded(ItemStack stack) {
@@ -117,6 +133,7 @@ public final class Firearms {
         private final Map<String, StandardGun> guns = new LinkedHashMap<>();
         private final Map<String, Part> parts = new LinkedHashMap<>();
         private final Map<String, Item> rounds = new LinkedHashMap<>();
+        private final Map<String, ItemStack> references = new LinkedHashMap<>();
         private final Map<String, Set<String>> fittings = new LinkedHashMap<>();
         private CreativeTabs tab = CreativeTabs.tabCombat;
         private boolean registered;
@@ -126,6 +143,7 @@ public final class Firearms {
         }
 
         public Builder tab(CreativeTabs tab) {
+            checkOpen();
             this.tab = Objects.requireNonNull(tab);
             return this;
         }
@@ -134,6 +152,21 @@ public final class Firearms {
             Item ammo = new Item();
             declare(name, ammo, "minecraft:flint");
             rounds.put(name, ammo);
+            return this;
+        }
+
+        /** Bind one existing item variant without registering, renaming or changing the source item. */
+        public Builder ammo(String name, ItemStack sample) {
+            checkOpen();
+            identifier(name);
+            if (sample == null || sample.getItem() == null || sample.stackSize < 1)
+                throw new IllegalArgumentException("Missing ammunition sample: " + name);
+            if (items.containsKey(name) || references.containsKey(name))
+                throw new IllegalArgumentException("Duplicate item: " + name);
+            ItemStack copy = sample.copy();
+            copy.stackSize = 1;
+            references.put(name, copy);
+            rounds.put(name, copy.getItem());
             return this;
         }
 
@@ -161,7 +194,17 @@ public final class Firearms {
             return this;
         }
 
+        /** Hold use to fire at the configured rate. The default is one attempt per vanilla use action. */
+        public Builder automatic(String name) {
+            checkOpen();
+            StandardGun gun = guns.get(name);
+            if (gun == null) throw new IllegalArgumentException("Unknown gun: " + name);
+            gun.automatic = true;
+            return this;
+        }
+
         public Builder allow(String gun, String... attachments) {
+            checkOpen();
             for (String id : attachments) fittings.computeIfAbsent(gun, key -> new LinkedHashSet<>())
                 .add(id);
             return this;
@@ -179,7 +222,7 @@ public final class Firearms {
         }
 
         public Firearms register() {
-            if (registered) throw new IllegalStateException("Already registered");
+            checkOpen();
             ModContainer mod = Loader.instance()
                 .activeModContainer();
             if (mod == null || !owner.equals(mod.getModId())
@@ -191,6 +234,9 @@ public final class Firearms {
                 if (GameRegistry.findItem(owner, name) != null)
                     throw new IllegalArgumentException("Duplicate registry name: " + owner + ":" + name);
             }
+            if (guns.values()
+                .stream()
+                .anyMatch(gun -> gun.automatic)) AutomaticUse.install();
             registered = true;
             guns.values()
                 .forEach(gun -> gun.kit = kit);
@@ -198,9 +244,13 @@ public final class Firearms {
             return kit;
         }
 
-        private void declare(String name, Item item, String sprite) {
+        private void checkOpen() {
             if (registered) throw new IllegalStateException("Already registered");
-            if (items.putIfAbsent(identifier(name), item) != null)
+        }
+
+        private void declare(String name, Item item, String sprite) {
+            checkOpen();
+            if (references.containsKey(name) || items.putIfAbsent(identifier(name), item) != null)
                 throw new IllegalArgumentException("Duplicate item: " + name);
             item.setUnlocalizedName(owner + "." + name)
                 .setTextureName(sprite);

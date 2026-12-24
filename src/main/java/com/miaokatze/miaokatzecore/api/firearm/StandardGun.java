@@ -31,6 +31,7 @@ final class StandardGun extends Item {
     private final double interval, range;
     private final Map<EntityPlayer, Long> refitInputs = new WeakHashMap<>();
     Firearms kit;
+    boolean automatic;
 
     StandardGun(String name, String ammo, int capacity, int rpm, double damage, double range) {
         this.name = name;
@@ -44,38 +45,64 @@ final class StandardGun extends Item {
 
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
-        if (world.isRemote || stack == null
-            || player.worldObj != world
-            || !player.isEntityAlive()
-            || player.getHeldItem() != stack
-            || stack.getItem() != this
-            || stack.stackSize != 1) return stack;
-        NBTTagCompound data = state(stack);
-        long tick = world.getTotalWorldTime();
+        if (player.worldObj != world || !held(stack, player)) return stack;
         if (player.isSneaking()) {
+            if (world.isRemote || player.isUsingItem()) return stack;
             // Vanilla repeats a held click every four ticks. Wait for a quiet gap before the next swap.
+            long tick = world.getTotalWorldTime();
             Long last = refitInputs.put(player, tick);
             if (last != null && tick >= last && tick - last <= 6) return stack;
+            NBTTagCompound data = state(stack);
             if (refit(player.inventory, data)) save(stack, data, player, true);
             return stack;
         }
+        if (automatic) {
+            player.setItemInUse(stack, getMaxItemUseDuration(stack));
+            if (!player.isUsingItem()) return stack;
+            if (world.isRemote) AutomaticUse.begin(player);
+        }
+        if (!world.isRemote) operate(stack, player);
+        return stack;
+    }
+
+    @Override
+    public int getMaxItemUseDuration(ItemStack stack) {
+        return automatic ? 72000 : 0;
+    }
+
+    @Override
+    public void onUsingTick(ItemStack stack, EntityPlayer player, int count) {
+        if (automatic && !player.worldObj.isRemote && player.isUsingItem() && held(stack, player))
+            operate(stack, player);
+    }
+
+    private boolean held(ItemStack stack, EntityPlayer player) {
+        return stack != null && stack.getItem() == this
+            && stack.stackSize == 1
+            && player.isEntityAlive()
+            && player.getHeldItem() == stack;
+    }
+
+    private void operate(ItemStack stack, EntityPlayer player) {
+        World world = player.worldObj;
+        long tick = world.getTotalWorldTime();
+        NBTTagCompound data = state(stack);
         double due = data.getDouble("due");
         ShotClock clock = new ShotClock(Double.isFinite(due) && due <= tick + Math.max(interval, 20) ? due : tick);
-        if (!clock.ready(tick)) return stack;
+        if (!clock.ready(tick)) return;
         Magazine magazine = magazine(stack);
         boolean fired = magazine.fire(Magazine.Bolt.CLOSED);
         if (fired) {
             clock.advance(tick, interval);
         } else {
             reload(player.inventory, magazine);
-            if (magazine.total() == 0) return stack;
+            if (magazine.total() == 0) return;
             clock.delayUntil(tick + 20);
         }
         data.setDouble("due", clock.nextShot());
         data.setInteger("rounds", magazine.total());
         save(stack, data, player, !fired);
         if (fired) shoot(world, player, (float) damage(stack));
-        return stack;
     }
 
     private static NBTTagCompound state(ItemStack stack) {
@@ -99,10 +126,9 @@ final class StandardGun extends Item {
     }
 
     private void reload(InventoryPlayer inventory, Magazine magazine) {
-        Item cartridge = kit.item(ammo);
         for (int i = 0; i < inventory.mainInventory.length && magazine.missing() > 0; i++) {
             ItemStack reserve = inventory.mainInventory[i];
-            if (reserve == null || reserve.getItem() != cartridge || reserve.stackSize <= 0) continue;
+            if (!kit.accepts(ammo, reserve)) continue;
             int paid = magazine.load(reserve.stackSize);
             inventory.decrStackSize(i, paid);
         }

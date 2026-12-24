@@ -54,6 +54,10 @@ public final class Range {
 
 The carbine holds 6 rounds including the chamber, fires at up to 300 rounds per minute, deals 5 damage and reaches 40 blocks. The barrel changes damage to `(5 + 2) × 1.5 = 10.5`. Supported rates are 1 to 1200 RPM and range must be positive and at most 96 blocks. Right-click the empty gun to load from inventory, then right-click after 20 ticks to fire. The server targets the nearest collidable entity along the player's sight line. Blocks and unloaded terrain stop the trace.
 
+To opt into held fire, add `.automatic("carbine")` after the gun declaration. The native item-use callback runs while the player holds the button. The server checks the configured rate and available ammunition. Change slots or release the button to stop.
+
+To use an existing item, replace `.ammo("round")` with `.ammo("round", sample)` where `sample` is an ItemStack. This records one round with the same item, metadata and NBT, without changing or registering the item. `kit.stack("round")` gives a fresh copy for recipes.
+
 Vanilla repeats a held right-click about every 4 ticks. Put a compatible part one hotbar slot to the right of the gun, wrapping from slot nine to one. Sneak and tap right-click with the gun to install it. Leave the adjacent slot empty to retrieve the most recently installed part. Each mount takes one part. Allow at least 7 ticks between refit inputs to avoid repeated swaps. Use `kit.item("carbine")` for recipes and `loaded(stack)`, `damage(stack)` and `installed(stack, "muzzle")` to inspect a gun.
 
 Vanilla icons work by default. To override one, add `.texture("carbine", "range:carbine")` before registration and provide `assets/range/textures/items/carbine.png`. The localization key is `item.range.carbine.name`. Mods with custom controls, ballistics or persistence can use `FirearmCatalog`, `Magazine`, `ShotClock` and `Modifiers` independently. Run `./gradlew runFirearmContracts` to verify two independent registrations, assembly and firing.

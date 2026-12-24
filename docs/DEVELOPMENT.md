@@ -54,6 +54,10 @@ public final class Range {
 
 这把枪含膛可装 6 发，射速上限为每分钟 300 发，基础伤害 5 点，射程 40 格。装上枪管后伤害为 `(5 + 2) × 1.5 = 10.5`。支持每分钟 1 至 1200 发，射程大于 0 且最多 96 格。右键空枪会从背包扣弹，20 刻后再右键射击。服务器按玩家视线命中首个可碰撞目标，方块和未加载区块会截断射线。
 
+需要按住右键连发时，在枪的声明之后加上 `.automatic("carbine")`。持续使用物品期间，服务端按设定射速和余弹结算。松手或切换快捷栏即停止。
+
+已有弹药物品时，把 `.ammo("round")` 换成 `.ammo("round", sample)`，其中 `sample` 是一份 ItemStack。登记只保存一发样品，精确匹配物品、子类型和 NBT，保留原物品的注册和属性。配方可用 `kit.stack("round")` 取得带有完整数据的独立副本。
+
 原版按住右键约每 4 刻触发一次。把配件放在持枪快捷栏右一格，潜行点按右键安装。第九格的右一格是第一格。右一格留空时，潜行点按右键按安装逆序取回配件。每槽限一件。两次换件输入至少间隔 7 刻，避免长按时反复装卸。用 `kit.item("carbine")` 获得原生物品供配方使用，用 `loaded(stack)`、`damage(stack)` 和 `installed(stack, "muzzle")` 读取当前装配。
 
 默认使用原版图标。可在注册前追加 `.texture("carbine", "range:carbine")`，把图片放在 `assets/range/textures/items/carbine.png`，语言文件中的名称键为 `item.range.carbine.name`。需要自行处理输入、弹道或存档的模组可直接使用 `FirearmCatalog`、`Magazine`、`ShotClock` 与 `Modifiers`。运行 `./gradlew runFirearmContracts` 可验证两套独立注册、装卸与射击。

@@ -4,6 +4,7 @@
 package com.miaokatze.miaokatzecore.api.firearm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.profiler.Profiler;
@@ -148,7 +150,44 @@ public final class FirearmContracts {
             .addEntity(diagonal);
         user.use(60, false);
         assertEquals(15, diagonal.getHealth());
+        automaticSupply(world, kit);
         System.out.println("FirearmContracts PASS");
+    }
+
+    private static void automaticSupply(Arena world, Firearms kit) {
+        Player user = new Player(world, "automatic", 3.5);
+        ItemStack[] slots = user.inventory.mainInventory;
+        ItemStack gun = kit.stack("sprayer");
+        slots[0] = gun;
+        slots[1] = new ItemStack(Items.dye, 32, 4);
+        slots[2] = kit.stack("pigment");
+        slots[2].setItemDamage(7);
+        slots[3] = kit.stack("pigment");
+        slots[3].stackSize = 29;
+        assertEquals(4, slots[3].getItemDamage());
+        assertSame(Items.dye, kit.item("pigment"));
+        user.use(100, false);
+        assertEquals(24, kit.loaded(gun));
+        assertEquals(32, slots[1].stackSize);
+        assertEquals(1, slots[2].stackSize);
+        assertEquals(5, slots[3].stackSize);
+        for (int tick = 101; tick < 152; tick++) {
+            world.getWorldInfo()
+                .incrementTotalWorldTime(tick);
+            gun.getItem()
+                .onUsingTick(gun, user, 72000 + 100 - tick);
+            gun.getItem()
+                .onUsingTick(gun, user, 72000 + 100 - tick);
+            int shots = tick < 120 ? 0 : 1 + (tick - 120) * 5 / 8;
+            assertEquals(24 - shots, kit.loaded(gun));
+        }
+        user.stopUsingItem();
+        assertFalse(user.isUsingItem());
+        world.getWorldInfo()
+            .incrementTotalWorldTime(160);
+        gun.getItem()
+            .onUsingTick(gun, user, 71940);
+        assertEquals(4, kit.loaded(gun));
     }
 
     private static void set(Object target, String name, Object value) throws Exception {
@@ -164,11 +203,16 @@ public final class FirearmContracts {
         set(controller, "activeContainer", new DummyModContainer(data));
         Firearms kit = Firearms.builder(owner)
             .ammo("round")
+            .ammo("pigment", new ItemStack(Items.dye, 8, 4).setStackDisplayName("sample"))
+            .gun("sprayer", "pigment", 24, 750, 1, 5)
+            .automatic("sprayer")
             .attachment("barrel", "muzzle", 2, 1.5)
             .gun("carbine", "round", 6, 300, 5, 40)
             .allow("carbine", "barrel")
             .register();
         assertSame(kit.item("carbine"), GameRegistry.findItem(owner, "carbine"));
+        assertNull(GameRegistry.findItem(owner, "pigment"));
+        assertEquals(1, kit.stack("pigment").stackSize);
         return kit;
     }
 

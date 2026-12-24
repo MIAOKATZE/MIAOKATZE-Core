@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see AGPL-ADDITIONAL-TERMS.md in the project root.
 
-package com.miaokatze.miaokatzecore.api.firearm;
+package com.miaokatze.miaokatzecore.internal.firearm;
 
 import java.lang.ref.WeakReference;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -22,14 +23,15 @@ import cpw.mods.fml.relauncher.SideOnly;
  */
 public final class AutomaticUse {
 
-    static final AutomaticUse INSTANCE = new AutomaticUse();
+    private static final AutomaticUse INSTANCE = new AutomaticUse();
     private boolean installed;
     private WeakReference<EntityPlayer> owner;
+    private Item weapon;
     private int slot;
 
     private AutomaticUse() {}
 
-    static void install() {
+    public static void install() {
         if (INSTANCE.installed || FMLLaunchHandler.side() != Side.CLIENT) return;
         FMLCommonHandler.instance()
             .bus()
@@ -37,8 +39,9 @@ public final class AutomaticUse {
         INSTANCE.installed = true;
     }
 
-    static void begin(EntityPlayer player) {
+    public static void begin(EntityPlayer player, Item weapon) {
         INSTANCE.owner = new WeakReference<>(player);
+        INSTANCE.weapon = weapon;
         INSTANCE.slot = player.inventory.currentItem;
     }
 
@@ -59,8 +62,8 @@ public final class AutomaticUse {
         if (previous == null || current == null
             || slot != player.inventory.currentItem
             || current.stackSize != 1
-            || previous.getItem() != current.getItem()
-            || !(current.getItem() instanceof StandardGun)) {
+            || previous.getItem() != weapon
+            || current.getItem() != weapon) {
             owner = null;
         } else if (previous != current) {
             player.setItemInUse(current, player.getItemInUseCount());

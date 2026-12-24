@@ -21,6 +21,8 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
+import com.miaokatze.miaokatzecore.internal.firearm.AutomaticUse;
+
 /** Paid rounds, cooldown and equipped objects travel with the individual stack. */
 final class StandardGun extends Item {
 
@@ -59,7 +61,7 @@ final class StandardGun extends Item {
         if (automatic) {
             player.setItemInUse(stack, getMaxItemUseDuration(stack));
             if (!player.isUsingItem()) return stack;
-            if (world.isRemote) AutomaticUse.begin(player);
+            if (world.isRemote) AutomaticUse.begin(player, this);
         }
         if (!world.isRemote) operate(stack, player);
         return stack;

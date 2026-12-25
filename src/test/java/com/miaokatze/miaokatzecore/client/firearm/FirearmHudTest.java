@@ -12,9 +12,31 @@ import net.jqwik.api.constraints.IntRange;
 
 import org.junit.jupiter.api.Test;
 
+import com.miaokatze.miaokatzecore.api.camera.ViewportCoordinates;
 import com.miaokatze.miaokatzecore.api.firearm.ShotSpread;
 
 class FirearmHudTest {
+
+    @Property
+    void ammoBarAlwaysClearsTheTargetAndHotbarLane(@ForAll @IntRange(min = 320, max = 8192) int width) {
+        int inset = FirearmHud.bottomInset(width);
+        assertTrue(inset >= 58 && inset <= 64);
+        assertTrue(inset - 4 >= 54);
+    }
+
+    @Test
+    void fixedAnchorLeavesRoomForTheMinimapAndThreeMeters() {
+        // 1280 x 720 at GUI scales two and three, with a top-right minimap including its labels.
+        assertEquals(64, FirearmHud.bottomInset(640));
+        assertEquals(58, FirearmHud.bottomInset(427));
+        ViewportCoordinates wide = new ViewportCoordinates(525, 0, 115, 132);
+        assertEquals(1, FirearmHud.panelScale(640, 360, wide));
+        assertEquals(.8f, FirearmHud.panelScale(427, 240, null));
+        ViewportCoordinates narrow = new ViewportCoordinates(350, 0, 77, 88);
+        float scale = FirearmHud.panelScale(427, 240, narrow);
+        assertTrue(240 - FirearmHud.bottomInset(427) - 133 * scale >= 91);
+        assertEquals(.8f, FirearmHud.panelScale(427, 240, new ViewportCoordinates(0, 0, 77, 88)));
+    }
 
     @Property
     void filledSegmentsMatchUncompressedAmmunition(@ForAll @IntRange(min = 1) int capacity,

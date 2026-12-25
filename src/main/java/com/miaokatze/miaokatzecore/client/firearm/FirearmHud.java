@@ -12,7 +12,9 @@ import net.minecraft.util.IIcon;
 
 import org.lwjgl.opengl.GL11;
 
+import com.miaokatze.miaokatzecore.api.camera.ViewportCoordinates;
 import com.miaokatze.miaokatzecore.client.camera.WorldCameras;
+import com.miaokatze.miaokatzecore.client.camera.hud.MinimapBounds;
 import com.miaokatze.miaokatzecore.client.render.GlScope;
 
 /**
@@ -59,6 +61,7 @@ public final class FirearmHud {
     private final boolean direct;
     private int width, height, row;
     private FontRenderer font;
+    private float scale;
 
     public FirearmHud(String weapon, String mode, String ammo, String speed, String stock, int capacity, int loaded,
         int spare, boolean direct) {
@@ -209,13 +212,32 @@ public final class FirearmHud {
         return count > threshold ? WHITE : count == 0 ? RED : ORANGE;
     }
 
+    /** GUI pixels from the bottom to the ammo bar origin. Keep the target tooltip lane clear even between targets. */
+    public static int bottomInset(int width) {
+        return width < 450 ? 58 : 64;
+    }
+
+    private static final class MapArea {
+
+        static final MinimapBounds BOUNDS = new MinimapBounds();
+    }
+
+    static float panelScale(int width, int height, ViewportCoordinates map) {
+        float base = width < 450 ? .8f : 1;
+        if (map == null || map.x() + map.width() <= width - 11 - SPAN * base || map.y() >= height - bottomInset(width))
+            return base;
+        // Reserve the tallest layout and three status rows even when idle. Reloading must not resize the readout.
+        double room = height - bottomInset(width) - map.y() - map.height() - 4;
+        return Math.max(.6f, Math.min(base, (float) (room / 133)));
+    }
+
     private GlScope begin() {
         if (font == null) throw new IllegalStateException("Call draw first");
         GlScope scope = new GlScope();
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glDisable(GL11.GL_DEPTH_TEST);
-        GL11.glTranslatef(width - 11, height - (width < 450 ? 49 : 13), 0);
-        if (width < 450) GL11.glScalef(.8f, .8f, 1);
+        GL11.glTranslatef(width - 11, height - bottomInset(width), 0);
+        if (scale != 1) GL11.glScalef(scale, scale, 1);
         return scope;
     }
 
@@ -224,11 +246,13 @@ public final class FirearmHud {
         this.width = width;
         this.height = height;
         font = mc.fontRenderer;
+        scale = width < 450 ? .8f : 1;
         row = -offset;
     }
 
     public void draw(Minecraft mc, int width, int height, boolean overheated) {
         supply(mc, width, height, 91);
+        scale = panelScale(width, height, MapArea.BOUNDS.sample(width, height));
         int color = overheated ? RED : tint(magazine, capacity / 5);
         int stockColor = tint(spare, capacity);
         try (GlScope scope = begin()) {

@@ -1,0 +1,11 @@
+{
+  "fps": true, "capacity": 5, "reloadTicks": 4, "ammo": "service_round", "variants": ["training"],
+  "modes": ["single", "auto", "burst"],
+  "slots": {"magazine": ["large"], "grip": ["handle"], "optic": ["sight"], "muzzle": ["brake"]},
+  "attachments": {
+    "large": {"slot":"magazine", "capacityBonus":2},
+    "handle": {"slot":"grip", "recoilMultiplier":0.65},
+    "sight": {"slot":"optic", "zoom":2},
+    "brake": {"slot":"muzzle", "damageBonus":1, "damageMultiplier":2}
+  }
+}

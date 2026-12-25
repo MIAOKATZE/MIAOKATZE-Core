@@ -1,0 +1,8 @@
+[{
+  "modid": "range",
+  "name": "MiaoGun Range",
+  "version": "1.0",
+  "mcversion": "1.7.10",
+  "requiredMods": ["miaokatzecore@[1.0.24,)"],
+  "dependencies": ["miaokatzecore"]
+}]

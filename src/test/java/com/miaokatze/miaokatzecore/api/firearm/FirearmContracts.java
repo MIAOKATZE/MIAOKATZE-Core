@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
@@ -34,6 +35,7 @@ import net.minecraft.world.gen.ChunkProviderFlat;
 import net.minecraft.world.storage.ISaveHandler;
 
 import com.miaokatze.miaokatzecore.ForgeServerFixture;
+import com.miaokatze.miaokatzecore.api.firearm.MiaoGun.Button;
 import com.mojang.authlib.GameProfile;
 
 import cpw.mods.fml.common.DummyModContainer;
@@ -49,7 +51,11 @@ import cpw.mods.fml.common.registry.GameRegistry;
 public final class FirearmContracts {
 
     public static void main(String[] args) throws Exception {
-        if (!ForgeServerFixture.bootstrap(FirearmContracts.class, args)) return;
+        // Forge injects event constructors before the loader resolves any FML event classes.
+        if (!ForgeServerFixture.bootstrap(
+            FirearmContracts.class,
+            args,
+            "cpw.mods.fml.common.asm.transformers.EventSubscriptionTransformer")) return;
         LoadController controller = new LoadController(Loader.instance());
         set(Loader.instance(), "modController", controller);
         set(controller, "state", LoaderState.PREINITIALIZATION);
@@ -155,7 +161,128 @@ public final class FirearmContracts {
         assertEquals(15, diagonal.getHealth());
         automaticSupply(world, kit);
         scripted(world, kit);
+        Player defaults = new Player(world, "defaults", 4);
+        ItemStack gun = other.stack("defaults");
+        defaults.inventory.mainInventory[0] = gun;
+        defaults.input(290, Button.PRESS, Button.RELEASE);
+        assertEquals(290, other.actionTick(gun, Firearms.Action.DRY));
+        defaults.inventory.mainInventory[1] = other.stack("defaults_round");
+        defaults.input(291, Button.RELOAD);
+        assertEquals(291, other.actionTick(gun, Firearms.Action.RELOAD));
+        cpw.mods.fml.common.FMLCommonHandler.instance()
+            .bus()
+            .post(new cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent(defaults));
+        assertEquals(-1, other.actionTick(gun, Firearms.Action.RELOAD));
+        fps(world, kit);
+        feed(world, kit);
         System.out.println("FirearmContracts PASS");
+    }
+
+    private static void fps(Arena world, Firearms kit) {
+        Player player = new Player(world, "fps", 4);
+        ItemStack gun = kit.stack("service");
+        ItemStack[] slots = player.inventory.mainInventory;
+        slots[0] = gun;
+        slots[2] = new ItemStack(kit.item("service_round"), 11);
+        slots[3] = new ItemStack(kit.item("training"), 9);
+        assertEquals(FireMode.SEMI, kit.mode(gun));
+        assertEquals(5, kit.capacity(gun));
+        player.use(300, false);
+        assertEquals(-1, kit.actionTick(gun, Firearms.Action.RELOAD));
+        player.input(301, Button.PRESS, Button.RELEASE);
+        assertEquals(301, kit.actionTick(gun, Firearms.Action.DRY));
+        player.input(302, Button.RELOAD);
+        assertEquals(302, kit.actionTick(gun, Firearms.Action.RELOAD));
+        assertEquals(0, kit.loaded(gun));
+        player.inventory.currentItem = 3;
+        player.input(303);
+        player.inventory.currentItem = 0;
+        player.input(306);
+        assertEquals(-1, kit.actionTick(gun, Firearms.Action.RELOAD));
+        assertEquals(11, kit.reserve(gun, player.inventory));
+        player.setSneaking(true);
+        for (String part : new String[] { "handle", "sight", "brake", "large" }) {
+            slots[1] = kit.stack(part);
+            player.input(307, Button.FIT);
+            assertNull(slots[1]);
+        }
+        assertEquals(2f, kit.zoom(gun));
+        assertEquals(.65f, kit.recoil(gun));
+        assertEquals(14, kit.damage(gun));
+        assertEquals(7, kit.capacity(gun));
+        player.input(308, Button.RELOAD);
+        player.input(309, Button.PRESS, Button.RELEASE, Button.AMMO, Button.FIT);
+        assertNull(slots[1]);
+        player.input(312);
+        assertEquals(7, kit.loaded(gun));
+        assertEquals(4, kit.reserve(gun, player.inventory));
+        player.input(313, Button.FIT);
+        assertNull(slots[1]); // Removing the extension would silently destroy two paid rounds.
+        player.setSneaking(false);
+        player.input(314, Button.PRESS, Button.PRESS);
+        player.input(316, Button.PRESS);
+        assertEquals(6, kit.loaded(gun));
+        player.input(317, Button.RELEASE, Button.AMMO, Button.MODE);
+        assertEquals("service_round", kit.ammunition(gun));
+        assertEquals(FireMode.AUTO, kit.mode(gun));
+        player.input(318, Button.PRESS);
+        player.input(319);
+        player.input(320, Button.KEEP);
+        player.input(321, Button.RELEASE, Button.MODE);
+        assertEquals(4, kit.loaded(gun));
+        assertEquals(FireMode.BURST, kit.mode(gun));
+        player.input(322, Button.PRESS, Button.RELEASE);
+        for (int tick = 323; tick < 330; tick++) player.input(tick);
+        assertEquals(1, kit.loaded(gun));
+        player.input(330, Button.PRESS, Button.RELEASE);
+        player.input(332);
+        assertEquals(332, kit.actionTick(gun, Firearms.Action.DRY));
+        player.input(333, Button.AMMO);
+        assertEquals("training", kit.ammunition(gun));
+        assertEquals(9, kit.reserve(gun, player.inventory));
+        player.input(334, Button.RELOAD);
+        slots[3].stackSize = 2;
+        player.input(338);
+        assertEquals(2, kit.loaded(gun));
+        assertNull(slots[3]);
+        assertEquals(4, slots[2].stackSize);
+        player.setSneaking(true);
+        player.input(339, Button.FIT);
+        assertSame(kit.item("large"), slots[1].getItem());
+        assertEquals(5, kit.capacity(gun));
+        assertEquals(2, kit.loaded(gun));
+    }
+
+    private static void feed(Arena world, Firearms kit) {
+        Player player = new Player(world, "belt", 4);
+        ItemStack gun = kit.stack("feed");
+        player.inventory.mainInventory[0] = gun;
+        player.inventory.mainInventory[1] = new ItemStack(kit.item("service_round"), 18);
+        assertTrue(kit.allows("feed", "handle"));
+        assertFalse(kit.allows("feed", "sight"));
+        player.input(400, Button.RELOAD);
+        assertEquals(18, kit.reserve(gun, player.inventory));
+        player.input(401, Button.PRESS);
+        for (int tick = 402; tick < 425; tick++) player.input(tick);
+        assertEquals(12, kit.reserve(gun, player.inventory));
+        assertEquals(0, kit.loaded(gun));
+        player.input(425, Button.KEEP);
+        assertEquals(12, kit.reserve(gun, player.inventory));
+        player.input(427, Button.PRESS, Button.RELEASE);
+        assertEquals(11, kit.reserve(gun, player.inventory));
+        player.input(428, Button.PRESS);
+        player.input(429, Button.CANCEL);
+        assertEquals(11, kit.reserve(gun, player.inventory));
+        player.input(430, Button.AIM);
+        player.input(432, Button.PRESS, Button.RELEASE);
+        assertEquals(1.125f, kit.lastSpread(gun));
+        player.input(435, Button.KEEP, Button.PRESS, Button.RELEASE);
+        assertEquals(.25f, kit.lastSpread(gun));
+        player.input(438, Button.LOWER, Button.PRESS, Button.RELEASE);
+        assertEquals(2f, kit.lastSpread(gun));
+        player.input(440, Button.AIM);
+        player.input(451, Button.PRESS, Button.RELEASE);
+        assertEquals(2f, kit.lastSpread(gun));
     }
 
     private static void scripted(Arena world, Firearms kit) {
@@ -224,12 +351,22 @@ public final class FirearmContracts {
         ModMetadata data = new ModMetadata();
         data.modId = owner;
         set(controller, "activeContainer", new DummyModContainer(data));
-        Firearms.Builder builder = Firearms.builder(owner);
+        Firearms.Builder builder = owner.equals("second") ? MiaoGun.builder(owner)
+            .standard("defaults") : Firearms.builder(owner);
         if (owner.equals("first")) {
             assertThrows(IllegalArgumentException.class, () -> builder.standard("missing"));
             assertThrows(IllegalArgumentException.class, () -> builder.standard("duplicated"));
             assertThrows(IllegalArgumentException.class, () -> builder.standard("traversal"));
-            builder.standard("compact");
+            assertThrows(IllegalArgumentException.class, () -> builder.standard("badmode"));
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> MiaoGun.builder(owner)
+                    .standard("badslot")
+                    .register());
+            assertNull(GameRegistry.findItem(owner, "badslot"));
+            builder.standard("compact")
+                .standard("service")
+                .standard("feed");
         }
         Firearms kit = builder.ammo("round")
             .ammo("pigment", new ItemStack(Items.dye, 8, 4).setStackDisplayName("sample"))
@@ -298,6 +435,13 @@ public final class FirearmContracts {
         ItemStack snapshot(int index) {
             int slot = openContainer.getSlotFromInventory(inventory, index).slotNumber;
             return openContainer.inventoryItemStacks.get(slot);
+        }
+
+        void input(long tick, Button... buttons) {
+            worldObj.getWorldInfo()
+                .incrementTotalWorldTime(tick);
+            for (Button button : buttons) MiaoGun.control(this, button);
+            MiaoGun.tick(this);
         }
 
         void use(long tick, boolean sneak) {

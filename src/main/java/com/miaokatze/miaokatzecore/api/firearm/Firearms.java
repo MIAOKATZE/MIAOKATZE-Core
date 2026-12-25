@@ -15,6 +15,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import com.miaokatze.miaokatzecore.internal.firearm.AutomaticUse;
+import com.miaokatze.miaokatzecore.internal.firearm.GunControls;
 import com.miaokatze.miaokatzecore.internal.firearm.GunScript;
 
 import cpw.mods.fml.common.Loader;
@@ -38,21 +39,33 @@ public final class Firearms {
         references.forEach((id, stack) -> items.put(id, stack.getItem()));
         FirearmCatalog.Builder<String, StandardGun, Item, Part> rules = FirearmCatalog
             .builder(builder.guns, builder.rounds, builder.parts);
-        builder.guns.forEach(
-            (name, gun) -> {
-                if (!builder.rounds.containsKey(gun.ammo))
-                    throw new IllegalArgumentException("Unknown ammo: " + gun.ammo);
+        builder.guns.forEach((name, gun) -> {
+            if (!builder.rounds.containsKey(gun.ammo)) throw new IllegalArgumentException("Unknown ammo: " + gun.ammo);
+            if (gun.script == null) return;
+            gun.script.variants.forEach(variant -> rules.variant(gun.ammo, variant));
+            gun.script.slots.forEach((slot, ids) -> {
+                for (String id : ids) {
+                    Part part = builder.parts.get(id);
+                    if (part == null || !slot.equals(part.slot))
+                        throw new IllegalArgumentException("Incompatible slot: " + name + "/" + slot + "/" + id);
+                }
             });
+        });
         builder.fittings.forEach((gun, parts) -> {
             parts.forEach(part -> rules.direct(gun, part));
             // Bound every possible assembly without enumerating combinations or multiplying mutually exclusive parts.
             Map<String, Double> additions = new LinkedHashMap<>();
+            Map<String, Integer> extraRounds = new LinkedHashMap<>();
             Map<String, Double> scales = new LinkedHashMap<>();
             for (String id : parts) {
                 Part part = builder.parts.get(id);
+                if (part.script != null) extraRounds.merge(part.slot, part.script.capacityBonus, Math::max);
                 additions.merge(part.slot, Math.abs(part.addend), Math::max);
                 scales.merge(part.slot, Math.max(1, part.multiplier), Math::max);
             }
+            long rounds = builder.guns.get(gun).capacity;
+            for (int extra : extraRounds.values()) rounds += extra;
+            if (rounds >= Integer.MAX_VALUE) throw new IllegalArgumentException("Capacity overflow: " + gun);
             double limit = Math.max(1, builder.guns.get(gun).damage);
             for (double extra : additions.values()) limit += extra;
             for (double scale : scales.values()) limit *= scale;
@@ -62,7 +75,7 @@ public final class Firearms {
     }
 
     public static Builder builder(String modId) {
-        return new Builder(modId);
+        return new Builder(modId, false);
     }
 
     public Item item(String name) {
@@ -88,6 +101,32 @@ public final class Firearms {
             || (sample.getItemDamage() == stack.getItemDamage() && ItemStack.areItemStackTagsEqual(sample, stack));
     }
 
+    /** Effective capacity including installed parts. */
+    public int capacity(ItemStack stack) {
+        return gun(stack).capacity(stack);
+    }
+
+    public FireMode mode(ItemStack stack) {
+        return gun(stack).mode(stack);
+    }
+
+    public String ammunition(ItemStack stack) {
+        return gun(stack).ammunition(stack);
+    }
+
+    /** Server-confirmed half-angle of the previous paid shot in degrees. */
+    public float lastSpread(ItemStack stack) {
+        return gun(stack).lastSpread(stack);
+    }
+
+    public float zoom(ItemStack stack) {
+        return gun(stack).modifier(stack, true);
+    }
+
+    public float recoil(ItemStack stack) {
+        return gun(stack).modifier(stack, false);
+    }
+
     public int loaded(ItemStack stack) {
         return gun(stack).magazine(stack)
             .total();
@@ -95,16 +134,17 @@ public final class Firearms {
 
     /** Uses the same item, metadata and tag checks as the server's reload. */
     public int reserve(ItemStack stack, InventoryPlayer inventory) {
-        StandardGun gun = gun(stack);
+        String ammo = ammunition(stack);
         long count = 0;
-        for (ItemStack slot : inventory.mainInventory) if (accepts(gun.ammo, slot)) count += slot.stackSize;
+        for (ItemStack slot : inventory.mainInventory) if (accepts(ammo, slot)) count += slot.stackSize;
         return (int) Math.min(Integer.MAX_VALUE, count);
     }
 
     public enum Action {
         SHOT,
         HIT,
-        RELOAD
+        RELOAD,
+        DRY
     }
 
     /** World tick of a server-accepted action, or -1 if none. */
@@ -139,6 +179,7 @@ public final class Firearms {
 
         final String name, slot;
         final double addend, multiplier;
+        GunScript.Attachment script;
 
         Part(String name, String slot, double addend, double multiplier) {
             this.name = name;
@@ -152,6 +193,7 @@ public final class Firearms {
     public static final class Builder {
 
         private final String owner;
+        private final boolean fps;
         private final Map<String, Item> items = new LinkedHashMap<>();
         private final Map<String, StandardGun> guns = new LinkedHashMap<>();
         private final Map<String, Part> parts = new LinkedHashMap<>();
@@ -161,7 +203,8 @@ public final class Firearms {
         private CreativeTabs tab = CreativeTabs.tabCombat;
         private boolean registered;
 
-        private Builder(String owner) {
+        Builder(String owner, boolean fps) {
+            this.fps = fps;
             this.owner = identifier(owner);
         }
 
@@ -223,12 +266,20 @@ public final class Firearms {
          */
         public Builder standard(String name) {
             checkOpen();
-            GunScript script = GunScript.load(owner, identifier(name));
+            GunScript script = GunScript.load(owner, identifier(name), fps);
             if (name.equals(script.ammo) || items.containsKey(name) || references.containsKey(name))
                 throw new IllegalArgumentException("Duplicate item: " + name);
             if (!rounds.containsKey(script.ammo)) ammo(script.ammo);
+            for (String id : script.variants) if (!rounds.containsKey(id)) ammo(id);
+            script.attachments.forEach((id, part) -> {
+                attachment(id, part.slot, part.damageBonus, part.damageMultiplier);
+                parts.get(id).script = part;
+                if (part.icon != null) texture(id, part.icon);
+            });
+            script.slots.values()
+                .forEach(ids -> ids.forEach(id -> allow(name, id)));
             gun(name, script.ammo, script.capacity, script.rpm, script.damage, script.range);
-            if (script.automatic) automatic(name);
+            if (!script.fps && script.automatic) automatic(name);
             if (script.icon != null) texture(name, script.icon);
             guns.get(name).script = script;
             return this;
@@ -277,6 +328,9 @@ public final class Firearms {
             if (guns.values()
                 .stream()
                 .anyMatch(gun -> gun.automatic)) AutomaticUse.install();
+            if (guns.values()
+                .stream()
+                .anyMatch(StandardGun::fps)) GunControls.install(StandardGun::tick);
             registered = true;
             guns.values()
                 .forEach(gun -> gun.kit = kit);

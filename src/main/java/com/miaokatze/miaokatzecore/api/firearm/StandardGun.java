@@ -4,6 +4,7 @@
 package com.miaokatze.miaokatzecore.api.firearm;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -21,7 +22,9 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
+import com.miaokatze.miaokatzecore.api.firearm.MiaoGun.Button;
 import com.miaokatze.miaokatzecore.internal.firearm.AutomaticUse;
+import com.miaokatze.miaokatzecore.internal.firearm.GunControls.Input;
 import com.miaokatze.miaokatzecore.internal.firearm.GunScript;
 
 /** Paid rounds, cooldown and equipped objects travel with the individual stack. */
@@ -50,7 +53,7 @@ final class StandardGun extends Item {
 
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
-        if (player.worldObj != world || !held(stack, player)) return stack;
+        if (fps() || player.worldObj != world || !held(stack, player)) return stack;
         if (player.isSneaking()) {
             if (world.isRemote || player.isUsingItem()) return stack;
             // Vanilla repeats a held click every four ticks. Wait for a quiet gap before the next swap.
@@ -77,7 +80,7 @@ final class StandardGun extends Item {
 
     @Override
     public void onUsingTick(ItemStack stack, EntityPlayer player, int count) {
-        if (automatic && !player.worldObj.isRemote && player.isUsingItem() && held(stack, player))
+        if (!fps() && automatic && !player.worldObj.isRemote && player.isUsingItem() && held(stack, player))
             operate(stack, player);
     }
 
@@ -86,6 +89,50 @@ final class StandardGun extends Item {
             && stack.stackSize == 1
             && player.isEntityAlive()
             && player.getHeldItem() == stack;
+    }
+
+    boolean fps() {
+        return script != null && script.fps;
+    }
+
+    FireMode mode(ItemStack stack) {
+        if (!fps()) return automatic ? FireMode.AUTO : FireMode.SEMI;
+        int index = state(stack).getInteger("mode");
+        return script.modes.get(index >= 0 && index < script.modes.size() ? index : 0);
+    }
+
+    String ammunition(ItemStack stack) {
+        if (!fps()) return ammo;
+        int index = state(stack).getInteger("variant");
+        return index > 0 && index <= script.variants.size() ? script.variants.get(index - 1) : ammo;
+    }
+
+    int capacity(ItemStack stack) {
+        if (kit == null) return capacity;
+        int result = capacity;
+        NBTTagList parts = state(stack).getTagList("parts", 10);
+        if (parts.tagCount() == 0) return result;
+        Set<String> slots = new HashSet<>();
+        for (int i = 0; i < parts.tagCount(); i++) {
+            Firearms.Part part = fitting(parts, i);
+            if (part != null && part.script != null && slots.add(part.slot)) result += part.script.capacityBonus;
+        }
+        return result;
+    }
+
+    float modifier(ItemStack stack, boolean zoom) {
+        float result = zoom && fps() ? script.zoom : 1;
+        NBTTagList parts = state(stack).getTagList("parts", 10);
+        if (parts.tagCount() == 0) return result;
+        Set<String> slots = new HashSet<>();
+        for (int i = 0; i < parts.tagCount(); i++) {
+            Firearms.Part part = fitting(parts, i);
+            if (part == null || part.script == null || !slots.add(part.slot)) continue;
+            if (zoom) {
+                if (part.script.zoom > 0) result = part.script.zoom;
+            } else result = Math.min(4, result * part.script.recoilMultiplier);
+        }
+        return result;
     }
 
     private void operate(ItemStack stack, EntityPlayer player) {
@@ -102,7 +149,7 @@ final class StandardGun extends Item {
         if (fired) {
             clock.advance(tick, interval);
         } else {
-            reload(player.inventory, magazine);
+            reload(player.inventory, magazine, ammo);
             if (magazine.total() == 0) return;
             clock.delayUntil(tick + reloadTicks);
         }
@@ -115,7 +162,7 @@ final class StandardGun extends Item {
             fired ? script.fireSound : script.reloadSound,
             fired ? .65f : .5f,
             fired ? 1.8f : .8f);
-        if (fired && shoot(world, player, (float) damage(stack))) data.setLong(Firearms.Action.HIT.name(), tick);
+        if (fired && shoot(world, player, (float) damage(stack), 0)) data.setLong(Firearms.Action.HIT.name(), tick);
     }
 
     long actionTick(ItemStack stack, Firearms.Action action) {
@@ -139,12 +186,12 @@ final class StandardGun extends Item {
     }
 
     Magazine magazine(ItemStack stack) {
-        Magazine magazine = new Magazine(capacity, state(stack).getInteger("rounds"), false);
+        Magazine magazine = new Magazine(capacity(stack), state(stack).getInteger("rounds"), false);
         magazine.chamberRound();
         return magazine;
     }
 
-    private void reload(InventoryPlayer inventory, Magazine magazine) {
+    private void reload(InventoryPlayer inventory, Magazine magazine, String ammo) {
         for (int i = 0; i < inventory.mainInventory.length && magazine.missing() > 0; i++) {
             ItemStack reserve = inventory.mainInventory[i];
             if (!kit.accepts(ammo, reserve)) continue;
@@ -169,6 +216,10 @@ final class StandardGun extends Item {
         return "";
     }
 
+    float lastSpread(ItemStack stack) {
+        return state(stack).getFloat("spread");
+    }
+
     double damage(ItemStack stack) {
         NBTTagList list = state(stack).getTagList("parts", 10);
         Modifiers result = new Modifiers(damage);
@@ -189,6 +240,9 @@ final class StandardGun extends Item {
             if (last < 0) return false;
             Firearms.Part part = fitting(list, last);
             if (part == null) return false;
+            if (part.script != null
+                && data.getInteger("rounds") > capacity(inventory.getCurrentItem()) - part.script.capacityBonus)
+                return false;
             NBTTagCompound saved = list.getCompoundTagAt(last);
             ItemStack returned = new ItemStack(part, 1, saved.getInteger("meta"));
             if (saved.hasKey("tag", 10)) returned.setTagCompound(saved.getCompoundTag("tag"));
@@ -213,9 +267,183 @@ final class StandardGun extends Item {
         return true;
     }
 
-    private boolean shoot(World world, EntityPlayer player, float amount) {
+    private static final Map<EntityPlayer, Session> ACTIVE = new WeakHashMap<>();
+
+    /** A press is serviced immediately, including taps whose release arrived in the same network batch. */
+    static void tick(EntityPlayer player, List<Input> messages) {
+        Session session = ACTIVE.get(player);
+        if (messages != null && messages.isEmpty() && session == null) return;
+        ItemStack stack = player.getHeldItem();
+        long tick = player.worldObj.getTotalWorldTime();
+        boolean valid = messages != null && stack != null
+            && stack.getItem() instanceof StandardGun
+            && player.openContainer == player.inventoryContainer
+            && !player.isPlayerSleeping()
+            && !player.isUsingItem()
+            && !player.worldObj.isRemote
+            && player.isEntityAlive()
+            && stack.stackSize == 1;
+        if (session != null && (!valid || session.stack != stack
+            || session.slot != player.inventory.currentItem
+            || session.dimension != player.dimension
+            || session.trigger.stale(tick, 10))) {
+            session.cancel();
+            ACTIVE.remove(player);
+            session = null;
+        }
+        if (!valid) return;
+        StandardGun gun = (StandardGun) stack.getItem();
+        if (!gun.fps()) return;
+        for (Input input : messages) {
+            if (input.slot != player.inventory.currentItem || input.dimension != player.dimension
+                || input.item != Item.getIdFromItem(gun)) continue;
+            if (input.button == Button.CANCEL) {
+                if (session != null) session.cancel();
+                session = null;
+                continue;
+            }
+            if (session == null) {
+                if (input.button == Button.KEEP || input.button == Button.RELEASE) continue;
+                session = gun.new Session(player, stack, tick);
+            }
+            session.input(player, tick, input.button);
+        }
+        if (session != null) session.advance(player, tick);
+        if (session != null
+            && (session.aiming || session.finish >= 0 || session.trigger.held() || session.trigger.wantsShot()))
+            ACTIVE.put(player, session);
+        else ACTIVE.remove(player);
+    }
+
+    private final class Session {
+
+        final ItemStack stack;
+        final int slot, dimension;
+        final ShotClock clock;
+        Trigger trigger;
+        long finish = -1;
+        boolean dry, aiming;
+        long raised, lastAim;
+
+        Session(EntityPlayer player, ItemStack stack, long tick) {
+            this.stack = stack;
+            slot = player.inventory.currentItem;
+            dimension = player.dimension;
+            trigger = new Trigger(mode(stack), script.burst, false);
+            double due = state(stack).getDouble("due");
+            clock = new ShotClock(Double.isFinite(due) && due <= tick + interval ? due : tick);
+        }
+
+        void cancel() {
+            trigger.cancel();
+            if (finish >= 0) state(stack).removeTag("RELOAD");
+            finish = -1;
+        }
+
+        void input(EntityPlayer player, long tick, Button action) {
+            NBTTagCompound data = state(stack);
+            switch (action) {
+                case AIM:
+                    if (!aiming) raised = tick;
+                    aiming = true;
+                    lastAim = tick;
+                    break;
+                case LOWER:
+                    aiming = false;
+                    break;
+                case PRESS:
+                    if (finish >= 0 || trigger.held()) return;
+                    dry = false;
+                    trigger.press(tick, clock.ready(tick));
+                    advance(player, tick);
+                    break;
+                case KEEP:
+                    trigger.heartbeat(tick);
+                    if (aiming) lastAim = tick;
+                    break;
+                case RELEASE:
+                    trigger.release(clock.nextShot());
+                    break;
+                case RELOAD:
+                    if (finish >= 0 || script.direct
+                        || kit.loaded(stack) >= capacity(stack)
+                        || kit.reserve(stack, player.inventory) == 0) return;
+                    trigger.cancel();
+                    finish = tick + script.reloadTicks;
+                    data.setLong("RELOAD", tick);
+                    save(stack, data, player, false);
+                    player.worldObj.playSoundAtEntity(player, script.reloadSound, .5f, .8f);
+                    break;
+                case MODE:
+                    if (finish >= 0 || script.modes.size() < 2) return;
+                    data.setInteger("mode", (script.modes.indexOf(mode(stack)) + 1) % script.modes.size());
+                    save(stack, data, player, false);
+                    trigger = new Trigger(mode(stack), script.burst, false);
+                    break;
+                case AMMO:
+                    if (finish >= 0 || script.variants.isEmpty() || kit.loaded(stack) > 0) return;
+                    trigger.cancel();
+                    int next = script.variants.indexOf(ammunition(stack)) + 2;
+                    data.setInteger("variant", next > script.variants.size() ? 0 : next);
+                    save(stack, data, player, false);
+                    break;
+                case FIT:
+                    if (finish >= 0 || !player.isSneaking()) return;
+                    trigger.cancel();
+                    if (refit(player.inventory, data)) save(stack, data, player, true);
+                    break;
+                default:
+                    cancel();
+            }
+        }
+
+        void advance(EntityPlayer player, long tick) {
+            if (tick - lastAim > 10) aiming = false;
+            if (finish >= 0) {
+                if (tick < finish) return;
+                finish = -1;
+                NBTTagCompound data = state(stack);
+                data.removeTag("RELOAD");
+                raised = tick;
+                // The standard capacity includes the chamber. Debit only at completion, from live inventory.
+                Magazine paid = new Magazine(capacity(stack), data.getInteger("rounds"), false);
+                reload(player.inventory, paid, ammunition(stack));
+                data.setInteger("rounds", paid.total());
+                save(stack, data, player, true);
+                return;
+            }
+            if (dry || !trigger.wantsShot() || !clock.ready(tick)) return;
+            NBTTagCompound data = state(stack);
+            Magazine paid = script.direct ? new Magazine(1, 0, false) : magazine(stack);
+            if (script.direct) reload(player.inventory, paid, ammunition(stack));
+            if (!paid.fire(Magazine.Bolt.CLOSED)) {
+                dry = true;
+                trigger.discard();
+                data.setLong("DRY", tick);
+                save(stack, data, player, false);
+                player.worldObj.playSoundAtEntity(player, script.drySound, .4f, 1);
+                return;
+            }
+            long last = actionTick(stack, Firearms.Action.SHOT);
+            float age = last < 0 || last > tick ? Float.POSITIVE_INFINITY : tick - last;
+            float focus = aiming ? (float) (tick - raised) / script.aimTicks : 0;
+            double spread = ShotSpread.angle(script.hipSpread, script.aimSpread, focus, age);
+            trigger.paid();
+            clock.advance(tick, interval);
+            data.setDouble("due", clock.nextShot());
+            data.setLong("SHOT", tick);
+            data.setInteger("rounds", paid.total());
+            save(stack, data, player, false);
+            player.worldObj.playSoundAtEntity(player, script.fireSound, .65f, 1.8f);
+            data.setFloat("spread", (float) spread);
+            if (shoot(player.worldObj, player, (float) damage(stack), spread)) data.setLong("HIT", tick);
+        }
+    }
+
+    private boolean shoot(World world, EntityPlayer player, float amount, double spread) {
         Vec3 start = Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
         Vec3 look = player.getLookVec();
+        if (spread > 0) look = ShotSpread.direction(look, world.rand, spread);
         Vec3 end = loadedEnd(world, start, look);
         if (end == start) return false;
         // The native 1.7.10 block tracer moves its first argument as it walks the ray.

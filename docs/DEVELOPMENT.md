@@ -27,7 +27,19 @@ python -B -X utf8 -m unittest discover -s tools/tests
 - **固定构建**：构建下游时同时传入同一提交的 `-PmiaokatzeCoreDevJar=<dev.jar>` 和 `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>`。显式路径优先。
 - **指定仓库**：`-PmiaokatzeCoreRepository=<Maven 目录或 URL>` 配合 `-PmiaokatzeCoreVersion=<版本>`，跳过并排目录查找。没有显式路径、指定仓库和匹配的本地开发包时，从本机 Maven 仓库（`mavenLocal()`）解析。
 
-## 注册标准枪械
+## MiaoGun 标准枪械
+
+从 Core 1.0.24 起，在模组双端的 `preInit` 中调用一次 `MiaoGun.builder("range").standard("carbine").register()`。参见[独立 R7 示例](../examples/miaogun/README.md)和[完整脚本](../examples/miaogun/src/main/resources/assets/range/firearms/carbine.json)。除脚本中的 `model` 和可选 `texture` 外，默认图标和音效均取自原版。服务端只读参数。
+
+- `MiaoGun.builder` 默认启用 FPS。左键射击，按住右键瞄准，R 装填，V 切射击模式，B 切弹种。潜行右击从右侧相邻快捷栏装卸一件配件。原 `Firearms.builder` 默认保留右键简易操作。脚本的 `fps` 布尔值可覆盖入口默认值。
+- `modes` 按顺序列出 `single`、`auto`、`burst`，首项为初始模式。缺省时 `automatic` 决定单发或连发。点射次数 `burst` 默认 3，范围 2 至 32。开火、装填和空击分别使用 `fireSound`、`reloadSound`、`drySound`。瞄准用 `aimTicks` 在 `first` 和 `aim` 之间过渡，前方为相机负 Z，`zoom` 控制倍率。旁观用 `third`。
+- `hipSpread` 和 `aimSpread` 指定腰射和瞄准的半角（0 至 89 度），默认 0。服务端按瞄准时长和距上次射击的刻数计算散布，用 `kit.lastSpread(stack)` 可读上一发的实际半角。客户端按世界投影绘制动态准星。自定义输入用 `AIM`、`LOWER` 表示进入和退出瞄准。
+- `variants` 追加本地弹药 ID。弹仓空时可切弹。服务端在装填结束时按实际缺额扣弹，切换武器或中断时不扣。设置 `direct: true` 可逐发直接扣背包弹药。两种供弹都按当前弹种匹配。
+- `attachments` 定义本套中共享的配件，每个 ID 只定义一次。`slots` 为每把枪的各槽列出允许安装的 ID，必须匹配配件的 `slot`。可配 `icon`、`model`、`texture`、`pose`（模型局部位移与角度），以及 `damageBonus`、`damageMultiplier`、`capacityBonus`、`recoilMultiplier`、`zoom`。卸下后装不下余弹时先打掉多出的弹药。
+- `kit.mode(stack)`、`ammunition`、`capacity`、`zoom`、`recoil` 读取当前配置。自定义客户端通过 `StandardDisplay.send` 提交 `MiaoGun.Button`，服务端集成使用 `MiaoGun.control`。按住时每 4 刻发一次 `KEEP`，松开发 `RELEASE`，切离发 `CANCEL`。服务端在玩家刻末处理，超过 10 刻无心跳则撤销按住状态。
+- 自定义 HUD 可用 `FirearmHud.visible`、`layout`、`counts`、`supply`、`heat`、`charge`、`reload` 和 `cooldown`。传入服务端确认后的命中年龄给 `hit`，6 刻淡出。每类弹量独立持有一个 `Warning`，把 `age` 传给 `alert`，仅在跨越阈值或空仓后显示 30 刻。
+
+### 简易操作
 
 使用 Core 1.0.23 及以上版本。在双端 preInit 注册，模型放在 `assets/range/models/firearms/carbine.obj`，动作参数放在 `assets/range/firearms/carbine.json`。
 
@@ -43,7 +55,7 @@ Firearms kit = Firearms.builder("range").standard("carbine").register();
 }
 ```
 
-两组姿势分别控制第一人称和旁观视角，前三项为 XYZ 位移（格），后三项为 XYZ 旋转（度）。kick、rise 和 recoverTicks 控制后坐、上抬和回正，tilt 和 lower 控制装填时的转角与下沉。可用带命名空间的 model、texture、icon、fireSound 和 reloadSound 指定 OBJ、PNG、物品图标和两种音效。省略贴图时使用纯色。默认伤害 6、射程 64 格（上限 96），弹药 ID 默认为 carbine_round。要复用已有弹药，先用 .ammo 绑定物品，再在脚本的 ammo 中填写相同的本地 ID。双端脚本须一致。空仓右键装填。标准枪自带准星、命中变色和右下弹药栏。特殊枪在自己的事件中调用 client.firearm.FirearmHud 即可。
+两组姿势分别控制第一人称和旁观视角，前三项为 XYZ 位移（格），后三项为 XYZ 旋转（度）。kick、rise 和 recoverTicks 控制后坐、上抬和回正，tilt 和 lower 控制装填时的转角与下沉。可用带命名空间的 model、texture、icon、fireSound 和 reloadSound 指定 OBJ、PNG、物品图标和两种音效。省略贴图时使用纯色。默认伤害 6、射程 64 格（上限 96），弹药 ID 默认为 carbine_round。要复用已有弹药，先用 .ammo 绑定物品，再在脚本的 ammo 中填写相同的本地 ID。双端脚本须一致。空仓右键装填。标准枪自带准星、短暂命中叉和右下弹药栏。特殊枪在自己的事件中调用 client.firearm.FirearmHud 即可。
 
 独立 Forge 工程可在 Gradle 的 `dependencies` 中加入 `implementation(files("libs/core-dev.jar"))`，将路径改为包含 `api.firearm.Firearms` 的开发包。游戏两端使用同次构建的普通包。每次注册的枪、弹和配件只在本套内匹配。两端都在 `preInit` 中用当前模组 ID 注册。下例会在战斗标签页添加三件物品。
 

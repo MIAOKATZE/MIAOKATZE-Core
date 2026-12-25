@@ -1,0 +1,42 @@
+{
+  "fps": true,
+  "model": "range:models/firearms/carbine.obj",
+  "texture": "range:models/firearms/finish.png",
+  "ammo": "round",
+  "variants": ["trainer"],
+  "capacity": 7,
+  "modes": ["single", "auto", "burst"],
+  "burst": 3,
+  "damage": 6,
+  "range": 48,
+  "rpm": 600,
+  "reloadTicks": 29,
+  "zoom": 1.5,
+  "aimTicks": 4,
+  "hipSpread": 0.9,
+  "aimSpread": 0.12,
+  "scale": 0.0625,
+  "first": [0.20, -0.22, -0.87, 0, 0, 0],
+  "third": [0.45, 0.42, 0.45, 0, -45, 0],
+  "aim": [0, -0.165, -0.87, 0, 0, 0],
+  "kick": 0.09,
+  "rise": 4,
+  "recoverTicks": 5,
+  "lower": 0.24,
+  "tilt": 24,
+  "fireSound": "minecraft:random.explode",
+  "reloadSound": "minecraft:random.click",
+  "drySound": "minecraft:random.click",
+  "slots": {
+    "optic": ["scope"],
+    "muzzle": ["brake"],
+    "grip": ["grip"],
+    "magazine": ["extended"]
+  },
+  "attachments": {
+    "scope": {"slot":"optic", "zoom":2.5, "icon":"minecraft:ender_eye"},
+    "brake": {"slot":"muzzle", "damageMultiplier":1.1, "icon":"minecraft:flint"},
+    "grip": {"slot":"grip", "recoilMultiplier":0.75, "icon":"minecraft:stick"},
+    "extended": {"slot":"magazine", "capacityBonus":5, "icon":"minecraft:iron_ingot"}
+  }
+}

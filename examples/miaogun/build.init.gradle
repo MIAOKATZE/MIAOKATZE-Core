@@ -1,0 +1,25 @@
+// Run from the Core checkout. Only the published Core development JAR and the Forge toolchain go on the compile path.
+gradle.rootProject { p ->
+    p.afterEvaluate {
+        File example = p.file(p.findProperty('rangeDir') ?: 'examples/miaogun')
+        def range = sourceSets.create('range') {
+            java.srcDirs = [new File(example, 'src/main/java')]
+            resources.srcDirs = [new File(example, 'src/main/resources')]
+            compileClasspath = sourceSets.main.compileClasspath + files(providers.gradleProperty('rangeCoreDev'))
+        }
+        configurations.rangeAnnotationProcessor.extendsFrom(configurations.annotationProcessor)
+        tasks.named('compileRangeJava') {
+            options.compilerArgs.add('-proc:none')
+        }
+        tasks.register('rangeJar', Jar) {
+            from(range.output)
+            destinationDirectory.set(layout.buildDirectory.dir('range'))
+            archiveFileName.set('range-dev.jar')
+        }
+        tasks.named('reobfRangeJar') {
+            destinationDirectory.set(layout.buildDirectory.dir('range'))
+            archiveFileName.set('range.jar')
+            referenceClasspath.from(range.compileClasspath)
+        }
+    }
+}

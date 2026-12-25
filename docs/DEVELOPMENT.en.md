@@ -27,7 +27,19 @@ In a full CodeGT workspace, add `--with-mod-lint` to the contract verifier comma
 - **Pinned build**: pass both `-PmiaokatzeCoreDevJar=<dev.jar>` and `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>` to the downstream build. Both JARs must come from the same commit. Explicit paths take priority.
 - **Custom repository**: pass `-PmiaokatzeCoreRepository=<Maven directory or URL>` with `-PmiaokatzeCoreVersion=<version>` to bypass the sibling directory. If no explicit path, custom repository or matching local JAR is available, resolution falls back to `mavenLocal()`.
 
-## Registering standard firearms
+## MiaoGun standard firearms
+
+From Core 1.0.24, call `MiaoGun.builder("range").standard("carbine").register()` once in your mod's `preInit` on both sides. See the [standalone R7 example](../examples/miaogun/README.md) and [complete script](../examples/miaogun/src/main/resources/assets/range/firearms/carbine.json). The server reads parameters only. The client loads the OBJ and optional PNG. Item sprites and sounds default to vanilla assets.
+
+- `MiaoGun.builder` defaults to FPS controls. Fire with left click, hold right click to aim, reload with R, cycle modes with V and select ammo with B. Sneak and right-click to fit or remove one attachment from the next hotbar slot. The original `Firearms.builder` keeps simple right-click controls by default. Set the script's `fps` boolean to override either default.
+- List `single`, `auto` and `burst` in `modes` in the desired order. The first entry is the default. Without a list, `automatic` selects full auto or single fire. Set `burst` to 2–32 shots (default 3). Configure `fireSound`, `reloadSound` and `drySound` independently. Aim interpolates from `first` to `aim` over `aimTicks` with magnification `zoom`. Negative camera Z points forward. Use `third` for observers.
+- `hipSpread` and `aimSpread` are half-angles of 0–89 degrees, both zero by default. The server considers aim duration and time since the previous shot. Read the last accepted angle with `kit.lastSpread(stack)`. The client projects the same cone using the world camera. Send `AIM` and `LOWER` to enter or leave aim from a custom input handler.
+- Add alternate local ammo IDs to `variants`. Only an empty gun can change ammo. A reload debits the actual missing rounds on completion. Switching stacks or cancelling interrupts it without consuming rounds. With `direct: true` each shot draws one matching round from inventory.
+- Define each part ID once per kit under `attachments`. For each gun, `slots` lists permitted IDs by slot. Every part must match its declared `slot`. Optional fields include `icon`, `model`, `texture`, `pose` (model-local offsets and degrees), `damageBonus`, `damageMultiplier`, `capacityBonus`, `recoilMultiplier` and `zoom`. Unloading an extension requires enough free space in the base magazine to retain all paid rounds.
+- Read `kit.mode(stack)`, `ammunition`, `capacity`, `zoom` and `recoil` for effective values. Forward a `MiaoGun.Button` through `StandardDisplay.send` on a custom client or `MiaoGun.control` on the server thread. Send `KEEP` every four ticks while pressed, then `RELEASE` or `CANCEL`. The server processes inputs at player tick end and expires held triggers after ten ticks without a heartbeat.
+- Integrate custom overlays using `FirearmHud.visible`, `layout`, `counts`, `supply`, `heat`, `charge`, `reload` and `cooldown`. Pass the age of a confirmed hit to `hit` for a six-tick fade. Keep one `Warning` per counter and pass its `age` to `alert` for a 30-tick warning when entering the low or empty band.
+
+### Simple controls
 
 In both preInit handlers use Core 1.0.23 or later. Put a Forge OBJ at `assets/range/models/firearms/carbine.obj` and the following JSON at `assets/range/firearms/carbine.json`.
 

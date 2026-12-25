@@ -19,7 +19,7 @@ public final class ForgeServerFixture {
 
     private ForgeServerFixture() {}
 
-    public static boolean bootstrap(Class<?> entry, String[] args) throws Exception {
+    public static boolean bootstrap(Class<?> entry, String[] args, String... transformers) throws Exception {
         if (!(entry.getClassLoader() instanceof LaunchClassLoader)) {
             List<URL> urls = new ArrayList<>();
             for (String path : System.getProperty("java.class.path")
@@ -34,6 +34,7 @@ public final class ForgeServerFixture {
             Launch.minecraftHome = new File(".");
             Thread.currentThread()
                 .setContextClassLoader(Launch.classLoader);
+            for (String transformer : transformers) Launch.classLoader.registerTransformer(transformer);
             Launch.classLoader.loadClass("cpw.mods.fml.common.Loader")
                 .getMethod("injectData", Object[].class)
                 .invoke(

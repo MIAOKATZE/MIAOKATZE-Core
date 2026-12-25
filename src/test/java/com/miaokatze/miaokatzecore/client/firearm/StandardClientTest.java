@@ -72,7 +72,8 @@ class StandardClientTest {
         input.mouse(1, false, true, false);
         for (int i = 0; i < 8; i++) input.tick();
         assertEquals(
-            Arrays.asList(Button.PRESS, Button.AIM, Button.KEEP, Button.KEEP, Button.RELEASE, Button.KEEP, Button.LOWER),
+            Arrays
+                .asList(Button.PRESS, Button.AIM, Button.KEEP, Button.KEEP, Button.RELEASE, Button.KEEP, Button.LOWER),
             sent);
     }
 

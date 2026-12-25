@@ -187,7 +187,10 @@ public final class StandardDisplay implements IItemRenderer {
     private Binding select(Minecraft mc) {
         Binding b = active(mc);
         if (b == null) controls.select(null, null);
-        else controls.select(mc.thePlayer, mc.thePlayer.getHeldItem().getItem());
+        else controls.select(
+            mc.thePlayer,
+            mc.thePlayer.getHeldItem()
+                .getItem());
         return b;
     }
 
@@ -255,9 +258,8 @@ public final class StandardDisplay implements IItemRenderer {
         Minecraft mc = Minecraft.getMinecraft();
         if (controls != null) {
             Binding active = select(mc);
-            if (active != null) controls.tick(
-                active.script.aimTicks,
-                active.age(mc.thePlayer.getHeldItem(), Action.RELOAD, 0) < active.reload);
+            if (active != null) controls
+                .tick(active.script.aimTicks, active.age(mc.thePlayer.getHeldItem(), Action.RELOAD, 0) < active.reload);
         }
         Binding b = visible(mc);
         if (b == null) {

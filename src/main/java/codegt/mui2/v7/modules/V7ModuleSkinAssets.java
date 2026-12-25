@@ -156,34 +156,62 @@ public final class V7ModuleSkinAssets {
             this.wheelSectorActive = wheelSectorActive;
             this.divider = light ? 0x667A5226 : 0x667FA4BE;
             this.scrim = 0xAA0A0E14;
-            this.statusOnline = light ? 0xFF2A8A3E : 0xFF5CE08A;
-            this.statusWarn = light ? 0xFFC27A10 : 0xFFFFCA58;
-            this.statusError = rowLock;
-            this.statusInfo = seriesSecondary;
+            // Status captions share these inks with the chart legend. Keep the lamp highlights separate.
+            this.statusOnline = light ? 0xFF225C3C : 0xFF86E7B5;
+            this.statusWarn = light ? 0xFF75410B : 0xFFFFCB75;
+            this.statusError = light ? 0xFF8D2925 : 0xFFFF9596;
+            this.statusInfo = light ? 0xFF22547A : 0xFF97D5FA;
         }
     }
 
     private static final Map<String, SkinSet> CACHE = new HashMap<String, SkinSet>();
     private static final Map<String, SkinSet> V8_CACHE = new HashMap<String, SkinSet>();
     private static final Map<String, Tokens> TOKENS = new HashMap<String, Tokens>();
-    static final Tokens V9_NEKO = nekoPalette(0xFFF1D99B, 0xFFE4D7B7, 0xFFD3BE96, 0xFF85490C, 0xFF66421D);
+    static final Tokens V9_NEKO = nekoPalette(0xFFFFF6DA, 0xFFF2E5C7, 0xFFDCC59F, 0xFF92541F, 0xFF6B4C32);
 
     static {
         TOKENS.put("neko", nekoPalette(0xFFFFEBAA, 0xFFFFF5D4, 0xFFEBD29A, 0xFFD47A10, 0xFF6B461E));
+        TOKENS.put(
+            "nekonight",
+            new Tokens(
+                false,
+                0xFF0D1530,
+                0xFF788CAF,
+                0xFF273653,
+                0xFF1C2946,
+                0xFF111B33,
+                0xFF19243F,
+                0x59637E9D,
+                0xFFB2C8E2,
+                0xFFFFCF77,
+                0xFFFFE5A5,
+                0xFFFFD385,
+                0xFF86F3D4,
+                0xFFE36D7D,
+                0xFF7FADE5,
+                0xFF79CFC8,
+                0xFFFFF3DA,
+                0xFFBED3E4,
+                0xFF95ABC4,
+                0xED13203A,
+                0xFFFFDF9E,
+                0xDE1F2F4E,
+                0xEE425F83,
+                0xFF775436));
         TOKENS.put(
             "scifi",
             new Tokens(
                 false,
                 0xFF09131E,
-                0xFF90DCFA,
+                0xFF80B6CD,
                 0xFF1E3F58,
                 0xFF17293A,
                 0xFF0A141E,
                 0xFF101F2E,
                 0x4A6B9EC0,
                 0xFF9ACCE8,
-                0xFF6FCBF2,
-                0xFFB8ECFF,
+                0xFF8ECDDF,
+                0xFFB3E4F4,
                 0xFF7AD9FF,
                 0xFFFFC86B,
                 0xFFE0635A,
@@ -202,14 +230,14 @@ public final class V7ModuleSkinAssets {
             new Tokens(
                 false,
                 0xFF0D1116,
-                0xFF8391A4,
+                0xFF7B8B9C,
                 0xFF2B333E,
-                0xFF272F3A,
+                0xFF29323D,
                 0xFF12171D,
                 0xFF141920,
                 0x4A6C7A8C,
                 0xFFA6B4C6,
-                0xFFE09A2B,
+                0xFFF0B25D,
                 0xFFFFCA64,
                 0xFFF2A93B,
                 0xFF63C5DA,
@@ -230,13 +258,13 @@ public final class V7ModuleSkinAssets {
                 true,
                 0xFF392310,
                 0xFFF3E5C6,
-                0xFF7D5A36,
-                0xFFE5CFA4,
-                0xFFC7A672,
+                0xFF896842,
+                0xFFE8D6B1,
+                0xFFD1B98D,
                 0xFFECDBB8,
                 0x557C5A32,
                 0xFF4A2E14,
-                0xFF9C4A1E,
+                0xFF823A1A,
                 0xFFC96A2E,
                 0xFF9E3B16,
                 0xFF2A627D,
@@ -256,14 +284,14 @@ public final class V7ModuleSkinAssets {
             new Tokens(
                 false,
                 0xFF09140F,
-                0xFF92D8B6,
+                0xFF76B498,
                 0xFF204837,
-                0xFF193026,
+                0xFF1D352C,
                 0xFF0B1711,
                 0xFF112019,
                 0x4A689C82,
                 0xFF9FD0B8,
-                0xFFD6B25E,
+                0xFFE1C076,
                 0xFFF6DC94,
                 0xFF7EE0B2,
                 0xFFF0C66A,
@@ -285,16 +313,16 @@ public final class V7ModuleSkinAssets {
     private static Tokens nekoPalette(int bevelLight, int surfaceBg, int insetBg, int accent, int textMuted) {
         return new Tokens(
             true,
-            0xFF4A280A,
+            0xFF55331D,
             bevelLight,
-            0xFFA46418,
+            0xFFAB8056,
             surfaceBg,
             insetBg,
             0xFFFFF8DC,
             0x55986E34,
             0xFF5A3412,
             accent,
-            0xFFFFB82E,
+            0xFFF8BC53,
             0xFFC85408,
             0xFF2878A8,
             0xFFC93B2B,
@@ -302,7 +330,7 @@ public final class V7ModuleSkinAssets {
             0xFF2E8FAE,
             0xFF341A06,
             textMuted,
-            0xFF70583A,
+            0xFF735538,
             0xE6341C08,
             0xFFFFF0C2,
             0xDD382412,
@@ -311,13 +339,11 @@ public final class V7ModuleSkinAssets {
     }
 
     public static String normalizeSkinId(UiSkin.Context skin) {
-        if (skin == null || skin.skin() == null
-            || skin.skin()
-                .id() == null)
-            return "neko";
-        String id = skin.skin()
-            .id();
-        return TOKENS.containsKey(id) ? id : "neko";
+        return knownId(skin == null ? null : skin.skin());
+    }
+
+    static String knownId(UiSkin skin) {
+        return skin != null && TOKENS.containsKey(skin.id()) ? skin.id() : "neko";
     }
 
     public static SkinSet of(UiSkin.Context skin) {
@@ -329,12 +355,21 @@ public final class V7ModuleSkinAssets {
     }
 
     public static Tokens tokens(UiSkin.Context skin) {
-        return V8ControlSurfaces.isMounted(skin) ? v8Tokens(skin) : TOKENS.get(normalizeSkinId(skin));
+        return forSkin(skin == null ? null : skin.skin());
     }
 
-    // V8Skins builds its surfaces before the opt-in skin exists, using a context with the base skin's ID.
-    static Tokens v8Tokens(UiSkin.Context skin) {
-        String id = normalizeSkinId(skin);
+    /** Geometry and luminance are independent. Both Neko modes share the same craft and geometry. */
+    public static Tokens forSkin(UiSkin skin) {
+        String id = knownId(skin);
+        return skin != null && skin.isV8() ? v8Palette(id) : TOKENS.get(id);
+    }
+
+    /** Resolves an opt-in palette even while V8Skins is assembling its surfaces from a classic skin. */
+    public static Tokens v8Tokens(UiSkin.Context skin) {
+        return v8Palette(normalizeSkinId(skin));
+    }
+
+    static Tokens v8Palette(String id) {
         return "neko".equals(id) ? V9_NEKO : TOKENS.get(id);
     }
 

@@ -21,6 +21,8 @@ import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.miaokatze.miaoui.core.Motion;
+import com.miaokatze.miaoui.core.PixelFrame;
 import com.miaokatze.miaoui.core.UiBehaviors;
 import com.miaokatze.miaoui.skin.UiSkin;
 
@@ -165,9 +167,9 @@ public final class DomainIconButton extends Widget<DomainIconButton> implements 
     public static ButtonWidget<?> skinCommand(UiSkin.Context skin, PixelActionMark mark, ButtonWidget<?> nativeButton,
         IDrawable glyph, Supplier<String> caption, Supplier<String> binding, BooleanSupplier enabled,
         BooleanSupplier selected) {
-        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.tokens(skin);
         skinNative(skin, nativeButton, caption, enabled, selected, KeyTone.STANDARD);
         IDrawable label = (ctx, x, y, w, h, theme) -> {
+            V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.tokens(skin);
             String key = binding == null ? "" : binding.get();
             int keyWidth = 0;
             if (key != null && !key.isEmpty() && w >= 80) {
@@ -175,8 +177,26 @@ public final class DomainIconButton extends Widget<DomainIconButton> implements 
                     .getStringWidth(key);
                 keyWidth = Math.min(w / 2, Math.max(25, textWidth + 11));
                 int left = x + w - keyWidth - 3;
-                V7ModuleSkinAssets
-                    .drawChunkyFrame(left, y + 3, keyWidth, h - 6, colors.outline, colors.bevelDark, colors.insetBg);
+                if (V8ControlSurfaces.isMounted(skin)) {
+                    drawV8Plate(
+                        left,
+                        y + 3,
+                        keyWidth,
+                        h - 6,
+                        colors.outline,
+                        colors.insetBg,
+                        colors.bevelLight,
+                        colors.bevelDark);
+                } else {
+                    V7ModuleSkinAssets.drawChunkyFrame(
+                        left,
+                        y + 3,
+                        keyWidth,
+                        h - 6,
+                        colors.outline,
+                        colors.bevelDark,
+                        colors.insetBg);
+                }
                 UiBehaviors.drawFittedSingleLine(
                     key,
                     left + 2,
@@ -203,19 +223,30 @@ public final class DomainIconButton extends Widget<DomainIconButton> implements 
 
     /** A dark face for a host-owned light caption or icon which cannot be reconstructed from its tooltip. */
     public static void frameNativeDisplay(UiSkin.Context skin, ButtonWidget<?> button, BooleanSupplier enabled) {
-        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.tokens(skin);
         button.disableThemeBackground(true);
-        button.background(readoutFace(colors, enabled, false));
-        button.hoverBackground(readoutFace(colors, enabled, true));
+        button.background(readoutFace(skin, enabled, false));
+        button.hoverBackground(readoutFace(skin, enabled, true));
     }
 
-    private static IDrawable readoutFace(V7ModuleSkinAssets.Tokens colors, BooleanSupplier enabled, boolean hover) {
+    private static IDrawable readoutFace(UiSkin.Context skin, BooleanSupplier enabled, boolean hover) {
         return (ctx, x, y, width, height, theme) -> {
+            V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.tokens(skin);
             int face = PixelDigitRenderer.darken(colors.bevelDark, colors.light ? .42f : .84f);
             int edge = hover && enabled.getAsBoolean() ? colors.accentBright : colors.bevelLight;
-            PixelDigitRenderer
-                .drawPixelKeycap(x, y, width, height, face, edge, colors.bevelDark, colors.outline, false, true);
+            if (V8ControlSurfaces.isMounted(skin)) {
+                drawV8Plate(x, y, width, height, colors.outline, face, edge, colors.bevelDark);
+            } else {
+                PixelDigitRenderer
+                    .drawPixelKeycap(x, y, width, height, face, edge, colors.bevelDark, colors.outline, false, true);
+            }
         };
+    }
+
+    /** Insets and filter chips with their own face colors, outside the standard button states. */
+    static void drawV8Plate(int x, int y, int w, int h, int edge, int face, int hi, int lo) {
+        int top = Motion.lerpColor(face, hi, .60f);
+        int bottom = Motion.lerpColor(face, lo, .60f);
+        PixelFrame.pixels(b -> PixelFrame.plate(b, x, y, w, h, edge, face, top, bottom));
     }
 
     private static void drawKeycap(V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h, boolean enabled,

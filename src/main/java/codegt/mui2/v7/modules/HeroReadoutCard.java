@@ -144,9 +144,8 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
 
         V7ModuleSkinAssets.Tokens tk = V7ModuleSkinAssets.tokens(skin);
         int rawAccent = accentColorSupplier != null ? accentColorSupplier.getAsInt() : tk.accentBright;
-        int titleCol = tk.light ? darkenForLightBg(rawAccent) : rawAccent;
-        int deltaCol = deltaColorSupplier != null ? deltaColorSupplier.getAsInt() : tk.textMuted;
-        if (tk.light) deltaCol = darkenForLightBg(deltaCol);
+        int titleCol = accentColorSupplier == null ? tk.accent : captionInk(tk, rawAccent);
+        int deltaCol = deltaColorSupplier == null ? tk.textMuted : captionInk(tk, deltaColorSupplier.getAsInt());
 
         ReadoutStyle style = styleSupplier.get();
         if (style == null) style = ReadoutStyle.BOLD_HERO;
@@ -556,14 +555,15 @@ public final class HeroReadoutCard extends Widget<HeroReadoutCard> {
         }
     }
 
-    private static int darkenForLightBg(int argb) {
+    // The two gauge cards can receive bright LED colors from the host. Keep the hue of their captions
+    // while bounding the lightest possible ink (#5C5C5C) against the darker of the paper surfaces.
+    static int captionInk(V7ModuleSkinAssets.Tokens tk, int argb) {
+        if (!tk.light) return argb;
         int r = (argb >>> 16) & 0xFF;
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
-        int luma = (r * 299 + g * 587 + b * 114) / 1000;
-        if (luma <= 120) return argb;
-        float k = 0.58f;
-        return 0xFF000000 | (Math.round(r * k) << 16) | (Math.round(g * k) << 8) | Math.round(b * k);
+        int peak = Math.max(r, Math.max(g, b));
+        return peak <= 0x5C ? argb : PixelDigitRenderer.darken(argb, 0x5C / (float) peak);
     }
 
     private static String safe(String s) {

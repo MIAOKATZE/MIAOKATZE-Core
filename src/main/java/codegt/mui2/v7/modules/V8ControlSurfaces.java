@@ -3,6 +3,8 @@
 
 package codegt.mui2.v7.modules;
 
+import static com.miaokatze.miaoui.core.PixelFrame.*;
+
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Locale;
@@ -30,23 +32,13 @@ import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.cleanroommc.modularui.widgets.textfield.BaseTextFieldWidget;
+import com.miaokatze.miaoui.core.Motion;
 import com.miaokatze.miaoui.core.UiClock;
 import com.miaokatze.miaoui.skin.UiSkin;
 
 /**
- * V8 pixel surfaces for existing MUI2 widgets. The widgets still own input, content and layout.
- *
- * <p>
- * Physical silhouette separation across all 5 skins:
- * 1. Buttons: proud 3D raised keycaps with bright 1px top lip, chunky 2px physical bottom skirt,
- * tactile hover highlight, 1px sink on press, and unmistakable glowing latch bar when selected.
- * 2. Text inputs: deep recessed writing wells with 2px top cast shadow, distinctly darker cavity
- * fill, and breathing accent focus ring when active.
- * 3. Slots: crisp square recessed wells with 4 inner corner detents that keep native item/fluid
- * icons unobstructed.
- * 4. Neko ears: authentic 18x10 stepped-slope pixel ears (scaled from the 14x8 template silhouette)
- * with warm peach-pink inner ear, high-contrast outline for light/dark backdrops, and independent
- * left/right breathing + playful twitch animations (Neko skin only).
+ * V8 surfaces for native MUI2 widgets. Layout and item hit areas stay on the vanilla grid.
+ * Stepped outlines, the inset light and the pressed edge share one drawing scale in every skin.
  */
 public final class V8ControlSurfaces {
 
@@ -165,9 +157,9 @@ public final class V8ControlSurfaces {
 
     /** Keep the native document, selection and key handlers while drawing the active V8 input face. */
     public static <W extends BaseTextFieldWidget<W>> W skinInput(UiSkin.Context skin, W field) {
-        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.v8Tokens(skin);
         field.disableHoverBackground();
         field.background((context, x, y, w, h, theme) -> {
+            V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.v8Tokens(skin);
             field.setTextColor(field.isEnabled() ? colors.textPrimary : colors.textDisabled);
             field.hintColor(colors.textMuted);
             field.setMarkedColor(PixelDigitRenderer.withAlpha(colors.accent, 0x85));
@@ -186,8 +178,14 @@ public final class V8ControlSurfaces {
     /** Renders a linear meter from the widget's existing animated value and semantic fill colors. */
     public static void progressBar(UiSkin.Context skin, int x, int y, int w, int h, float fraction, int fill,
         int shade) {
-        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.v8Tokens(skin);
-        paint(V7ModuleSkinAssets.normalizeSkinId(skin), colors, Surface.PROGRESS_TRACK, x, y, w, h);
+        progressBarForSkin(skin == null ? null : skin.skin(), x, y, w, h, fraction, fill, shade);
+    }
+
+    /** A snapshot of the active skin is sufficient for stateless meter rendering. */
+    public static void progressBarForSkin(UiSkin skin, int x, int y, int w, int h, float fraction, int fill,
+        int shade) {
+        String id = V7ModuleSkinAssets.knownId(skin);
+        paint(id, V7ModuleSkinAssets.v8Palette(id), Surface.PROGRESS_TRACK, x, y, w, h);
         int pad = h >= 7 ? 2 : 1;
         int innerWidth = Math.max(0, w - 2 * pad);
         int fillWidth = Math.round(innerWidth * Math.max(0, Math.min(1, fraction)));
@@ -209,7 +207,7 @@ public final class V8ControlSurfaces {
      * Strictly no-op on non-Neko skins.
      */
     public static void drawAnimatedEarPair(GuiContext context, UiSkin skin, int leftX, int rightX, int topY) {
-        if (skin == null || !"neko".equals(skin.id())) return;
+        if (skin == null || skin.style() != UiSkin.SkinStyle.NEKO) return;
 
         boolean hoverLeft = false;
         boolean hoverRight = false;
@@ -260,6 +258,10 @@ public final class V8ControlSurfaces {
             if (phase >= 650L && phase < 1020L) return NEKO_EAR_PERK;
         }
         return NEKO_EAR_IDLE;
+    }
+
+    private static boolean neko(String id) {
+        return "neko".equals(id) || "nekonight".equals(id);
     }
 
     private static void drawNekoEarSprite(String[] sprite, int x, int y, boolean mirrorX) {
@@ -333,15 +335,10 @@ public final class V8ControlSurfaces {
             || surface == Surface.BUTTON_DANGER_HOVER
             || surface == Surface.BUTTON_SUCCESS_HOVER;
 
-        // Distinct raised keycap face clearly separated from both panel body & recessed input wells!
-        float normalLift = colors.light ? 0.34f : 0.14f;
-        float hoverLift = colors.light ? 0.38f : 0.17f;
-        if (colors == V7ModuleSkinAssets.V9_NEKO) {
-            normalLift = 0.20f;
-            hoverLift = 0.18f;
-        }
-        int normalFace = PixelDigitRenderer.brighten(colors.surfaceBg, normalLift);
-        int face = hover ? PixelDigitRenderer.brighten(normalFace, hoverLift) : normalFace;
+        // Lift toward the theme's own rim. White-on-mist captions must remain legible on hover.
+        int normalFace = V8MotionClock.mixArgb(colors.surfaceBg, colors.bevelLight, colors.light ? .49f : .18f);
+        int face = hover ? V8MotionClock.mixArgb(normalFace, colors.bevelLight, colors.light ? .68f : .17f)
+            : normalFace;
         int rim = hover ? colors.accentBright : colors.bevelLight;
         int skirt = colors.bevelDark;
         int outline = colors.outline;
@@ -355,21 +352,24 @@ public final class V8ControlSurfaces {
                 break;
             case BUTTON_PRIMARY:
             case BUTTON_PRIMARY_HOVER:
-                face = PixelDigitRenderer.darken(colors.accent, hover ? 0.80f : 0.66f);
+                face = PixelDigitRenderer
+                    .darken(colors.accent, colors.light ? (hover ? .98f : .86f) : (hover ? .53f : .44f));
                 rim = colors.accentBright;
                 skirt = PixelDigitRenderer.darken(colors.accent, 0.38f);
                 glowCol = hover ? colors.accentBright : 0;
                 break;
             case BUTTON_DANGER:
             case BUTTON_DANGER_HOVER:
-                face = PixelDigitRenderer.darken(colors.statusError, hover ? 0.82f : 0.66f);
+                face = PixelDigitRenderer
+                    .darken(colors.statusError, colors.light ? (hover ? 1f : .88f) : (hover ? .65f : .56f));
                 rim = PixelDigitRenderer.brighten(colors.statusError, 0.32f);
                 skirt = PixelDigitRenderer.darken(colors.statusError, 0.38f);
                 glowCol = hover ? colors.statusError : 0;
                 break;
             case BUTTON_SUCCESS:
             case BUTTON_SUCCESS_HOVER:
-                face = PixelDigitRenderer.darken(colors.statusOnline, hover ? 0.76f : 0.58f);
+                face = PixelDigitRenderer
+                    .darken(colors.statusOnline, colors.light ? (hover ? 1f : .88f) : (hover ? .5f : .43f));
                 rim = PixelDigitRenderer.brighten(colors.statusOnline, 0.36f);
                 skirt = PixelDigitRenderer.darken(colors.statusOnline, 0.36f);
                 glowCol = hover ? colors.statusOnline : 0;
@@ -379,48 +379,28 @@ public final class V8ControlSurfaces {
         }
 
         if (selected && !pressed) {
-            // Unmistakable latched-ON keycap: tinted accent-kissed recess + crisp bright frame + glowing bar!
-            face = colors.light ? V8MotionClock.mixArgb(colors.surfaceBg, colors.accentBright, 0.34f)
-                : V8MotionClock.mixArgb(colors.insetBg, colors.accent, 0.28f);
+            face = colors.light ? V8MotionClock.mixArgb(colors.surfaceBg, colors.accentBright, hover ? .64f : .46f)
+                : V8MotionClock.mixArgb(colors.insetBg, colors.accent, hover ? .30f : .21f);
             rim = colors.accentBright;
             outline = colors.light ? colors.outline : V8MotionClock.mixArgb(colors.outline, colors.accentBright, 0.45f);
-            glowCol = colors.accentBright;
         } else if (pressed) {
-            face = colors.light ? PixelDigitRenderer.darken(colors.insetBg, 0.94f)
-                : PixelDigitRenderer.darken(colors.insetBg, 0.92f);
+            boolean rich = surface == Surface.BUTTON_PRIMARY || surface == Surface.BUTTON_PRIMARY_HOVER
+                || surface == Surface.BUTTON_DANGER
+                || surface == Surface.BUTTON_DANGER_HOVER;
+            face = rich && !selected ? PixelDigitRenderer.darken(face, .80f)
+                : PixelDigitRenderer.darken(colors.insetBg, .94f);
             rim = colors.accentBright;
         }
 
         boolean recessed = selected || pressed;
         keycap(x, y, w, h, face, rim, skirt, outline, recessed);
 
-        // Tactile raised-keycap physical lip & crisp hover sweep (instant "click me!" cue)
-        if (!recessed && surface != Surface.BUTTON_DISABLED && w >= 12 && h >= 11) {
-            int topSpec = PixelDigitRenderer.brighten(rim, 0.35f);
-            GuiDraw.drawRect(x + 3, y + 1, Math.max(2, w - 6), 1, topSpec);
-            if (hover) {
-                GuiDraw.drawRect(
-                    x + 2,
-                    y + 2,
-                    Math.max(2, w - 4),
-                    1,
-                    PixelDigitRenderer.withAlpha(colors.accentBright, colors.light ? 0x66 : 0x55));
-            }
-        }
-
         if (selected && w >= 10 && h >= 10) {
-            // Bright physical latch indicator bar on left + crisp top-right active pip
-            GuiDraw.drawRect(x + 2, y + 2, 3, h - 4, colors.accentBright);
-            GuiDraw.drawRect(x + 2, y + 2, 1, Math.max(2, h - 5), 0xDDFFFFFF);
-            GuiDraw.drawRect(
-                x + 2,
-                y + h - 3,
-                Math.max(2, w - 4),
-                1,
-                PixelDigitRenderer.withAlpha(colors.accentBright, 0xCC));
-            if (glowCol != 0) {
-                V8HardwareShaders.drawLampBloom(x - 1, y, 10, h, glowCol, 0.36f, 1.0f);
-            }
+            int mark = colors.light ? colors.accent : colors.accentBright;
+            GuiDraw.drawRect(x + 1, y + 2, 2 * LINE, h - 4, mark);
+            GuiDraw.drawRect(x + 3, y + h - 2 * LINE, w - 5, LINE, PixelDigitRenderer.withAlpha(mark, 0x99));
+        } else if (hover && glowCol == 0 && w >= 10 && h >= 8) {
+            GuiDraw.drawRect(x + 2, y + LINE, w - 4, LINE, rim);
         } else if (hover && glowCol != 0 && w >= 14 && h >= 12) {
             V8HardwareShaders.drawLampBloom(x, y, w, h, glowCol, 0.22f, 2.0f);
         }
@@ -428,12 +408,15 @@ public final class V8ControlSurfaces {
 
     private static void keycap(int x, int y, int w, int h, int face, int rim, int skirt, int outline,
         boolean recessed) {
-        if (w >= 8 && h >= 8) {
-            PixelDigitRenderer.drawPixelKeycap(x, y, w, h, face, rim, skirt, outline, recessed, true);
-        } else {
-            GuiDraw.drawRect(x, y, w, h, face);
-            if (w > 2 && h > 2) GuiDraw.drawBorderInsideXYWH(x, y, w, h, rim);
-        }
+        int edge = Motion.lerpColor(outline, face, .18f);
+        int light = Motion.lerpColor(face, rim, recessed ? .36f : .75f);
+        int dark = Motion.lerpColor(face, skirt, .64f);
+        pixels(b -> {
+            plate(b, x, y, w, h, edge, face, recessed ? dark : light, recessed ? light : dark);
+            if (recessed || w < 14 || h < 11) return;
+            box(b, x + 2.5f, y + h - 3 * LINE, w - 5, LINE, Motion.lerpColor(face, dark, .46f));
+            box(b, x + 3, y + LINE, Math.min(6, w / 4), LINE, PixelDigitRenderer.brighten(light, .24f));
+        });
     }
 
     private static void paint(String skin, V7ModuleSkinAssets.Tokens colors, Surface surface, int x, int y, int w,
@@ -456,14 +439,8 @@ public final class V8ControlSurfaces {
                 break;
             case PANEL_BODY:
                 GuiDraw.drawRect(x, y, w, h, colors.surfaceBg);
-                if (w >= 18 && h >= 12) {
-                    PixelDigitRenderer
-                        .drawDitherStrip(x + 4, y + 3, w - 8, 3, colors.light ? 0x18FFFFFF : 0x0EFFFFFF, 0, 2);
-                    PixelDigitRenderer
-                        .drawDitherStrip(x + 4, y + h - 6, w - 8, 3, colors.light ? 0x12000000 : 0x1A000000, 0, 2);
-                }
                 if (w >= 160 && h >= 88) {
-                    V8HardwareShaders.drawSurfaceGrain(x + 3, y + 3, w - 6, h - 6, colors.accent, .14f);
+                    V8HardwareShaders.drawSurfaceGrain(x + 3, y + 3, w - 6, h - 6, colors.accent, .075f);
                 }
                 break;
             case PANEL_FRAME:
@@ -560,13 +537,13 @@ public final class V8ControlSurfaces {
     }
 
     private static void drawCardFrame(V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h) {
-        int cardFill = colors.light ? PixelDigitRenderer.darken(colors.surfaceBg, 0.97f)
-            : PixelDigitRenderer.darken(colors.surfaceBg, 0.88f);
-        PixelDigitRenderer
-            .drawPixelBevelBox(x, y, w, h, colors.outline, colors.bevelLight, colors.bevelDark, cardFill, true);
+        int fill = Motion.lerpColor(colors.surfaceBg, colors.bevelLight, colors.light ? .17f : .075f);
+        int edge = Motion.lerpColor(colors.outline, colors.surfaceBg, colors.light ? .43f : .13f);
+        int top = Motion.lerpColor(fill, colors.bevelLight, colors.light ? .92f : .56f);
+        int base = Motion.lerpColor(fill, colors.bevelDark, .48f);
+        pixels(b -> plate(b, x, y, w, h, edge, fill, top, base));
     }
 
-    /** Deep recessed text input well — unmistakable at a glance vs raised keycap buttons! */
     private static void drawInputWell(V7ModuleSkinAssets.Tokens colors, Surface surface, int x, int y, int w, int h) {
         boolean focused = surface == Surface.INPUT_FOCUS;
         boolean readOnly = surface == Surface.INPUT_READ_ONLY;
@@ -583,108 +560,54 @@ public final class V8ControlSurfaces {
                     : PixelDigitRenderer.darken(colors.insetBg, 0.80f));
         }
 
-        int topShadow = colors.light ? PixelDigitRenderer.darken(colors.bevelDark, 0.72f) : 0xFF06090D;
-        int botLip = focused ? colors.accentBright
-            : PixelDigitRenderer.withAlpha(colors.bevelLight, colors.light ? 0xCC : 0x55);
-
-        GuiDraw.drawRect(x, y, w, h, wellBg);
-        // Deep 2px top + 1px left cast shadow makes the input physically sink into the panel
-        if (w >= 6 && h >= 6) {
-            GuiDraw.drawRect(x + 1, y + 1, w - 2, 2, topShadow);
-            GuiDraw.drawRect(x + 1, y + 1, 1, h - 2, topShadow);
-            GuiDraw.drawRect(x + 2, y + 3, Math.max(1, w - 4), 1, colors.light ? 0x1A4A280A : 0x3A000000);
-            GuiDraw.drawRect(x + 1, y + h - 2, w - 2, 1, botLip);
-            GuiDraw.drawRect(x + w - 2, y + 2, 1, Math.max(1, h - 4), botLip);
-        }
-
-        int borderCol = focused ? colors.accentBright : colors.outline;
-        GuiDraw.drawBorderInsideXYWH(x, y, w, h, borderCol);
-
-        if (focused && w >= 10 && h >= 10) {
-            float pulse = V8MotionClock.breath(1600L, 0.55f, 1.0f, 0L);
-            int focusEdge = PixelDigitRenderer.withAlpha(colors.accentBright, Math.round(pulse * 215f));
-            GuiDraw.drawBorderInsideXYWH(x + 1, y + 1, w - 2, h - 2, focusEdge);
-            // Subtle breathing corner highlights
-            GuiDraw.drawRect(x + 1, y + 1, 3, 1, 0xEEFFFFFF);
-            GuiDraw.drawRect(x + w - 4, y + h - 2, 3, 1, colors.accentBright);
-            V8HardwareShaders.drawLampBloom(x - 1, y - 1, w + 2, h + 2, colors.accentBright, 0.16f * pulse, 2.0f);
-        } else if (readOnly && w >= 10 && h >= 10) {
-            PixelDigitRenderer
-                .drawDitherStrip(x + 3, y + 3, w - 6, h - 6, colors.light ? 0x143B2613 : 0x1E000000, 0x00000000, 2);
-            GuiDraw.drawRect(x + w - 7, y + h - 5, 4, 3, colors.bevelDark);
-            GuiDraw.drawRect(x + w - 6, y + h - 6, 2, 1, colors.bevelLight);
-        }
+        int active = colors.light ? colors.accent : colors.accentBright;
+        int edge = focused ? active : Motion.lerpColor(colors.outline, wellBg, .29f);
+        int shadow = Motion.lerpColor(wellBg, colors.outline, colors.light ? .23f : .45f);
+        int lip = Motion.lerpColor(wellBg, colors.bevelLight, colors.light ? .81f : .39f);
+        pixels(b -> {
+            plate(b, x, y, w, h, edge, wellBg, shadow, lip);
+            if (w < 10 || h < 10) return;
+            if (focused) {
+                box(b, x + 2, y + h - 2 * LINE, w - 4, LINE, active);
+                box(b, x + 2, y + LINE, 4, LINE, colors.accentBright);
+            } else if (readOnly) {
+                box(b, x + w - 6, y + h - 4, 3, 2, colors.textMuted);
+                box(b, x + w - 5, y + h - 5, 1, 1, colors.textMuted);
+            }
+        });
     }
 
     private static void drawInsetTray(V7ModuleSkinAssets.Tokens colors, Surface surface, int x, int y, int w, int h) {
-        int bg = colors.light ? colors.insetBg : PixelDigitRenderer.darken(colors.insetBg, 0.88f);
-        GuiDraw.drawRect(x, y, w, h, bg);
-        GuiDraw.drawBorderInsideXYWH(x, y, w, h, colors.outline);
-        if (w >= 8 && h >= 8) {
-            int topShade = colors.light ? PixelDigitRenderer.darken(colors.bevelDark, 0.80f) : 0xFF070A0E;
-            GuiDraw.drawRect(x + 1, y + 1, w - 2, 1, topShade);
-            GuiDraw.drawRect(x + 1, y + 1, 1, h - 2, topShade);
-            GuiDraw.drawRect(
-                x + 1,
-                y + h - 2,
-                w - 2,
-                1,
-                PixelDigitRenderer.withAlpha(colors.bevelLight, colors.light ? 0xAA : 0x4A));
-            GuiDraw.drawRect(
-                x + w - 2,
-                y + 2,
-                1,
-                h - 4,
-                PixelDigitRenderer.withAlpha(colors.bevelLight, colors.light ? 0x88 : 0x3A));
-        }
+        boolean progress = surface == Surface.PROGRESS_TRACK;
+        int bg = Motion.lerpColor(colors.insetBg, colors.surfaceBg, progress ? .12f : .23f);
+        int dark = Motion.lerpColor(colors.outline, bg, colors.light ? .40f : .08f);
+        int light = Motion.lerpColor(bg, colors.bevelLight, colors.light ? .86f : .48f);
+        pixels(b -> well(b, x, y, w, h, bg, dark, light));
     }
 
-    /** Crisp recessed item/material slot with 4 subtle inner corner detents. */
+    /** The trough and lip are both inside the one-unit margin of an 18 x 18 native slot. */
     private static void drawSlotWell(V7ModuleSkinAssets.Tokens colors, Surface surface, int x, int y, int w, int h) {
         boolean selected = surface == Surface.SLOT_SELECTED;
         boolean hovered = surface == Surface.SLOT_HOVER;
         boolean locked = surface == Surface.SLOT_READ_ONLY || surface == Surface.SLOT_DISABLED;
-
-        int bg = locked ? PixelDigitRenderer.darken(colors.insetBg, 0.84f)
-            : (hovered ? PixelDigitRenderer.brighten(colors.insetBg, colors.light ? 0.25f : 0.14f)
-                : (colors.light ? PixelDigitRenderer.darken(colors.insetBg, 0.96f)
-                    : PixelDigitRenderer.darken(colors.insetBg, 0.82f)));
-        GuiDraw.drawRect(x, y, w, h, bg);
-
-        int outer = selected ? colors.accentBright : (hovered ? colors.accentBright : colors.outline);
-        GuiDraw.drawBorderInsideXYWH(x, y, w, h, outer);
-        if (w < 8 || h < 8) return;
-
-        int topDark = colors.light ? colors.bevelDark : 0xFF06090D;
-        int botLight = (selected || hovered) ? colors.accentBright
-            : PixelDigitRenderer.withAlpha(colors.bevelLight, colors.light ? 0xBB : 0x55);
-        GuiDraw.drawRect(x + 1, y + 1, w - 2, 1, topDark);
-        GuiDraw.drawRect(x + 1, y + 1, 1, h - 2, topDark);
-        GuiDraw.drawRect(x + 1, y + h - 2, w - 2, 1, botLight);
-        GuiDraw.drawRect(x + w - 2, y + 2, 1, h - 4, botLight);
-
-        // Signature 1px inner corner detents distinguish item slots from text inputs
-        int detent = PixelDigitRenderer.withAlpha(colors.outline, 0x77);
-        GuiDraw.drawRect(x + 2, y + 2, 1, 1, detent);
-        GuiDraw.drawRect(x + w - 3, y + 2, 1, 1, detent);
-        GuiDraw.drawRect(x + 2, y + h - 3, 1, 1, detent);
-        GuiDraw.drawRect(x + w - 3, y + h - 3, 1, 1, detent);
-
-        if (selected) {
-            float breath = V8MotionClock.breath(1800L, 0.72f, 1.0f, 0L);
-            int selCol = PixelDigitRenderer.withAlpha(colors.accentBright, Math.round(breath * 255f));
-            GuiDraw.drawBorderInsideXYWH(x + 1, y + 1, w - 2, h - 2, selCol);
-            GuiDraw.drawRect(x + 2, y + 2, 3, 1, 0xEEFFFFFF);
-            GuiDraw.drawRect(x + w - 5, y + h - 3, 3, 1, selCol);
-        } else if (hovered) {
-            GuiDraw.drawRect(x + 2, y + 2, 4, 1, colors.accentBright);
-            GuiDraw.drawRect(x + 2, y + 2, 1, 4, colors.accentBright);
-            GuiDraw.drawRect(x + w - 6, y + h - 3, 4, 1, colors.accentBright);
-            GuiDraw.drawRect(x + w - 3, y + h - 6, 1, 4, colors.accentBright);
-        } else if (locked) {
-            GuiDraw.drawRect(x + 2, y + h - 4, 4, 2, colors.bevelDark);
-            GuiDraw.drawRect(x + 6, y + h - 4, 2, 2, colors.bevelLight);
-        }
+        int accent = colors.light ? colors.accent : colors.accentBright;
+        int bg = locked ? Motion.lerpColor(colors.insetBg, colors.bevelDark, .26f)
+            : Motion.lerpColor(colors.insetBg, colors.surfaceBg, hovered ? .78f : .28f);
+        int dark = hovered || selected ? accent : Motion.lerpColor(colors.outline, bg, colors.light ? .39f : .08f);
+        int light = hovered || selected ? colors.accentBright
+            : Motion.lerpColor(bg, colors.bevelLight, colors.light ? .91f : .52f);
+        pixels(b -> {
+            well(b, x, y, w, h, bg, dark, light);
+            if (w < 8 || h < 8) return;
+            if (selected || hovered) {
+                box(b, x, y, 4, 1, accent);
+                box(b, x, y, 1, 4, accent);
+                box(b, x + w - 4, y + h - 1, 4, 1, accent);
+                box(b, x + w - 1, y + h - 4, 1, 4, accent);
+            } else if (locked) {
+                box(b, x + 2, y + h - 1, 4, 1, colors.bevelDark);
+            }
+        });
     }
 
     private static void drawItemCell(V7ModuleSkinAssets.Tokens colors, Surface surface, int x, int y, int w, int h) {
@@ -715,30 +638,21 @@ public final class V8ControlSurfaces {
     private static void drawTabSurface(V7ModuleSkinAssets.Tokens colors, Surface surface, int x, int y, int w, int h) {
         boolean active = surface == Surface.TAB_ACTIVE || surface == Surface.SIDE_TAB_ACTIVE;
         boolean side = surface == Surface.SIDE_TAB_ACTIVE || surface == Surface.SIDE_TAB_INACTIVE;
-        int face = active
-            ? (colors.light ? PixelDigitRenderer.brighten(colors.surfaceBg, 0.32f)
-                : PixelDigitRenderer.brighten(colors.surfaceBg, 0.12f))
-            : (colors.light ? PixelDigitRenderer.darken(colors.insetBg, 0.95f)
-                : PixelDigitRenderer.darken(colors.insetBg, 0.86f));
-        keycap(
-            x,
-            y,
-            w,
-            h,
-            face,
-            active ? colors.accentBright : colors.bevelDark,
-            colors.bevelDark,
-            colors.outline,
-            !active);
-        if (active && w >= 10 && h >= 8) {
+        int face = active ? Motion.lerpColor(colors.surfaceBg, colors.bevelLight, colors.light ? .58f : .21f)
+            : Motion.lerpColor(colors.insetBg, colors.surfaceBg, .38f);
+        int line = active ? (colors.light ? colors.accent : colors.accentBright) : colors.divider;
+        int edge = Motion.lerpColor(colors.outline, face, active ? .23f : .51f);
+        int lip = Motion.lerpColor(face, colors.bevelLight, active ? .65f : .26f);
+        pixels(b -> {
+            plate(b, x, y, w, h, edge, face, lip, Motion.lerpColor(face, colors.bevelDark, .48f));
+            if (w < 10 || h < 8 || !active) return;
             if (side) {
-                GuiDraw.drawRect(x + 2, y + 2, 2, h - 4, colors.accentBright);
+                box(b, x + LINE, y + 2, LINE, h - 4, line);
             } else {
-                // Crown strip along top + seamless bridge color along bottom edge
-                GuiDraw.drawRect(x + 2, y + 1, w - 4, 2, colors.accentBright);
-                GuiDraw.drawRect(x + 2, y + h - 2, w - 4, 2, colors.surfaceBg);
+                box(b, x + 2, y, w - 4, 2 * LINE, line);
+                box(b, x + 1, y + h - 2 * LINE, w - 2, 2 * LINE, colors.surfaceBg);
             }
-        }
+        });
     }
 
     private static void drawSwitchTrack(V7ModuleSkinAssets.Tokens colors, boolean on, int x, int y, int w, int h) {
@@ -765,49 +679,55 @@ public final class V8ControlSurfaces {
     }
 
     private static void drawPanelFrame(String skin, V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h) {
-        GuiDraw.drawBorderInsideXYWH(x, y, w, h, colors.outline);
-        if (w < 10 || h < 10) return;
-        GuiDraw.drawRect(x + 1, y + 1, w - 2, 2, colors.bevelLight);
-        GuiDraw.drawRect(x + 1, y + 3, 2, h - 5, colors.bevelLight);
-        GuiDraw.drawRect(x + 1, y + h - 3, w - 2, 2, colors.bevelDark);
-        GuiDraw.drawRect(x + w - 3, y + 3, 2, h - 6, colors.bevelDark);
-        if (w < 18 || h < 18) return;
-        if ("scifi".equals(skin)) {
-            GuiDraw.drawRect(x + 3, y + 2, 8, 2, colors.accentBright);
-            GuiDraw.drawRect(x + w - 11, y + h - 4, 8, 2, colors.accentBright);
-        } else if ("kraft".equals(skin) || "neko".equals(skin)) {
-            GuiDraw.drawRect(x + 2, y + 2, 4, 2, colors.accent);
-            GuiDraw.drawRect(x + 2, y + 4, 2, 3, colors.accent);
-            GuiDraw.drawRect(x + w - 6, y + h - 4, 4, 2, colors.accent);
-        } else {
-            PixelDigitRenderer.drawPixelScrew(x + 2, y + 2, colors.bevelLight, colors.surfaceBg, colors.outline);
-            PixelDigitRenderer
-                .drawPixelScrew(x + w - 5, y + h - 5, colors.bevelLight, colors.surfaceBg, colors.outline);
-        }
-        if (w >= 160 && h >= 88) {
-            drawPanelTrim(skin, colors, x, y, w, h);
-        }
-    }
-
-    private static void drawPanelTrim(String skin, V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h) {
-        int rail = Math.min(44, w / 8);
+        int rim = Motion.lerpColor(colors.surfaceBg, colors.bevelLight, .71f);
+        int shade = Motion.lerpColor(colors.surfaceBg, colors.bevelDark, .80f);
+        int line = Motion.lerpColor(colors.surfaceBg, colors.outline, .64f);
         int trim = "scifi".equals(skin) ? colors.accentBright : colors.accent;
-        GuiDraw.drawRect(x + 8, y + 1, rail, 2, trim);
-        GuiDraw.drawRect(x + w - rail - 8, y + 1, rail, 2, trim);
-        GuiDraw.drawRect(x + 8, y + h - 3, rail, 2, trim);
-        GuiDraw.drawRect(x + w - rail - 8, y + h - 3, rail, 2, trim);
-        if ("industrial".equals(skin) || "enamel".equals(skin)) {
-            PixelDigitRenderer.drawPixelScrew(x + 2, y + 2, colors.accentBright, colors.bevelDark, colors.outline);
-            PixelDigitRenderer.drawPixelScrew(x + w - 5, y + 2, colors.accentBright, colors.bevelDark, colors.outline);
-            PixelDigitRenderer.drawPixelScrew(x + 2, y + h - 5, colors.accentBright, colors.bevelDark, colors.outline);
-            PixelDigitRenderer
-                .drawPixelScrew(x + w - 5, y + h - 5, colors.accentBright, colors.bevelDark, colors.outline);
-        } else {
-            GuiDraw.drawRect(x + 1, y + 3, 2, 8, trim);
-            GuiDraw.drawRect(x + w - 3, y + 3, 2, 8, trim);
-            GuiDraw.drawRect(x + 1, y + h - 11, 2, 8, trim);
-            GuiDraw.drawRect(x + w - 3, y + h - 11, 2, 8, trim);
-        }
+        pixels(b -> {
+            box(b, x, y, w, LINE, colors.outline);
+            box(b, x, y + h - LINE, w, LINE, colors.outline);
+            box(b, x, y + LINE, LINE, h - 2 * LINE, colors.outline);
+            box(b, x + w - LINE, y + LINE, LINE, h - 2 * LINE, colors.outline);
+            if (w < 8 || h < 8) return;
+            box(b, x + LINE, y + LINE, w - 2 * LINE, 1, rim);
+            box(b, x + LINE, y + 1 + LINE, 1, h - 2 - 2 * LINE, rim);
+            box(b, x + LINE, y + h - 1 - LINE, w - 2 * LINE, 1, shade);
+            box(b, x + w - 1 - LINE, y + 1 + LINE, 1, h - 2 - 2 * LINE, shade);
+            if (w < 32 || h < 26) return;
+            boolean metal = "industrial".equals(skin) || "enamel".equals(skin);
+            boolean signal = "scifi".equals(skin);
+            int rail = Math.min(26, w / 5);
+            for (int i = 0; i < 4; i++) {
+                boolean left = (i & 1) == 0;
+                boolean top = (i & 2) == 0;
+                int px = left ? x : x + w;
+                int py = top ? y : y + h;
+                float u = left ? px + 3 : px - 3;
+                float v = top ? py + 3 : py - 3;
+                float band = top ? py + LINE : py - 2 * LINE;
+                int length = signal && (left == top) ? rail + rail / 2 : rail;
+                box(b, left ? px + 5 : px - length - 5, band, length, LINE, trim);
+                box(b, left ? px + length + 6 : px - length - 8, band, 2, LINE, trim);
+                if (metal) {
+                    cut(b, u - 1.75f, v - 1.75f, 3.5f, 3.5f, line, 2);
+                    cut(b, u - 1, v - 1, 2, 2, rim, 1);
+                    box(b, u - LINE, v - LINE / 2, 2 * LINE, LINE, line);
+                } else {
+                    box(b, left ? px + LINE : px - 2 * LINE, top ? py + 4 : py - 10, LINE, 6, trim);
+                    for (int n = 1; n <= 4; n++) {
+                        float dx = (left ? 5 - n : n - 6) * LINE;
+                        float dy = (top ? n : -1 - n) * LINE;
+                        box(b, px + dx, py + dy, LINE, LINE, trim);
+                    }
+                    if (neko(skin)) {
+                        box(b, u - 1, v, 2, LINE, trim);
+                        box(b, u - LINE / 2, v - LINE, LINE, LINE * 3, trim);
+                    } else {
+                        box(b, u - LINE, v - LINE, LINE * 2, LINE * 2, trim);
+                    }
+                }
+            }
+        });
     }
 
     private static void drawSlotMarker(V7ModuleSkinAssets.Tokens colors, Surface surface, int x, int y, int w, int h) {
@@ -830,36 +750,31 @@ public final class V8ControlSurfaces {
     }
 
     private static void drawSlotRim(V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h, boolean hover) {
-        GuiDraw.drawBorderInsideXYWH(x, y, w, h, hover ? colors.accentBright : colors.outline);
+        int edge = hover ? colors.accentBright : Motion.lerpColor(colors.outline, colors.insetBg, .24f);
+        int shade = Motion.lerpColor(colors.insetBg, colors.bevelDark, .63f);
+        int lip = hover ? colors.accentBright : Motion.lerpColor(colors.insetBg, colors.bevelLight, .70f);
+        GuiDraw.drawBorderInsideXYWH(x, y, w, h, LINE, edge);
         if (w < 6 || h < 6) return;
-        GuiDraw.drawRect(x + 1, y + 1, w - 2, 1, colors.bevelDark);
-        GuiDraw.drawRect(x + 1, y + 2, 1, h - 3, colors.bevelDark);
-        GuiDraw.drawRect(x + 1, y + h - 2, w - 2, 1, hover ? colors.accentBright : colors.bevelLight);
-        GuiDraw.drawRect(x + w - 2, y + 2, 1, h - 4, hover ? colors.accentBright : colors.bevelLight);
+        pixels(b -> {
+            box(b, x + LINE, y + LINE, w - 2 * LINE, LINE, shade);
+            box(b, x + LINE, y + 2 * LINE, LINE, h - 4 * LINE, shade);
+            box(b, x + LINE, y + h - 2 * LINE, w - 2 * LINE, LINE, lip);
+            box(b, x + w - 2 * LINE, y + 2 * LINE, LINE, h - 4 * LINE, lip);
+        });
     }
 
     private static void drawTankFrame(V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h) {
-        GuiDraw.drawBorderInsideXYWH(x, y, w, h, colors.outline);
+        drawSlotRim(colors, x, y, w, h, false);
         if (w < 8 || h < 8) return;
-        GuiDraw.drawRect(x + 1, y + 1, w - 2, 2, colors.bevelLight);
-        GuiDraw.drawRect(x + 1, y + h - 3, w - 2, 2, colors.bevelDark);
-        for (int scaleY = y + 5; scaleY < y + h - 4; scaleY += 5) {
-            GuiDraw.drawRect(x + 2, scaleY, 2, 1, colors.accentBright);
-        }
+        pixels(b -> {
+            for (int pos = 5; pos < h - 4; pos += 5) {
+                box(b, x + 2, y + pos, pos % 10 == 0 ? 3 : 1.5f, LINE, colors.accentBright);
+            }
+        });
     }
 
     private static void drawScrollTrack(V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h) {
-        int trackBg = colors.light ? PixelDigitRenderer.darken(colors.insetBg, 0.94f)
-            : PixelDigitRenderer.darken(colors.insetBg, 0.80f);
-        GuiDraw.drawRect(x, y, w, h, trackBg);
-        GuiDraw.drawBorderInsideXYWH(x, y, w, h, colors.outline);
-        if (h >= 4 && w >= 9 && w > h) {
-            GuiDraw.drawRect(x + 1, y + 1, 2, h - 2, colors.bevelDark);
-            GuiDraw.drawRect(x + w - 3, y + 1, 2, h - 2, colors.bevelLight);
-        } else if (w >= 4 && h >= 9) {
-            GuiDraw.drawRect(x + 1, y + 1, w - 2, 2, colors.bevelDark);
-            GuiDraw.drawRect(x + 1, y + h - 3, w - 2, 2, colors.bevelLight);
-        }
+        drawInsetTray(colors, Surface.INSET, x, y, w, h);
     }
 
     private static void drawScrollThumb(V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h) {
@@ -902,22 +817,24 @@ public final class V8ControlSurfaces {
         if (w <= 0 || h <= 0) return;
         int length = vertical ? h : w;
         int glintCell = (int) ((V8MotionClock.seconds() * 14f) % Math.max(6, (length / 6) + 6));
-        int idx = 0;
-        for (int cell = -Math.floorMod(offset, 6); cell < length; cell += 6, idx++) {
-            int start = Math.max(0, cell);
-            int end = Math.min(length, cell + 4);
-            if (end <= start) continue;
-            int cellFill = (idx == glintCell) ? PixelDigitRenderer.brighten(fill, 0.22f) : fill;
-            if (vertical) {
-                GuiDraw.drawRect(x, y + start, w, end - start, cellFill);
-                GuiDraw.drawRect(x, y + start, 1, end - start, highlight);
-                if (w >= 4) GuiDraw.drawRect(x + w - 1, y + start, 1, end - start, shade);
-            } else {
-                GuiDraw.drawRect(x + start, y, end - start, h, cellFill);
-                GuiDraw.drawRect(x + start, y, end - start, 1, highlight);
-                if (h >= 4) GuiDraw.drawRect(x + start, y + h - 1, end - start, 1, shade);
+        pixels(b -> {
+            int idx = 0;
+            for (int cell = -Math.floorMod(offset, 6); cell < length; cell += 6, idx++) {
+                int start = Math.max(0, cell);
+                float end = Math.min(length, cell + 6 - LINE);
+                if (end <= start) continue;
+                int cellFill = idx == glintCell ? PixelDigitRenderer.brighten(fill, .14f) : fill;
+                if (vertical) {
+                    box(b, x, y + start, w, end - start, cellFill);
+                    box(b, x, y + start, LINE, end - start, highlight);
+                    if (w >= 4) box(b, x + w - LINE, y + start, LINE, end - start, shade);
+                } else {
+                    box(b, x + start, y, end - start, h, cellFill);
+                    box(b, x + start, y, end - start, LINE, highlight);
+                    if (h >= 4) box(b, x + start, y + h - LINE, end - start, LINE, shade);
+                }
             }
-        }
+        });
     }
 
     private static void drawDivider(String skin, V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h) {
@@ -929,7 +846,7 @@ public final class V8ControlSurfaces {
         }
         GuiDraw.drawRect(cx - 5, cy - 1, 10, 2, colors.outline);
         GuiDraw.drawRect(cx - 3, cy - 2, 6, 4, colors.accent);
-        if ("neko".equals(skin)) {
+        if (neko(skin)) {
             GuiDraw.drawRect(cx - 4, cy - 3, 2, 2, colors.accentBright);
             GuiDraw.drawRect(cx + 2, cy - 3, 2, 2, colors.accentBright);
         }
@@ -938,7 +855,7 @@ public final class V8ControlSurfaces {
 
     /** Fallback single-ear surface draw (uses the true stepped Neko ear sprite, never an L-bracket). */
     private static void drawEar(String skin, V7ModuleSkinAssets.Tokens colors, int x, int y, int w, int h) {
-        if (!"neko".equals(skin) || w < 8 || h < 6) return;
+        if (!neko(skin) || w < 8 || h < 6) return;
         String[] frame = resolveNekoEarFrame(false, false);
         int ox = x + (w - 18) / 2;
         int oy = y + (h - 10);

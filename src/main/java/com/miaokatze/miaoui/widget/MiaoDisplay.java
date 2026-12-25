@@ -26,6 +26,8 @@ import com.miaokatze.miaoui.core.UiClock;
 import com.miaokatze.miaoui.fx.UiShaders;
 import com.miaokatze.miaoui.skin.UiSkin;
 
+import codegt.mui2.v7.modules.V7ModuleSkinAssets;
+import codegt.mui2.v7.modules.V7ModuleSkinAssets.Tokens;
 import codegt.mui2.v7.modules.V8ControlSurfaces;
 
 /**
@@ -298,7 +300,7 @@ public final class MiaoDisplay {
         public static void drawSkinNativeProgress(ModularGuiContext context, UiSkin skin, int x, int y, int w, int h,
             float p, int cA, int cB, WidgetTheme theme) {
             if (skin.isV8()) {
-                V8ControlSurfaces.progressBar(new UiSkin.Context(skin), x, y, w, h, p, cA, cB);
+                V8ControlSurfaces.progressBarForSkin(skin, x, y, w, h, p, cA, cB);
                 return;
             }
             UiSkin.UiPalette pal = skin.palette();
@@ -521,28 +523,37 @@ public final class MiaoDisplay {
             int midY = y + h / 2;
             int headW = Math.min(10, Math.max(6, h / 2 + 2));
             int shaftW = Math.max(6, w - headW);
-            int track = 0x55121418;
-            int border = skin.palette()
-                .scrollBorder();
+            Tokens colors = skin.isV8() ? V7ModuleSkinAssets.forSkin(skin) : null;
+            UiSkin.UiPalette pal = skin.palette();
+            int track = colors == null ? 0x55121418 : colors.insetBg;
+            int border = colors == null ? pal.scrollBorder() : colors.textMuted;
+            // A two-pixel strip of gold disappears on parchment. Keep explicit status fills intact.
+            boolean paper = colors != null && colors.light;
+            int fill = paper && fillColor == pal.progressA() ? colors.accent : fillColor;
+            int glint = paper ? 0x1AFFFFFF : 0x66FFFFFF;
             // Track silhouette
             GuiDraw.drawRect(x, midY - shaftH / 2, shaftW, shaftH, track);
             GuiDraw.drawBorderInsideXYWH(x, midY - shaftH / 2, shaftW + 1, shaftH, border);
-            for (int dx = 0; dx < headW; dx++) {
-                int half = Math.max(1, ((headW - dx) * (h / 2)) / headW);
-                GuiDraw.drawRect(x + shaftW + dx, midY - half, 1, half * 2, track);
-            }
             // Active pixel fill
             int fillPx = Math.round(w * p);
             int shaftFill = Math.min(shaftW, fillPx);
             if (shaftFill > 1) {
-                GuiDraw.drawRect(x + 1, midY - shaftH / 2 + 1, shaftFill - 1, Math.max(2, shaftH - 2), fillColor);
-                GuiDraw.drawRect(x + 1, midY - shaftH / 2 + 1, shaftFill - 1, 1, 0x66FFFFFF);
+                GuiDraw.drawRect(x + 1, midY - shaftH / 2 + 1, shaftFill - 1, Math.max(2, shaftH - 2), fill);
+                GuiDraw.drawRect(x + 1, midY - shaftH / 2 + 1, shaftFill - 1, 1, glint);
             }
-            if (fillPx > shaftW) {
-                int headFill = Math.min(headW, fillPx - shaftW);
-                for (int dx = 0; dx < headFill; dx++) {
-                    int half = Math.max(1, ((headW - dx) * (h / 2)) / headW);
-                    GuiDraw.drawRect(x + shaftW + dx, midY - half, 1, half * 2, fillColor);
+            // Keep the V8 arrowhead outlined even when the recipe has no progress.
+            for (int dx = 0; dx < headW; dx++) {
+                int half = Math.max(1, ((headW - dx) * (h / 2)) / headW);
+                int column = x + shaftW + dx;
+                boolean filled = shaftW + dx < fillPx;
+                if (colors == null) {
+                    GuiDraw.drawRect(column, midY - half, 1, half * 2, track);
+                    if (filled) GuiDraw.drawRect(column, midY - half, 1, half * 2, fill);
+                } else {
+                    GuiDraw.drawRect(column, midY - half, 1, half * 2, border);
+                    if (dx > 0 && half > 1) {
+                        GuiDraw.drawRect(column, midY - half + 1, 1, half * 2 - 2, filled ? fill : track);
+                    }
                 }
             }
         }

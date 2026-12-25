@@ -27,6 +27,7 @@ enum V10TubeHousing {
     static V10TubeHousing forSkin(UiSkin.Context skin) {
         switch (V7ModuleSkinAssets.normalizeSkinId(skin)) {
             case "neko":
+            case "nekonight":
                 return DESK_CLOCK;
             case "scifi":
                 return FLUSH;
@@ -40,14 +41,44 @@ enum V10TubeHousing {
     }
 
     void drawPanel(int w, int h) {
+        drawPanel(w, h, null);
+    }
+
+    void drawPanel(int w, int h, UiSkin.Context skin) {
         int detailWidth = PixelDigitRenderer.bezelDetailWidth(w, h);
         switch (this) {
             case DESK_CLOCK:
-                // Honey-paper shoulders and a brass foot around a tea-glass aperture.
-                PixelDigitRenderer.drawPixelBevelBox(0, 0, w, h, 0xFF49321F, 0xFFE4D7B7, 0xFF88603A, 0xFFCCB791, true);
-                PixelDigitRenderer
-                    .drawPixelBevelBox(3, 3, w - 6, h - 7, 0xFF604329, 0xFF977647, 0xFFE2C38B, glass, false);
-                GuiDraw.drawVerticalGradientRect(5, 5, w - 10, h - 11, 0xFF35251C, 0xFF211913);
+                // Keep the brass fittings and footprint when the dial changes from tea glass to indigo.
+                V7ModuleSkinAssets.Tokens night = PixelDigitRenderer.nightNeko(skin);
+                if (night == null) {
+                    PixelDigitRenderer
+                        .drawPixelBevelBox(0, 0, w, h, 0xFF49321F, 0xFFE4D7B7, 0xFF88603A, 0xFFCCB791, true);
+                    PixelDigitRenderer
+                        .drawPixelBevelBox(3, 3, w - 6, h - 7, 0xFF604329, 0xFF977647, 0xFFE2C38B, glass, false);
+                    GuiDraw.drawVerticalGradientRect(5, 5, w - 10, h - 11, 0xFF35251C, 0xFF211913);
+                } else {
+                    PixelDigitRenderer.drawPixelBevelBox(
+                        0,
+                        0,
+                        w,
+                        h,
+                        night.outline,
+                        night.bevelLight,
+                        night.bevelDark,
+                        night.surfaceBg,
+                        true);
+                    PixelDigitRenderer.drawPixelBevelBox(
+                        3,
+                        3,
+                        w - 6,
+                        h - 7,
+                        night.outline,
+                        night.bevelDark,
+                        night.accent,
+                        night.insetBg,
+                        false);
+                    GuiDraw.drawVerticalGradientRect(5, 5, w - 10, h - 11, night.chartBg, night.outline);
+                }
                 if (detailWidth >= 90) {
                     PixelDigitRenderer.drawPixelScrew(6, h / 2 - 1, pin, rim, socket);
                     PixelDigitRenderer.drawPixelScrew(w - 9, h / 2 - 1, pin, rim, socket);

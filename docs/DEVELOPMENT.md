@@ -27,6 +27,25 @@ python -B -X utf8 -m unittest discover -s tools/tests
 - **固定构建**：构建下游时同时传入同一提交的 `-PmiaokatzeCoreDevJar=<dev.jar>` 和 `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>`。显式路径优先。
 - **指定仓库**：`-PmiaokatzeCoreRepository=<Maven 目录或 URL>` 配合 `-PmiaokatzeCoreVersion=<版本>`，跳过并排目录查找。没有显式路径、指定仓库和匹配的本地开发包时，从本机 Maven 仓库（`mavenLocal()`）解析。
 
+## MiaoUI V8 主题与昼夜切换
+
+V8 提供金猫、夜猫、工业、牛皮、搪瓷和科幻。固定主题可用 `V8Skins.of(BuiltinSkins.KRAFT)`。如需随世界时刻切换，每个客户端主面板各持有一个 `UiSkin.Context`。`V8Skins.nekoAt(worldTime)` 每天从 0 起选金猫，从 12000 起选夜猫。以下是 `ModularPanel` 内的示例。
+
+```java
+private static UiSkin worldSkin() {
+    World world = Minecraft.getMinecraft().theWorld;
+    return V8Skins.nekoAt(world == null ? 0L : world.getWorldTime());
+}
+private final UiSkin.Context skin = new UiSkin.Context(worldSkin());
+private MiaoPageStyle style = new MiaoPageStyle(skin);
+{ skin.onChange(next -> style = new MiaoPageStyle(skin)); }
+@Override public void onOpen(ModularScreen screen) { skin.setSkin(worldSkin()); skin.attachScreen(screen); super.onOpen(screen); }
+@Override public void onUpdate() { super.onUpdate(); skin.setSkin(worldSkin()); }
+@Override public void onClose() { skin.attachScreen(null); super.onClose(); }
+```
+
+`MiaoPageStyle` 初始化后仅在主题变化时重建。`MiaoSlots.itemSlot` 为新槽位提供浅色主题的数量衬底，拆分与拖动时只绘制一次原生数量。已有槽位用 `MiaoSlots.skinItemSlot` 只改外观，原生槽位和容器负责交互与权限。18 × 18 的标准槽位内，空槽图标回调得到内缩 1 像素的 16 × 16 区域。`PixelFrame.pixels` 只合批纯色几何，文字、纹理和其他控件在批次外绘制。
+
 ## MiaoGun 标准枪械
 
 从 Core 1.0.24 起，在模组双端的 `preInit` 中调用一次 `MiaoGun.builder("range").standard("carbine").register()`。参见[独立 R7 示例](../examples/miaogun/README.md)和[完整脚本](../examples/miaogun/src/main/resources/assets/range/firearms/carbine.json)。除脚本中的 `model` 和可选 `texture` 外，默认图标和音效均取自原版。服务端只读参数。

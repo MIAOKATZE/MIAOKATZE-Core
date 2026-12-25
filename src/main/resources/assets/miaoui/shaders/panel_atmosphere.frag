@@ -48,23 +48,20 @@ void main() {
     // 1. Subtle stepped pixel-dithered edge vignette (clean on both dark and light MC surfaces)
     vec2 centered = (qUv - 0.5) * 2.0;
     float radial = dot(centered, centered);
-    float rawVig = smoothstep(0.82, 1.85, radial) * uVignette.a * 0.55;
-    float vig = floor(rawVig * 8.0 + dither) / 8.0;
+    float rawVig = smoothstep(1.02, 1.94, radial) * uVignette.a * 0.40;
+    float vig = floor(rawVig * 32.0 + dither) / 32.0;
 
     // 2. Stepped corner aura (pixel-dithered)
     float breath = 0.78 + 0.22 * sin(uTime * 1.1);
     float g1 = exp(-length((qUv - vec2(0.10, 0.08)) * vec2(1.7, 2.3)) * 2.8) * uColorA.a * breath * 0.78;
     float g2 = exp(-length((qUv - vec2(0.90, 0.92)) * vec2(1.7, 2.3)) * 2.8) * uColorB.a * (1.2 - breath * 0.35) * 0.78;
-    float auraA = floor(g1 * 8.0 + dither) / 8.0;
-    float auraB = floor(g2 * 8.0 + dither) / 8.0;
+    float auraA = floor(g1 * 22.0 + dither) / 32.0;
+    float auraB = floor(g2 * 22.0 + dither) / 32.0;
 
-    vec3 col = uVignette.rgb * vig;
-    float alpha = vig;
-
-    col = mix(col, uColorA.rgb, clamp(auraA * 1.6, 0.0, 1.0));
-    alpha = clamp(alpha + auraA * 0.75, 0.0, 0.72);
-    col = mix(col, uColorB.rgb, clamp(auraB * 1.6, 0.0, 1.0));
-    alpha = clamp(alpha + auraB * 0.75, 0.0, 0.72);
+    // The caller uses SRC_ALPHA. Keep RGB unassociated so fine dither does not turn into black specks.
+    float weight = vig + auraA + auraB;
+    vec3 col = (uVignette.rgb * vig + uColorA.rgb * auraA + uColorB.rgb * auraB) / max(weight, 0.0001);
+    float alpha = min(weight, 0.48);
 
     // 3. Crisp 1px / 2px Minecraft pixel sparkles (hard square pixels, NEVER blurry circles!)
     if (uParticleAmount > 0.01) {
@@ -95,10 +92,10 @@ void main() {
         float dist = abs(px.x - scanX);
         if (dist < 1.5) {
             col = uColorA.rgb;
-            alpha = max(alpha, 0.16);
+            alpha = max(alpha, 0.085);
         } else if (dist < 4.5 && dither > 0.5) {
             col = uColorA.rgb;
-            alpha = max(alpha, 0.08);
+            alpha = max(alpha, 0.04);
         }
     }
 
@@ -108,10 +105,10 @@ void main() {
         float dy = abs(px.y - scanY);
         if (dy < 1.5) {
             col = mix(uColorA.rgb, vec3(0.90, 0.96, 0.99), 0.35);
-            alpha = max(alpha, 0.14);
+            alpha = max(alpha, 0.075);
         } else if (dy < 5.0 && dither > 0.5) {
             col = uColorA.rgb;
-            alpha = max(alpha, 0.06);
+            alpha = max(alpha, 0.03);
         }
     }
 

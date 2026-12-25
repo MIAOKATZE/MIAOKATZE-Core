@@ -72,7 +72,7 @@ public final class AePatternSlotCard extends ParentWidget<AePatternSlotCard> imp
                 }
                 // Crisp mini "AE" corner tag at top-left
                 GuiDraw.drawRect(x + 1, y + 1, 10, 6, tk.badgeBg);
-                UiBehaviors.drawFittedSingleLine("AE", x + 1, y, 10, 7, tk.aeTint, false, Alignment.Center);
+                UiBehaviors.drawFittedSingleLine("AE", x + 1, y, 10, 7, tk.badgeText, false, Alignment.Center);
             });
             child(patternSlot);
         }
@@ -217,8 +217,8 @@ public final class AePatternSlotCard extends ParentWidget<AePatternSlotCard> imp
             st == PatternState.EMPTY ? tk.textMuted : tk.textPrimary,
             !tk.light,
             Alignment.CenterLeft);
-        int subCol = st == PatternState.REJECTED ? tk.rowLock
-            : (st == PatternState.ACTIVE ? tk.accentBright : tk.textMuted);
+        int subCol = st == PatternState.REJECTED ? tk.statusError
+            : (st == PatternState.ACTIVE ? tk.statusOnline : tk.textMuted);
         UiBehaviors.drawFittedSingleLine(
             bottomLine,
             tx,

@@ -6,14 +6,11 @@ package com.miaokatze.miaoui.skin;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/**
- * V3 High-Contrast 5-Skin Registry:
- * - Light skins (NEKO, KRAFT): deep espresso-black ink without drop-shadow blur for razor-sharp 1px CJK strokes.
- * - Dark skins (INDUSTRIAL, ENAMEL, OBSIDIAN): bright high-luminance ivory/white ink WITH MC drop shadow enabled.
- */
+/** Five classic skins, their opt-in V8 variants, and a V8-native night companion for Neko. */
 public final class BuiltinSkins {
 
     public static final UiSkin NEKO;
+    public static final UiSkin NEKO_NIGHT;
     public static final UiSkin INDUSTRIAL;
     public static final UiSkin KRAFT;
     public static final UiSkin ENAMEL;
@@ -222,18 +219,76 @@ public final class BuiltinSkins {
             UiSkin.loadSurfaces("scifi"),
             UiSkin.loadDecor("scifi", false, false, "科幻", "雾蓝全息 · 柔光轻透"));
 
+        // Share Neko's geometry. V8 creates native surfaces; this variant needs no extra PNG tree.
+        NEKO_NIGHT = V8Skins.create(
+            new UiSkin(
+                "nekonight",
+                UiSkin.SkinStyle.NEKO,
+                "miaoui.skin.nekonight",
+                new UiSkin.UiPalette(
+                    0xFFFFF3DA,
+                    0xFFF6EAD4,
+                    0xFFE0E9F3,
+                    0xFFBED3E4,
+                    0xFFFFCF77,
+                    0xFFFFF3DA,
+                    0xFFFFF3DA,
+                    0xFF95ABC4,
+                    true,
+                    true,
+                    0xFF536A90,
+                    0x56101A35,
+                    0xFF6B85A1,
+                    0x222D3B5A,
+                    0x70405D78,
+                    0x98694E35,
+                    0xFF546B90,
+                    0xFF86F3D4,
+                    0xFFFFCF77,
+                    0xFFFF929D,
+                    0xFF91CDFF,
+                    0xFFFFCF77,
+                    0xFFDF925C,
+                    0xFFFFF1BD,
+                    0xFFE0E9F3,
+                    0xFFFFF3DA,
+                    0xFFFFCF77,
+                    0x800C1224),
+                new UiSkin.UiFxPalette(
+                    0x22FFCF77,
+                    0x1D92C6F0,
+                    0x53101731,
+                    0xFFFFF5DE,
+                    0xFFFFCF77,
+                    0xFF86F3D4,
+                    .30f,
+                    4f),
+                NEKO.surfaces(),
+                new UiSkin.UiDecor(
+                    NEKO.decor()
+                        .dividerEmblem(),
+                    NEKO.decor()
+                        .earCap(),
+                    true,
+                    true,
+                    "夜猫",
+                    "靛蓝夜色 · 暖金星光")));
+
         UiSkin.Registry.register(NEKO);
         UiSkin.Registry.register(INDUSTRIAL);
         UiSkin.Registry.register(KRAFT);
         UiSkin.Registry.register(ENAMEL);
         UiSkin.Registry.register(SCIFI);
+        UiSkin.Registry.register(NEKO_NIGHT);
     }
 
-    /** Adds the five original and five opt-in themes before MUI2's client theme reload. */
+    /** Registers each theme once before MUI2's client theme reload. */
     @SideOnly(Side.CLIENT)
     public static void registerAll() {
         if (registered) return;
-        for (UiSkin skin : UiSkin.Registry.all()) skin.registerMuiTheme();
+        for (UiSkin skin : UiSkin.Registry.all()) {
+            if (skin != NEKO_NIGHT) skin.registerMuiTheme();
+        }
         V8Skins.registerAll();
         registered = true;
     }

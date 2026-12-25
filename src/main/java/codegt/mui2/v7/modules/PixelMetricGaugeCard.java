@@ -101,7 +101,9 @@ public final class PixelMetricGaugeCard extends Widget<PixelMetricGaugeCard> {
 
         V7ModuleSkinAssets.Tokens tk = V7ModuleSkinAssets.tokens(skin);
         int accent = barColorSupplier != null ? barColorSupplier.getAsInt() : tk.accentBright;
-        int deltaCol = deltaColorSupplier != null ? deltaColorSupplier.getAsInt() : tk.textMuted;
+        int titleCol = barColorSupplier == null ? tk.accent : HeroReadoutCard.captionInk(tk, accent);
+        int deltaCol = deltaColorSupplier == null ? tk.textMuted
+            : HeroReadoutCard.captionInk(tk, deltaColorSupplier.getAsInt());
 
         V7ModuleSkinAssets.drawChunkyFrame(0, 0, w, h, tk.outline, tk.bevelDark, tk.surfaceBg);
         // Subtle 2px top accent indicator line
@@ -119,7 +121,7 @@ public final class PixelMetricGaugeCard extends Widget<PixelMetricGaugeCard> {
         if (threeRows) {
             // Row 1: Title (left) + Current Value (right)
             int titleW = Math.max(24, innerW * 55 / 100);
-            UiBehaviors.drawFittedSingleLine(title, pad, 5, titleW, 10, accent, !tk.light, Alignment.CenterLeft);
+            UiBehaviors.drawFittedSingleLine(title, pad, 5, titleW, 10, titleCol, !tk.light, Alignment.CenterLeft);
             UiBehaviors.drawFittedSingleLine(
                 cur,
                 pad + titleW,
@@ -162,7 +164,7 @@ public final class PixelMetricGaugeCard extends Widget<PixelMetricGaugeCard> {
         } else {
             // Compact narrow card (height 26..35): Row 1 = Title + Current, Row 2 = Bar, Row 3 merged or compact next
             int titleW = Math.max(20, innerW / 2);
-            UiBehaviors.drawFittedSingleLine(title, pad, 4, titleW, 9, accent, !tk.light, Alignment.CenterLeft);
+            UiBehaviors.drawFittedSingleLine(title, pad, 4, titleW, 9, titleCol, !tk.light, Alignment.CenterLeft);
             UiBehaviors.drawFittedSingleLine(
                 cur,
                 pad + titleW,

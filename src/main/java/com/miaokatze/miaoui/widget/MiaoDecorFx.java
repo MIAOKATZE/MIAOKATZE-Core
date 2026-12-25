@@ -11,6 +11,8 @@ import com.miaokatze.miaoui.core.Motion;
 import com.miaokatze.miaoui.core.UiClock;
 import com.miaokatze.miaoui.skin.UiSkin;
 
+import codegt.mui2.v7.modules.V7ModuleSkinAssets;
+
 /**
  * V5 Skin-Specific Animated Decorative FX & Fixed-Pairing UI Attachment Components:
  * - Neko : Twinkling golden pixel star sparkles (+), sunlit shimmer glints, bobbing golden chime lamp.
@@ -87,9 +89,10 @@ public final class MiaoDecorFx {
         switch (skin.style()) {
             case NEKO: {
                 // Warm golden ribbon + twin twinkling pixel star sparkles
-                GuiDraw.drawRect(3, 3, w - 6, 13, 0x48FDD842);
-                GuiDraw.drawRect(5, 16, w - 10, 1, 0xFFD99824);
-                GuiDraw.drawRect(5, 17, w - 10, 1, 0x55FFF8D0);
+                V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.forSkin(skin);
+                GuiDraw.drawRect(3, 3, w - 6, 13, Motion.withAlpha(colors.accentBright, colors.light ? .27f : .08f));
+                GuiDraw.drawRect(5, 16, w - 10, 1, Motion.withAlpha(colors.accent, .75f));
+                GuiDraw.drawRect(5, 17, w - 10, 1, Motion.withAlpha(colors.bevelLight, .34f));
                 float s1 = 0.45f + 0.55f * (float) Math.sin(t * 3.8f);
                 float s2 = 0.45f + 0.55f * (float) Math.sin(t * 3.8f + 1.9f);
                 drawPixelStar(w - 10, 9, Motion.withAlpha(0xFFFFFCE0, s1));

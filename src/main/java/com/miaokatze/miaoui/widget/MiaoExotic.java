@@ -24,6 +24,9 @@ import com.miaokatze.miaoui.core.UiClock;
 import com.miaokatze.miaoui.fx.UiShaders;
 import com.miaokatze.miaoui.skin.UiSkin;
 
+import codegt.mui2.v7.modules.V7ModuleSkinAssets;
+import codegt.mui2.v7.modules.V7ModuleSkinAssets.Tokens;
+
 /**
  * V7 Chunky 2px-Quantized Minecraft Pixel-Art Instrument & Exotic Widget Library:
  * Every bezel, needle, tick, dial ring, 7-segment digit, HUD bracket & sight-glass uses bold chunky
@@ -67,39 +70,21 @@ public final class MiaoExotic {
             anim.setTarget((float) target);
             float p = anim.sample();
 
-            drawChunkyBezel(0, 0, w, h, skin);
-            drawCornerScrews(3, 3, w - 6, h - 6, skin);
+            Tokens colors = instrumentColors(skin);
+            drawChunkyBezel(0, 0, w, h, skin, colors);
+            drawCornerScrews(3, 3, w - 6, h - 6, skin, colors);
 
             int winX = 5;
             int winY = 5;
             int winW = w - 10;
             int winH = Math.max(20, h - 20);
-            boolean lightDial = skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT;
-            int dialBg;
-            switch (skin.style()) {
-                case NEKO:
-                    dialBg = 0xFFFFF5D2;
-                    break;
-                case KRAFT:
-                    dialBg = 0xFFF0DFB6;
-                    break;
-                case INDUSTRIAL:
-                    dialBg = 0xFF171C22;
-                    break;
-                case ENAMEL:
-                    dialBg = 0xFF142119;
-                    break;
-                case SCIFI:
-                    dialBg = 0xFF15222E;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
-            int scaleInk = lightDial ? 0xFF42260E : pal.textLabel();
-            int dangerCol = 0xFFD93E30;
+            boolean lightDial = lightFace(skin, colors);
+            int dialBg = colors == null ? classicDial(skin, false) : colors.chartBg;
+            int scaleInk = colors == null ? (lightDial ? 0xFF42260E : pal.textLabel()) : colors.axisLine;
+            int dangerCol = colors == null ? 0xFFD93E30 : colors.statusError;
 
             GuiDraw.drawRect(winX, winY, winW, winH, dialBg);
-            GuiDraw.drawBorderInsideXYWH(winX, winY, winW, winH, 0xFF0E1116);
+            GuiDraw.drawBorderInsideXYWH(winX, winY, winW, winH, colors == null ? 0xFF0E1116 : colors.outline);
             GuiDraw.drawBorderInsideXYWH(winX + 1, winY + 1, winW - 2, winH - 2, 0x44000000);
 
             int cx = winX + winW / 2;
@@ -153,12 +138,14 @@ public final class MiaoExotic {
             int nx = cx + (int) Math.round(Math.cos(nRad) * (radius - 1));
             int ny = pivotY + (int) Math.round(Math.sin(nRad) * (radius - 1));
             drawChunkyPixelLine(cx + 2, pivotY - 1, nx + 2, ny + 1, 0x44000000, 2);
-            int needleCol = nFrac >= 0.74 ? 0xFFFF4638 : (lightDial ? 0xFFC82A1E : pal.progressHighlight());
+            int needleCol = colors == null ? (lightDial ? 0xFFC82A1E : pal.progressHighlight()) : colors.accent;
+            if (nFrac >= 0.74) needleCol = colors == null ? 0xFFFF4638 : colors.statusError;
             drawChunkyPixelLine(cx, pivotY - 1, nx, ny, needleCol, 2);
 
             // Chunky 14x7 beveled 3D metallic pivot housing at bottom of glass
-            GuiDraw.drawRect(cx - 7, pivotY - 5, 14, 6, 0xFF14181E);
-            GuiDraw.drawRect(cx - 5, pivotY - 4, 10, 5, lightDial ? 0xFFC28C32 : 0xFF5D6D7E);
+            int hub = colors == null ? (lightDial ? 0xFFC28C32 : 0xFF5D6D7E) : colors.bevelLight;
+            GuiDraw.drawRect(cx - 7, pivotY - 5, 14, 6, colors == null ? 0xFF14181E : colors.outline);
+            GuiDraw.drawRect(cx - 5, pivotY - 4, 10, 5, hub);
             GuiDraw.drawRect(cx - 4, pivotY - 4, 6, 2, 0xCCFFFFFF);
 
             // Chunky diagonal glass glare bar across top-left
@@ -167,7 +154,7 @@ public final class MiaoExotic {
             // Bottom recessed nameplate strip
             int botY = winY + winH + 2;
             int botH = Math.max(10, h - botY - 2);
-            GuiDraw.drawRect(winX, botY, winW, botH, 0x38000000);
+            GuiDraw.drawRect(winX, botY, winW, botH, colors == null ? 0x38000000 : colors.chartBg);
             String valStr = String.format("%.1f%s", p * maxVal, unit);
             UiBehaviors.drawFittedSingleLine(
                 title,
@@ -230,41 +217,26 @@ public final class MiaoExotic {
             int px = (w - plateSz) / 2;
             int py = Math.max(0, (h - footerH - plateSz) / 2);
 
-            drawChunkyBezel(px, py, plateSz, plateSz, skin);
-            drawCornerScrews(px + 3, py + 3, plateSz - 6, plateSz - 6, skin);
+            Tokens colors = instrumentColors(skin);
+            drawChunkyBezel(px, py, plateSz, plateSz, skin, colors);
+            drawCornerScrews(px + 3, py + 3, plateSz - 6, plateSz - 6, skin, colors);
 
             int cx = px + plateSz / 2;
             int cy = py + plateSz / 2;
             int outerR = Math.max(16, plateSz / 2 - 4);
             int innerR = outerR - 4;
 
-            boolean lightDial = skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT;
-            int bezelHi = lightDial ? 0xFFF2D28B : 0xFF94AAC0;
-            int bezelLo = lightDial ? 0xFF6B4214 : 0xFF283440;
-            int dialFace;
-            switch (skin.style()) {
-                case NEKO:
-                    dialFace = 0xFFFFF5D4;
-                    break;
-                case KRAFT:
-                    dialFace = 0xFFF0DFB6;
-                    break;
-                case INDUSTRIAL:
-                    dialFace = 0xFF161B21;
-                    break;
-                case ENAMEL:
-                    dialFace = 0xFF132018;
-                    break;
-                case SCIFI:
-                    dialFace = 0xFF15222E;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
-            int tickCol = lightDial ? 0xFF42260E : pal.textLabel();
+            boolean lightDial = lightFace(skin, colors);
+            int bezelHi = colors == null ? (lightDial ? 0xFFF2D28B : 0xFF94AAC0) : colors.bevelLight;
+            int bezelLo = colors == null ? (lightDial ? 0xFF6B4214 : 0xFF283440) : colors.bevelDark;
+            int dialFace = colors == null ? classicDial(skin, true) : colors.chartBg;
+            int tickCol = colors == null ? (lightDial ? 0xFF42260E : pal.textLabel()) : colors.axisLine;
+            int arcCol = colors == null ? pal.progressA() : colors.seriesPrimary;
+            int warnCol = colors == null ? 0xFFE8A428 : colors.statusWarn;
+            int dangerCol = colors == null ? 0xFFD93E30 : colors.statusError;
 
             // Chunky 2px-quantized pixel-circle metallic bezel & recessed dial face!
-            drawChunkyPixelDisc(cx, cy, outerR + 2, 0xFF0E1116, 2);
+            drawChunkyPixelDisc(cx, cy, outerR + 2, colors == null ? 0xFF0E1116 : colors.outline, 2);
             drawChunkyBeveledRing(cx, cy, outerR, innerR, bezelHi, bezelLo, 2);
             drawChunkyPixelDisc(cx, cy, innerR, dialFace, 2);
 
@@ -281,9 +253,9 @@ public final class MiaoExotic {
                 int ax = (cx + (int) Math.round(Math.cos(rad) * arcR)) & ~1;
                 int ay = (cy + (int) Math.round(Math.sin(rad) * arcR)) & ~1;
                 if (f >= 0.76) {
-                    GuiDraw.drawRect(ax, ay, 3, 3, 0xFFD93E30);
+                    GuiDraw.drawRect(ax, ay, 3, 3, dangerCol);
                 } else if (f <= p) {
-                    int col = f >= 0.60 ? 0xFFE8A428 : pal.progressA();
+                    int col = f >= 0.60 ? warnCol : arcCol;
                     GuiDraw.drawRect(ax, ay, 2, 2, col);
                 }
             }
@@ -298,7 +270,8 @@ public final class MiaoExotic {
                 int y0 = cy + (int) Math.round(Math.sin(rad) * r0);
                 int x1 = cx + (int) Math.round(Math.cos(rad) * tickOuter);
                 int y1 = cy + (int) Math.round(Math.sin(rad) * tickOuter);
-                drawChunkyPixelLine(x0, y0, x1, y1, f >= 0.76 ? 0xFFE04032 : tickCol, 2);
+                int tick = f >= 0.76 ? (colors == null ? 0xFFE04032 : dangerCol) : tickCol;
+                drawChunkyPixelLine(x0, y0, x1, y1, tick, 2);
             }
 
             // Bold 2px-framed dark digital odometer sub-window
@@ -309,15 +282,17 @@ public final class MiaoExotic {
             int odoH = innerR >= 22 ? 10 : 8;
             int odoX = cx - odoW / 2;
             int odoY = cy + Math.max(4, innerR / 2 - 3);
-            GuiDraw.drawRect(odoX, odoY, odoW, odoH, 0xFF0C1016);
-            GuiDraw.drawBorderInsideXYWH(odoX, odoY, odoW, odoH, 0xFF5A6B7A);
+            int reading = colors == null ? 0xFFEAF6FF : readoutInk(colors);
+            int warning = colors == null || colors.light ? 0xFFFF7A6A : colors.statusError;
+            GuiDraw.drawRect(odoX, odoY, odoW, odoH, colors == null ? 0xFF0C1016 : readoutBg(colors));
+            GuiDraw.drawBorderInsideXYWH(odoX, odoY, odoW, odoH, colors == null ? 0xFF5A6B7A : colors.bevelLight);
             UiBehaviors.drawFittedSingleLine(
                 odoText,
                 odoX + 1,
                 odoY,
                 odoW - 2,
                 odoH,
-                p >= 0.76f ? 0xFFFF7A6A : 0xFFEAF6FF,
+                p >= 0.76f ? warning : reading,
                 false,
                 Alignment.Center);
 
@@ -328,12 +303,14 @@ public final class MiaoExotic {
             int tailX = cx - (int) Math.round(Math.cos(nRad) * 5);
             int tailY = cy - (int) Math.round(Math.sin(nRad) * 5);
             drawChunkyPixelLine(tailX + 2, tailY + 2, tipX + 2, tipY + 2, 0x44000000, 2);
-            int needleCol = skin.style() == UiSkin.SkinStyle.SCIFI ? 0xFFE8F4FB : 0xFFE63D2E;
+            int needleCol = colors == null ? (skin.style() == UiSkin.SkinStyle.SCIFI ? 0xFFE8F4FB : 0xFFE63D2E)
+                : (p >= 0.76f ? colors.statusError : colors.accent);
             drawChunkyPixelLine(tailX, tailY, tipX, tipY, needleCol, 2);
 
             // Chunky 7x7 3D metallic center hub cap
-            GuiDraw.drawRect(cx - 3, cy - 3, 7, 7, 0xFF14181E);
-            GuiDraw.drawRect(cx - 2, cy - 2, 5, 5, lightDial ? 0xFFD99A2E : 0xFF9CB2C4);
+            int hub = colors == null ? (lightDial ? 0xFFD99A2E : 0xFF9CB2C4) : colors.accent;
+            GuiDraw.drawRect(cx - 3, cy - 3, 7, 7, colors == null ? 0xFF14181E : colors.outline);
+            GuiDraw.drawRect(cx - 2, cy - 2, 5, 5, hub);
             GuiDraw.drawRect(cx - 2, cy - 2, 2, 2, 0xEEFFFFFF);
 
             // Chunky glass specular highlight
@@ -389,55 +366,20 @@ public final class MiaoExotic {
             float p = anim.sample();
             float t = UiClock.seconds();
 
-            drawChunkyBezel(0, 0, w, h, skin);
-            drawCornerScrews(3, 3, w - 6, h - 6, skin);
+            Tokens colors = instrumentColors(skin);
+            drawChunkyBezel(0, 0, w, h, skin, colors);
+            drawCornerScrews(3, 3, w - 6, h - 6, skin, colors);
 
             int sx = 5;
             int sy = 5;
             int sw = w - 10;
             int sh = Math.max(22, h - 19);
-            int screenBg;
-            switch (skin.style()) {
-                case NEKO:
-                case KRAFT:
-                    screenBg = 0xFF1A140E;
-                    break;
-                case ENAMEL:
-                    screenBg = 0xFF0E1B13;
-                    break;
-                case SCIFI:
-                    screenBg = 0xFF121F2B;
-                    break;
-                case INDUSTRIAL:
-                    screenBg = 0xFF11151B;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
-            int ledCol;
-            switch (skin.style()) {
-                case NEKO:
-                    ledCol = 0xFFFFCC44;
-                    break;
-                case KRAFT:
-                    ledCol = 0xFFFFB84C;
-                    break;
-                case INDUSTRIAL:
-                    ledCol = 0xFFFFA834;
-                    break;
-                case ENAMEL:
-                    ledCol = 0xFF66F090;
-                    break;
-                case SCIFI:
-                    ledCol = 0xFFBBD8EA;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
+            int screenBg = colors == null ? classicScreen(skin, false) : readoutBg(colors);
+            int ledCol = colors == null ? classicLed(skin, false) : readoutInk(colors);
             int ghostCol = Motion.withAlpha(ledCol, 0.065f);
 
             GuiDraw.drawRect(sx, sy, sw, sh, screenBg);
-            GuiDraw.drawBorderInsideXYWH(sx, sy, sw, sh, 0xFF0A0D10);
+            GuiDraw.drawBorderInsideXYWH(sx, sy, sw, sh, colors == null ? 0xFF0A0D10 : colors.outline);
             GuiDraw.drawBorderInsideXYWH(sx + 1, sy + 1, sw - 2, sh - 2, 0x33000000);
             for (int y = sy + 2; y < sy + sh - 2; y += 3) {
                 GuiDraw.drawRect(sx + 2, y, sw - 4, 1, 0x18000000);
@@ -556,48 +498,13 @@ public final class MiaoExotic {
             int footerH = (title != null && !title.isEmpty()) ? 11 : 0;
             int vh = h - footerH - 2;
 
-            int hudBg;
-            switch (skin.style()) {
-                case NEKO:
-                case KRAFT:
-                    hudBg = 0xFF1D1710;
-                    break;
-                case ENAMEL:
-                    hudBg = 0xFF0E1C14;
-                    break;
-                case INDUSTRIAL:
-                    hudBg = 0xFF14181E;
-                    break;
-                case SCIFI:
-                    hudBg = 0xFF152330;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
-            int hudFg;
-            switch (skin.style()) {
-                case NEKO:
-                    hudFg = 0xFFF5C84C;
-                    break;
-                case KRAFT:
-                    hudFg = 0xFFE8BE68;
-                    break;
-                case INDUSTRIAL:
-                    hudFg = 0xFFF0A632;
-                    break;
-                case ENAMEL:
-                    hudFg = 0xFF6CE894;
-                    break;
-                case SCIFI:
-                    hudFg = 0xFFBBD8EA;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
+            Tokens colors = instrumentColors(skin);
+            int hudBg = colors == null ? classicScreen(skin, true) : readoutBg(colors);
+            int hudFg = colors == null ? classicLed(skin, true) : readoutInk(colors);
             int hudSoft = Motion.withAlpha(hudFg, 0.44f);
             int hudDim = Motion.withAlpha(hudFg, 0.20f);
 
-            GuiDraw.drawRect(0, 0, w, vh, 0xFF0E1218);
+            GuiDraw.drawRect(0, 0, w, vh, colors == null ? 0xFF0E1218 : colors.outline);
             GuiDraw.drawRect(2, 2, w - 4, vh - 4, hudBg);
             GuiDraw.drawBorderInsideXYWH(2, 2, w - 4, vh - 4, hudSoft);
 
@@ -778,10 +685,10 @@ public final class MiaoExotic {
             int bodyH = Math.max(22, tankH - capH * 2);
 
             // Chunky bolted flanges
-            drawChunkyBezel(tx, ty, tankW, capH, skin);
-            drawChunkyBezel(tx, ty + tankH - capH, tankW, capH, skin);
-            int boltCol = (skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT) ? 0xFFFFE69A
-                : 0xFFA2B8C8;
+            Tokens colors = instrumentColors(skin);
+            drawChunkyBezel(tx, ty, tankW, capH, skin, colors);
+            drawChunkyBezel(tx, ty + tankH - capH, tankW, capH, skin, colors);
+            int boltCol = colors == null ? (lightFace(skin, null) ? 0xFFFFE69A : 0xFFA2B8C8) : colors.accent;
             GuiDraw.drawRect(tx + 3, ty + 3, 3, 2, boltCol);
             GuiDraw.drawRect(tx + tankW - 6, ty + 3, 3, 2, boltCol);
             GuiDraw.drawRect(tx + 3, ty + tankH - capH + 3, 3, 2, boltCol);
@@ -790,8 +697,8 @@ public final class MiaoExotic {
             // Chunky 2px-bordered recessed sight-glass tube
             int tubeX = tx + 2;
             int tubeW = tankW - 4;
-            GuiDraw.drawRect(tubeX, bodyY, tubeW, bodyH, 0xFF12181F);
-            GuiDraw.drawBorderInsideXYWH(tubeX, bodyY, tubeW, bodyH, 0xFF0A0D10);
+            GuiDraw.drawRect(tubeX, bodyY, tubeW, bodyH, colors == null ? 0xFF12181F : readoutBg(colors));
+            GuiDraw.drawBorderInsideXYWH(tubeX, bodyY, tubeW, bodyH, colors == null ? 0xFF0A0D10 : colors.outline);
             GuiDraw.drawBorderInsideXYWH(tubeX + 1, bodyY + 1, tubeW - 2, bodyH - 2, 0x44000000);
 
             int innerW = Math.max(4, tubeW - 4);
@@ -935,8 +842,9 @@ public final class MiaoExotic {
             int plateSz = Math.min(88, Math.min(w - 2, h - 14)) & ~1;
             int px = (w - plateSz) / 2;
             int py = Math.max(1, (h - 12 - plateSz) / 2);
-            drawChunkyBezel(px, py, plateSz, plateSz, skin);
-            drawCornerScrews(px + 3, py + 3, plateSz - 6, plateSz - 6, skin);
+            Tokens colors = instrumentColors(skin);
+            drawChunkyBezel(px, py, plateSz, plateSz, skin, colors);
+            drawCornerScrews(px + 3, py + 3, plateSz - 6, plateSz - 6, skin, colors);
 
             int cx = px + plateSz / 2;
             int cy = py + plateSz / 2 - 2;
@@ -957,13 +865,19 @@ public final class MiaoExotic {
             }
 
             // Chunky 2px-quantized pixel-circle knurled metallic dial knob!
-            boolean lightSkin = skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT;
-            int rimHi = lightSkin ? 0xFFFFE594 : 0xFF9EB4C6;
-            int rimLo = lightSkin ? 0xFF6A4012 : 0xFF222C36;
-            int capCol = (isHovering() || dragging) ? (lightSkin ? 0xFFF2BC44 : 0xFF4D667C)
-                : (lightSkin ? 0xFFD99E2C : 0xFF3A4E60);
+            boolean lightSkin = lightFace(skin, colors);
+            int rimHi = colors == null ? (lightSkin ? 0xFFFFE594 : 0xFF9EB4C6) : colors.bevelLight;
+            int rimLo = colors == null ? (lightSkin ? 0xFF6A4012 : 0xFF222C36) : colors.bevelDark;
+            boolean engaged = isHovering() || dragging;
+            int capCol;
+            if (colors == null) {
+                capCol = engaged ? (lightSkin ? 0xFFF2BC44 : 0xFF4D667C) : (lightSkin ? 0xFFD99E2C : 0xFF3A4E60);
+            } else {
+                capCol = lightSkin ? colors.insetBg : colors.bevelDark;
+                if (engaged) capCol = Motion.lerpColor(capCol, colors.accent, 0.20f);
+            }
             drawChunkyPixelDisc(cx + 2, cy + 2, knobR + 2, 0x55000000, 2);
-            drawChunkyPixelDisc(cx, cy, knobR + 2, 0xFF0E1116, 2);
+            drawChunkyPixelDisc(cx, cy, knobR + 2, colors == null ? 0xFF0E1116 : colors.outline, 2);
             drawChunkyBeveledRing(cx, cy, knobR, knobR - 4, rimHi, rimLo, 2);
             drawChunkyPixelDisc(cx, cy, knobR - 4, capCol, 2);
 
@@ -979,23 +893,23 @@ public final class MiaoExotic {
             double pRad = Math.toRadians(135.0 + 270.0 * v);
             int nx = cx + (int) Math.round(Math.cos(pRad) * (knobR - 3));
             int ny = cy + (int) Math.round(Math.sin(pRad) * (knobR - 3));
-            drawChunkyPixelLine(cx, cy, nx, ny, 0xFF14181E, 3);
-            drawChunkyPixelLine(cx, cy, nx, ny, pal.progressHighlight(), 2);
+            drawChunkyPixelLine(cx, cy, nx, ny, colors == null ? 0xFF14181E : colors.outline, 3);
+            drawChunkyPixelLine(cx, cy, nx, ny, colors == null ? pal.progressHighlight() : colors.textPrimary, 2);
             GuiDraw.drawRect(cx - 2, cy - 2, 4, 4, rimHi);
 
             // Recessed bold-framed digital readout box at bottom
             int readW = Math.min(plateSz - 12, 38);
             int readX = cx - readW / 2;
             int readY = py + plateSz - 12;
-            GuiDraw.drawRect(readX, readY, readW, 9, 0xFF0E1318);
-            GuiDraw.drawBorderInsideXYWH(readX, readY, readW, 9, 0xFF4C5B6B);
+            GuiDraw.drawRect(readX, readY, readW, 9, colors == null ? 0xFF0E1318 : readoutBg(colors));
+            GuiDraw.drawBorderInsideXYWH(readX, readY, readW, 9, colors == null ? 0xFF4C5B6B : colors.bevelLight);
             UiBehaviors.drawFittedSingleLine(
                 Math.round(v * 100) + "%",
                 readX + 1,
                 readY,
                 readW - 2,
                 9,
-                pal.progressHighlight(),
+                colors == null ? pal.progressHighlight() : readoutInk(colors),
                 false,
                 Alignment.Center);
 
@@ -1053,17 +967,25 @@ public final class MiaoExotic {
             int count = steps.size();
             int each = w / count;
             int nodeY = 8;
+            Tokens colors = instrumentColors(skin);
+            int pending = colors == null ? 0x5512161E : Motion.withAlpha(colors.textMuted, 0.76f);
+            int completed = colors == null ? pal.progressA() : colors.statusOnline;
+            int mark = colors == null ? 0xFFFFFFFF : colors.chartBg;
+            int idleFill = colors == null ? 0xFF282E38 : Motion.lerpColor(colors.surfaceBg, colors.textMuted, 0.10f);
+            int frame = colors == null ? pal.scrollBorder() : colors.textMuted;
+            int focus = colors == null ? pal.progressHighlight() : colors.textPrimary;
+            int offset = current == 0 ? 0 : (int) Math.floor(UiClock.seconds() * 14f);
 
             for (int i = 0; i < count - 1; i++) {
                 int x1 = i * each + each / 2 + 5;
                 int x2 = (i + 1) * each + each / 2 - 5;
                 if (x2 > x1) {
                     boolean done = i < current;
-                    GuiDraw.drawRect(x1, nodeY - 1, x2 - x1, 3, done ? pal.progressA() : 0x5512161E);
+                    int thickness = done || colors == null ? 3 : 2;
+                    GuiDraw.drawRect(x1, nodeY - 1, x2 - x1, thickness, done ? completed : pending);
                     if (done) {
-                        int spark = x1
-                            + Math.floorMod((int) Math.floor(UiClock.seconds() * 14f), Math.max(1, x2 - x1 - 3));
-                        GuiDraw.drawRect(spark, nodeY - 1, 3, 3, pal.progressHighlight());
+                        int spark = x1 + Math.floorMod(offset, Math.max(1, x2 - x1 - 3));
+                        GuiDraw.drawRect(spark, nodeY - 1, 3, 3, colors == null ? pal.progressHighlight() : mark);
                     }
                 }
             }
@@ -1072,8 +994,8 @@ public final class MiaoExotic {
                 int cx = i * each + each / 2;
                 boolean done = i < current;
                 boolean active = i == current;
-                int fill = active ? pal.textAccent() : (done ? pal.statusOnline() : 0xFF282E38);
-                int rim = active ? pal.progressHighlight() : pal.scrollBorder();
+                int fill = active ? pal.textAccent() : (done ? pal.statusOnline() : idleFill);
+                int rim = active ? focus : (done && colors != null ? completed : frame);
                 GuiDraw.drawRect(cx - 5, nodeY - 5, 10, 10, rim);
                 GuiDraw.drawRect(cx - 4, nodeY - 4, 8, 8, fill);
                 if (done) {
@@ -1084,10 +1006,10 @@ public final class MiaoExotic {
                         cx - 4,
                         nodeY - 4,
                         8,
-                        0xFFFFFFFF,
+                        mark,
                         widgetThemeEntry.getTheme());
                 } else if (active) {
-                    GuiDraw.drawRect(cx - 2, nodeY - 2, 4, 4, 0xFFFFFFFF);
+                    GuiDraw.drawRect(cx - 2, nodeY - 2, 4, 4, mark);
                 }
                 UiBehaviors.drawFittedSingleLine(
                     steps.get(i),
@@ -1290,67 +1212,113 @@ public final class MiaoExotic {
     // =========================================================================
     // Shared Chunky 2px-Quantized Pixel-Art Instrument Primitives
     // =========================================================================
-    private static void drawChunkyBezel(int x, int y, int w, int h, UiSkin skin) {
-        int outer = 0xFF14181E;
+    /** V7 keeps its original per-instrument paints. V8 resolves the active skin once per draw. */
+    private static Tokens instrumentColors(UiSkin skin) {
+        return skin.isV8() ? V7ModuleSkinAssets.forSkin(skin) : null;
+    }
+
+    private static boolean lightFace(UiSkin skin, Tokens colors) {
+        if (colors != null) return colors.light;
+        return skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT;
+    }
+
+    private static int readoutBg(Tokens colors) {
+        return colors.light ? (colors.badgeBg | 0xFF000000) : colors.insetBg;
+    }
+
+    private static int readoutInk(Tokens colors) {
+        return colors.light ? colors.badgeText : colors.accent;
+    }
+
+    private static int classicDial(UiSkin skin, boolean round) {
+        switch (skin.style()) {
+            case NEKO:
+                return round ? 0xFFFFF5D4 : 0xFFFFF5D2;
+            case KRAFT:
+                return 0xFFF0DFB6;
+            case INDUSTRIAL:
+                return round ? 0xFF161B21 : 0xFF171C22;
+            case ENAMEL:
+                return round ? 0xFF132018 : 0xFF142119;
+            case SCIFI:
+                return 0xFF15222E;
+            default:
+                throw new AssertionError();
+        }
+    }
+
+    private static int classicScreen(UiSkin skin, boolean hud) {
+        switch (skin.style()) {
+            case NEKO:
+            case KRAFT:
+                return hud ? 0xFF1D1710 : 0xFF1A140E;
+            case INDUSTRIAL:
+                return hud ? 0xFF14181E : 0xFF11151B;
+            case ENAMEL:
+                return hud ? 0xFF0E1C14 : 0xFF0E1B13;
+            case SCIFI:
+                return hud ? 0xFF152330 : 0xFF121F2B;
+            default:
+                throw new AssertionError();
+        }
+    }
+
+    private static int classicLed(UiSkin skin, boolean hud) {
+        switch (skin.style()) {
+            case NEKO:
+                return hud ? 0xFFF5C84C : 0xFFFFCC44;
+            case KRAFT:
+                return hud ? 0xFFE8BE68 : 0xFFFFB84C;
+            case INDUSTRIAL:
+                return hud ? 0xFFF0A632 : 0xFFFFA834;
+            case ENAMEL:
+                return hud ? 0xFF6CE894 : 0xFF66F090;
+            case SCIFI:
+                return 0xFFBBD8EA;
+            default:
+                throw new AssertionError();
+        }
+    }
+
+    private static void drawChunkyBezel(int x, int y, int w, int h, UiSkin skin, Tokens colors) {
+        int outer = colors == null ? 0xFF14181E : colors.outline;
         int body;
-        switch (skin.style()) {
-            case NEKO:
-                body = 0xFFDCA236;
-                break;
-            case KRAFT:
-                body = 0xFF9C7644;
-                break;
-            case INDUSTRIAL:
-                body = 0xFF3E4550;
-                break;
-            case ENAMEL:
-                body = 0xFF3E5046;
-                break;
-            case SCIFI:
-                body = 0xFF2D4256;
-                break;
-            default:
-                throw new AssertionError();
-        }
         int hi;
-        switch (skin.style()) {
-            case NEKO:
-                hi = 0xFFFFE594;
-                break;
-            case KRAFT:
-                hi = 0xFFC7A16B;
-                break;
-            case INDUSTRIAL:
-                hi = 0xFF6B7482;
-                break;
-            case ENAMEL:
-                hi = 0xFF6E8477;
-                break;
-            case SCIFI:
-                hi = 0xFF8FB4CC;
-                break;
-            default:
-                throw new AssertionError();
-        }
         int lo;
-        switch (skin.style()) {
-            case NEKO:
-                lo = 0xFF8C5614;
-                break;
-            case KRAFT:
-                lo = 0xFF563A1C;
-                break;
-            case INDUSTRIAL:
-                lo = 0xFF20252C;
-                break;
-            case ENAMEL:
-                lo = 0xFF202C25;
-                break;
-            case SCIFI:
-                lo = 0xFF192836;
-                break;
-            default:
-                throw new AssertionError();
+        if (colors != null) {
+            body = colors.surfaceBg;
+            hi = colors.bevelLight;
+            lo = colors.bevelDark;
+        } else {
+            switch (skin.style()) {
+                case NEKO:
+                    body = 0xFFDCA236;
+                    hi = 0xFFFFE594;
+                    lo = 0xFF8C5614;
+                    break;
+                case KRAFT:
+                    body = 0xFF9C7644;
+                    hi = 0xFFC7A16B;
+                    lo = 0xFF563A1C;
+                    break;
+                case INDUSTRIAL:
+                    body = 0xFF3E4550;
+                    hi = 0xFF6B7482;
+                    lo = 0xFF20252C;
+                    break;
+                case ENAMEL:
+                    body = 0xFF3E5046;
+                    hi = 0xFF6E8477;
+                    lo = 0xFF202C25;
+                    break;
+                case SCIFI:
+                    body = 0xFF2D4256;
+                    hi = 0xFF8FB4CC;
+                    lo = 0xFF192836;
+                    break;
+                default:
+                    throw new AssertionError();
+            }
         }
         // Bold 2px outer frame + bold 2px beveled inner frame
         GuiDraw.drawRect(x, y, w, h, outer);
@@ -1361,14 +1329,14 @@ public final class MiaoExotic {
         GuiDraw.drawRect(x + w - 3, y + 1, 2, h - 2, lo);
     }
 
-    private static void drawCornerScrews(int x, int y, int w, int h, UiSkin skin) {
-        int col = (skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT) ? 0xFF5A3410
-            : 0xFF182028;
-        int glint = 0x99FFFFFF;
-        int[][] pts = { { x, y }, { x + w - 3, y }, { x, y + h - 3 }, { x + w - 3, y + h - 3 } };
-        for (int[] pt : pts) {
-            GuiDraw.drawRect(pt[0], pt[1], 3, 3, col);
-            GuiDraw.drawRect(pt[0], pt[1], 1, 1, glint);
+    private static void drawCornerScrews(int x, int y, int w, int h, UiSkin skin, Tokens colors) {
+        int col = colors == null ? (lightFace(skin, null) ? 0xFF5A3410 : 0xFF182028) : colors.outline;
+        int glint = colors == null ? 0x99FFFFFF : colors.bevelLight;
+        for (int i = 0; i < 4; i++) {
+            int sx = (i & 1) == 0 ? x : x + w - 3;
+            int sy = i < 2 ? y : y + h - 3;
+            GuiDraw.drawRect(sx, sy, 3, 3, col);
+            GuiDraw.drawRect(sx, sy, 1, 1, glint);
         }
     }
 

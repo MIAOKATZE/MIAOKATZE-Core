@@ -1469,8 +1469,16 @@ public final class PixelDigitRenderer {
         GL11.glPopMatrix();
     }
 
+    /** Night instruments keep the Neko housing geometry and use the current skin's indigo and gold. */
+    static V7ModuleSkinAssets.Tokens nightNeko(UiSkin.Context skin) {
+        UiSkin current = skin == null ? null : skin.skin();
+        if (current == null || current.style() != UiSkin.SkinStyle.NEKO) return null;
+        V7ModuleSkinAssets.Tokens colors = V7ModuleSkinAssets.forSkin(current);
+        return colors.light ? null : colors;
+    }
+
     /**
-     * Draws a crunchy 5-skin Minecraft-pixel hardware casing around a recessed instrument chamber
+     * Draws a Minecraft-pixel hardware casing around a recessed instrument chamber
      * with stepped corners, 2px metallic/wood bevels, textured pixel dither rim, and corner bolts.
      */
     public static void drawHardwareBezel(int x, int y, int w, int h, UiSkin.Context skin, int screenBg,
@@ -1498,6 +1506,12 @@ public final class PixelDigitRenderer {
             bevelLo = 0xFF0A1622;
             screwHi = 0xFFB8EEFF;
             screwLo = 0xFF0C1E2E;
+        } else if (nightNeko(skin) != null) {
+            casingFill = tk.surfaceBg;
+            bevelHi = tk.bevelLight;
+            bevelLo = tk.bevelDark;
+            screwHi = tk.accentBright;
+            screwLo = tk.outline;
         } else if ("neko".equals(id)) {
             casingFill = 0xFF6B411A;
             bevelHi = 0xFFF0B44E;

@@ -15,7 +15,7 @@ import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widget.Widget;
 import com.miaokatze.miaoui.skin.UiSkin;
 
-/** Five-skin phosphor CRT with a compact readout and a full telemetry screen. */
+/** Themed phosphor CRT with a compact readout and a full telemetry screen. */
 public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Interactable {
 
     private static final float REFRESH_SWEEP_MS = 240f;
@@ -183,9 +183,11 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
             : V8MotionClock.clamp01(V8MotionClock.elapsedScaledMs(refreshAtMs) / REFRESH_SWEEP_MS);
 
         String skinId = V7ModuleSkinAssets.normalizeSkinId(skin);
+        V7ModuleSkinAssets.Tokens night = PixelDigitRenderer.nightNeko(skin);
         int defaultPhosphor = "scifi".equals(skinId) ? 0xFF7BE3FF
             : ("industrial".equals(skinId) ? 0xFF56F09B
                 : ("neko".equals(skinId) ? 0xFFFFD066 : ("kraft".equals(skinId) ? 0xFFEBC16E : 0xFF6EF0B8)));
+        if (night != null) defaultPhosphor = night.accent;
         int phosphor = phosphorColorSupplier != null ? phosphorColorSupplier.getAsInt() : defaultPhosphor;
         if (!readoutOnly && mode == MfdMode.ALERT) {
             phosphor = 0xFFFF5A4E;
@@ -194,6 +196,7 @@ public final class PixelMfdScreen extends Widget<PixelMfdScreen> implements Inte
         int screenBg = "scifi".equals(skinId) ? 0xFF07111A
             : ("industrial".equals(skinId) ? 0xFF07110D
                 : ("neko".equals(skinId) ? 0xFF140E08 : ("kraft".equals(skinId) ? 0xFF14100A : 0xFF07130E)));
+        if (night != null) screenBg = night.insetBg;
 
         PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, screenBg, phosphor, false);
 

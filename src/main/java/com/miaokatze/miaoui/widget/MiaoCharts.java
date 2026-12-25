@@ -28,6 +28,9 @@ import com.miaokatze.miaoui.core.UiClock;
 import com.miaokatze.miaoui.fx.UiShaders;
 import com.miaokatze.miaoui.skin.UiSkin;
 
+import codegt.mui2.v7.modules.V7ModuleSkinAssets;
+import codegt.mui2.v7.modules.V7ModuleSkinAssets.Tokens;
+
 /**
  * V5 Pure Mathematical Charts & Data Widgets inspired directly by MIAOKATZE-Core's NativeChartComponent:
  * 1. MiaoFunctionChart - Pure multi-series mathematical function plotter (y = f(x)) with explicit X/Y ticks,
@@ -154,29 +157,11 @@ public final class MiaoCharts {
                 updateProbeFromMouse(context.getMouseX());
             }
 
-            boolean isLight = skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT;
-            int bg;
-            switch (skin.style()) {
-                case NEKO:
-                    bg = 0xFFFFF8DC;
-                    break;
-                case INDUSTRIAL:
-                    bg = 0xFF14181F;
-                    break;
-                case KRAFT:
-                    bg = 0xFFECDBB8;
-                    break;
-                case ENAMEL:
-                    bg = 0xFF122018;
-                    break;
-                case SCIFI:
-                    bg = 0xFF15222E;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
-            int gridCol = isLight ? 0x55986E34 : 0x456B8FA8;
-            int axisCol = isLight ? 0xFF5A3412 : 0xFF9CBCD2;
+            Tokens colors = V7ModuleSkinAssets.forSkin(skin);
+            boolean isLight = colors.light;
+            int bg = colors.chartBg;
+            int gridCol = colors.gridLine;
+            int axisCol = colors.axisLine;
 
             GuiDraw.drawRect(0, 0, w, h, bg);
             // Chunky 2px pixel outer frame
@@ -371,8 +356,8 @@ public final class MiaoCharts {
                     Alignment.Center);
             }
 
-            int lowCol = (skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT) ? 0xFFD9BC82
-                : 0xFF1A2838;
+            Tokens colors = V7ModuleSkinAssets.forSkin(skin);
+            int lowCol = colors.light ? colors.insetBg : colors.surfaceBg;
             int highCol = pal.progressA();
             int mx = context.getMouseX() - getArea().x;
             int my = context.getMouseY() - getArea().y;
@@ -624,26 +609,8 @@ public final class MiaoCharts {
             int tableW = Math.max(100, w - 6);
             int[] cw = colWidths(tableW);
 
-            int headBg;
-            switch (skin.style()) {
-                case NEKO:
-                    headBg = 0xCCE8B944;
-                    break;
-                case INDUSTRIAL:
-                    headBg = 0xFF282E37;
-                    break;
-                case KRAFT:
-                    headBg = 0xFFB8925C;
-                    break;
-                case ENAMEL:
-                    headBg = 0xFF28382F;
-                    break;
-                case SCIFI:
-                    headBg = 0xFF1A344E;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
+            Tokens colors = V7ModuleSkinAssets.forSkin(skin);
+            int headBg = Motion.lerpColor(colors.surfaceBg, colors.accentBright, colors.light ? .32f : .09f);
             GuiDraw.drawRect(2, 2, w - 4, headerH - 1, headBg);
             GuiDraw.drawRect(2, headerH + 1, w - 4, 1, pal.divider());
 
@@ -796,7 +763,7 @@ public final class MiaoCharts {
             int cy = h / 2;
             int maxR = Math.max(12, Math.min(w / 2 - 20, h / 2 - 13));
 
-            boolean lightBg = skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT;
+            boolean lightBg = V7ModuleSkinAssets.forSkin(skin).light;
             int webOuter = lightBg ? 0x996B461C : 0x779EC0D8;
             int webInner = lightBg ? 0x557C5626 : 0x4580A4BE;
             int fillCol = Motion.withAlpha(pal.progressA(), lightBg ? 0.44f : 0.36f);
@@ -1016,27 +983,8 @@ public final class MiaoCharts {
             int h = getArea().height;
             if (w < 60 || h < 42) return;
 
-            boolean isLight = skin.style() == UiSkin.SkinStyle.NEKO || skin.style() == UiSkin.SkinStyle.KRAFT;
-            int bg;
-            switch (skin.style()) {
-                case NEKO:
-                    bg = 0xFFFFF8DC;
-                    break;
-                case INDUSTRIAL:
-                    bg = 0xFF14181F;
-                    break;
-                case KRAFT:
-                    bg = 0xFFECDBB8;
-                    break;
-                case ENAMEL:
-                    bg = 0xFF122018;
-                    break;
-                case SCIFI:
-                    bg = 0xFF15222E;
-                    break;
-                default:
-                    throw new AssertionError();
-            }
+            Tokens colors = V7ModuleSkinAssets.forSkin(skin);
+            int bg = colors.chartBg;
             GuiDraw.drawRect(0, 0, w, h, bg);
             GuiDraw.drawBorderInsideXYWH(0, 0, w, h, 0xFF14181E);
             GuiDraw.drawBorderInsideXYWH(1, 1, w - 2, h - 2, dragging ? pal.textAccent() : pal.scrollBorder());
@@ -1080,8 +1028,8 @@ public final class MiaoCharts {
             int plotH = bottom - top;
 
             // Grid & 2px principal axes
-            int gridCol = isLight ? 0x55986E34 : 0x456B8FA8;
-            int axisCol = isLight ? 0xFF5A3412 : 0xFF9CBCD2;
+            int gridCol = colors.gridLine;
+            int axisCol = colors.axisLine;
             for (int i = 0; i <= 2; i++) {
                 int yy = bottom - (plotH * i) / 2;
                 for (int gx = left; gx < right; gx += 4) GuiDraw.drawRect(gx, yy, 2, 1, gridCol);
@@ -1090,8 +1038,7 @@ public final class MiaoCharts {
             GuiDraw.drawRect(left, bottom, plotW + 2, 2, axisCol);
 
             // Chunky 2px time-series line transformed by zoom & panX!
-            int lineCol = dataState == DataState.STALE ? (isLight ? 0xFF987A50 : 0xFF7A8C9C)
-                : (isLight ? 0xFFB84E06 : pal.progressA());
+            int lineCol = dataState == DataState.STALE ? colors.textMuted : colors.seriesPrimary;
             int prevX = -1, prevY = -1;
             int mx = context.getMouseX();
             int bestIdx = Math.min(n - 1, Math.max(0, n * 2 / 3));

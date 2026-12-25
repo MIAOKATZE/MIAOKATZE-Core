@@ -85,7 +85,8 @@ public final class ConsequenceTelemetryBar extends Widget<ConsequenceTelemetryBa
         Tone tone = toneSupplier.get();
         if (tone == null) tone = Tone.NORMAL;
 
-        int accent = resolveToneAccent(tone, tk);
+        int caption = resolveToneCaption(tone, tk);
+        int accent = tone == Tone.FALLBACK ? tk.accentBright : caption;
         int bg = tone == Tone.INVALID || tone == Tone.DANGER ? (tk.light ? 0xFFFBE6E2 : 0xFF28161A)
             : (tone == Tone.FALLBACK || tone == Tone.DRAFT_CHANGE ? (tk.light ? 0xFFFFF2D4 : 0xFF231F16) : tk.chartBg);
 
@@ -123,7 +124,7 @@ public final class ConsequenceTelemetryBar extends Widget<ConsequenceTelemetryBa
                 2,
                 Math.max(20, w - 14),
                 rowH,
-                accent,
+                caption,
                 !tk.light,
                 Alignment.CenterLeft);
             UiBehaviors.drawFittedSingleLine(
@@ -137,7 +138,7 @@ public final class ConsequenceTelemetryBar extends Widget<ConsequenceTelemetryBa
                 Alignment.CenterLeft);
         } else {
             int leftW = consequence.isEmpty() ? (w - 14) : Math.max(70, (w - 18) * 44 / 100);
-            UiBehaviors.drawFittedSingleLine(primary, 8, 1, leftW, h - 2, accent, !tk.light, Alignment.CenterLeft);
+            UiBehaviors.drawFittedSingleLine(primary, 8, 1, leftW, h - 2, caption, !tk.light, Alignment.CenterLeft);
             if (!consequence.isEmpty()) {
                 int divX = 8 + leftW + 2;
                 GuiDraw.drawRect(divX, 3, 1, Math.max(4, h - 6), tk.divider);
@@ -156,9 +157,9 @@ public final class ConsequenceTelemetryBar extends Widget<ConsequenceTelemetryBa
         }
     }
 
-    private static int resolveToneAccent(Tone tone, V7ModuleSkinAssets.Tokens tk) {
+    private static int resolveToneCaption(Tone tone, V7ModuleSkinAssets.Tokens tk) {
         if (tone == Tone.INVALID || tone == Tone.DANGER) return tk.statusError;
-        if (tone == Tone.FALLBACK) return tk.accentBright;
+        if (tone == Tone.FALLBACK) return tk.accent;
         if (tone == Tone.DRAFT_CHANGE) return tk.statusWarn;
         return tk.statusOnline;
     }

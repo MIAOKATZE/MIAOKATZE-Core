@@ -38,11 +38,13 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
     private Supplier<String> captionSupplier = () -> "";
     private int filamentColor = 0xFFFF6812;
     private V10TubeHousing housing;
+    private UiSkin housingSkin;
     private char fieldLabel;
 
     /** Opt into the V10 cabinet for this skin. Archived V9 galleries keep their original rack. */
     public NixieTubeDisplay themedHousing() {
         housing = V10TubeHousing.forSkin(skin);
+        housingSkin = skin == null ? null : skin.skin();
         return this;
     }
 
@@ -131,9 +133,10 @@ public final class NixieTubeDisplay extends Widget<NixieTubeDisplay> {
         int w = getArea().width;
         int h = getArea().height;
         if (w < 1 || h < 1) return;
+        if (housing != null && skin != null && housingSkin != skin.skin()) themedHousing();
         boolean mini = w >= 24 && h >= 14 && (h <= 34 || w < 72);
         if (housing != null && housing != V10TubeHousing.INDUSTRIAL && w >= 12 && h >= 12) {
-            housing.drawPanel(w, h);
+            housing.drawPanel(w, h, skin);
         } else if (w >= 12 && h >= 12) {
             PixelDigitRenderer.drawHardwareBezel(0, 0, w, h, skin, RECESS, filamentColor, false);
         } else {

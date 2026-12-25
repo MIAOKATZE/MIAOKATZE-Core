@@ -1,11 +1,13 @@
 miaoui.app.title=MIAOKATZE Universal MUI2 Template Showcase
-miaoui.app.subtitle=5 Skins · GLSL 1.20 FX · Fullscreen & Compact Shells
+miaoui.app.subtitle=6 Skins · GLSL 1.20 FX · Fullscreen & Compact Shells
 miaoui.skin.neko=Neko
+miaoui.skin.nekonight=Neko Night
 miaoui.skin.industrial=Steel
 miaoui.skin.kraft=Kraft
 miaoui.skin.enamel=Enamel
 miaoui.skin.scifi=SciFi
 miaoui.skin.neko.tag=Warm Gold · Cat Ears & Paw
+miaoui.skin.nekonight.tag=Moonlit Indigo · Golden Stars
 miaoui.skin.industrial.tag=Riveted Steel · Slow Beacon
 miaoui.skin.kraft.tag=Stitched Kraft · Walnut Tags
 miaoui.skin.enamel.tag=Dark Enamel · Phosphor Dial

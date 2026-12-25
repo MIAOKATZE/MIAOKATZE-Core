@@ -27,6 +27,25 @@ In a full CodeGT workspace, add `--with-mod-lint` to the contract verifier comma
 - **Pinned build**: pass both `-PmiaokatzeCoreDevJar=<dev.jar>` and `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>` to the downstream build. Both JARs must come from the same commit. Explicit paths take priority.
 - **Custom repository**: pass `-PmiaokatzeCoreRepository=<Maven directory or URL>` with `-PmiaokatzeCoreVersion=<version>` to bypass the sibling directory. If no explicit path, custom repository or matching local JAR is available, resolution falls back to `mavenLocal()`.
 
+## MiaoUI V8 themes and world time
+
+V8 offers Neko, Neko Night, Steel, Kraft, Enamel and SciFi. Use `V8Skins.of(BuiltinSkins.KRAFT)` for a fixed theme. To follow world time, give each client main panel its own `UiSkin.Context`. Each day `V8Skins.nekoAt(worldTime)` selects Neko at tick 0 and Neko Night at tick 12000. This example goes inside a `ModularPanel` subclass.
+
+```java
+private static UiSkin worldSkin() {
+    World world = Minecraft.getMinecraft().theWorld;
+    return V8Skins.nekoAt(world == null ? 0L : world.getWorldTime());
+}
+private final UiSkin.Context skin = new UiSkin.Context(worldSkin());
+private MiaoPageStyle style = new MiaoPageStyle(skin);
+{ skin.onChange(next -> style = new MiaoPageStyle(skin)); }
+@Override public void onOpen(ModularScreen screen) { skin.setSkin(worldSkin()); skin.attachScreen(screen); super.onOpen(screen); }
+@Override public void onUpdate() { super.onUpdate(); skin.setSkin(worldSkin()); }
+@Override public void onClose() { skin.attachScreen(null); super.onClose(); }
+```
+
+After initialization, rebuild `MiaoPageStyle` only when the theme changes. `MiaoSlots.itemSlot` adds contrast behind the native count on light themes, including during splits and drags. `MiaoSlots.skinItemSlot` styles existing slots in place. Native slots and the container handle input and permissions. In a standard 18 × 18 slot, the empty icon callback receives the 16 × 16 area inside the one-pixel rim. Batch solid geometry with `PixelFrame.pixels`. Draw text, textures and other widgets outside the batch.
+
 ## MiaoGun standard firearms
 
 From Core 1.0.24, call `MiaoGun.builder("range").standard("carbine").register()` once in your mod's `preInit` on both sides. See the [standalone R7 example](../examples/miaogun/README.md) and [complete script](../examples/miaogun/src/main/resources/assets/range/firearms/carbine.json). The server reads parameters only. The client loads the OBJ and optional PNG. Item sprites and sounds default to vanilla assets.

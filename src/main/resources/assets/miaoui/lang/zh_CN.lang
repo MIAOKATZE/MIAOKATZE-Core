@@ -1,11 +1,13 @@
 miaoui.app.title=MIAOKATZE 通用 MUI2 模板展厅
-miaoui.app.subtitle=同构五皮肤 · GLSL 1.20 动效 · 全屏与非全屏双骨架
+miaoui.app.subtitle=六套主题 · GLSL 1.20 动效 · 全屏与非全屏双骨架
 miaoui.skin.neko=金猫
+miaoui.skin.nekonight=夜猫
 miaoui.skin.industrial=工业
 miaoui.skin.kraft=牛皮
 miaoui.skin.enamel=搪瓷
 miaoui.skin.scifi=科幻
 miaoui.skin.neko.tag=暖金软垫 · 猫耳与肉垫
+miaoui.skin.nekonight.tag=靛蓝夜色 · 暖金星光
 miaoui.skin.industrial.tag=铆钉钢板 · 慢闪警示灯
 miaoui.skin.kraft.tag=缝线手账 · 胡桃木扣
 miaoui.skin.enamel.tag=暗绿搪瓷 · 荧光仪盘

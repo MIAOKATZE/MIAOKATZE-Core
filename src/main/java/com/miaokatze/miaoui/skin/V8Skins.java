@@ -17,31 +17,40 @@ import codegt.mui2.v7.modules.V8ControlSurfaces.Surface;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Opt-in variants of the five built-in MiaoUI skins. */
+/** Opt-in V8 appearances and the matching Neko daylight pair. */
 public final class V8Skins {
 
     static final String THEME_PREFIX = "miaoui:v8_";
 
-    private static final Map<String, UiSkin> SKINS = createSkins();
+    // Building a native V8 skin does not require the rest of the built-in registry to be ready.
+    private static final class Registered {
+
+        static final Map<String, UiSkin> SKINS = createSkins();
+    }
 
     private V8Skins() {}
 
     /** Returns the V8 appearance for a built-in skin, preserving its asset ID. */
     public static UiSkin of(UiSkin base) {
         Objects.requireNonNull(base, "base");
-        UiSkin skin = SKINS.get(base.id());
+        UiSkin skin = Registered.SKINS.get(base.id());
         if (skin == null) throw new IllegalArgumentException("Unknown built-in MiaoUI skin " + base.id());
         return skin;
     }
 
+    /** Uses the world's day clock, including sleep, frozen time, and command-driven time changes. */
+    public static UiSkin nekoAt(long worldTime) {
+        return Math.floorMod(worldTime, 24000L) < 12000L ? of(BuiltinSkins.NEKO) : BuiltinSkins.NEKO_NIGHT;
+    }
+
     /** Resolves a window's active native MUI2 theme to its V8 appearance. */
     public static UiSkin fromTheme(String themeId) {
-        return themeId.startsWith(THEME_PREFIX) ? SKINS.get(themeId.substring(THEME_PREFIX.length())) : null;
+        return themeId.startsWith(THEME_PREFIX) ? Registered.SKINS.get(themeId.substring(THEME_PREFIX.length())) : null;
     }
 
     @SideOnly(Side.CLIENT)
     static void registerAll() {
-        for (UiSkin skin : SKINS.values()) skin.registerMuiTheme();
+        for (UiSkin skin : Registered.SKINS.values()) skin.registerMuiTheme();
     }
 
     private static Map<String, UiSkin> createSkins() {
@@ -50,10 +59,11 @@ public final class V8Skins {
             BuiltinSkins.ENAMEL, BuiltinSkins.KRAFT }) {
             skins.put(base.id(), create(base));
         }
+        skins.put(BuiltinSkins.NEKO_NIGHT.id(), BuiltinSkins.NEKO_NIGHT);
         return Collections.unmodifiableMap(skins);
     }
 
-    private static UiSkin create(UiSkin base) {
+    static UiSkin create(UiSkin base) {
         UiSkin.Context context = new UiSkin.Context(base);
         UITexture panel = texture(context, Surface.PANEL_BODY);
         UITexture frame = texture(context, Surface.PANEL_FRAME);
@@ -112,13 +122,13 @@ public final class V8Skins {
     }
 
     private static UiSkin.UiPalette colors(UiSkin.UiPalette base, UiSkin.Context context) {
-        V7ModuleSkinAssets.Tokens tokens = V7ModuleSkinAssets.tokens(context);
+        V7ModuleSkinAssets.Tokens tokens = V7ModuleSkinAssets.v8Tokens(context);
         return new UiSkin.UiPalette(
             base.textTitle(),
             base.textBody(),
             base.textLabel(),
-            base.textMuted(),
-            base.textAccent(),
+            tokens.textMuted,
+            tokens.accent,
             tokens.textPrimary,
             base.textOnPrimary(),
             tokens.textDisabled,
@@ -131,10 +141,10 @@ public final class V8Skins {
             base.rowHover(),
             base.rowSelected(),
             base.rowBorder(),
-            base.statusOnline(),
-            base.statusWarn(),
-            base.statusError(),
-            base.statusInfo(),
+            tokens.statusOnline,
+            tokens.statusWarn,
+            tokens.statusError,
+            tokens.statusInfo,
             base.progressA(),
             base.progressB(),
             base.progressHighlight(),

@@ -108,7 +108,7 @@ public final class RuntimeDiagramLegend extends Widget<RuntimeDiagramLegend> {
                     y,
                     w - split - 5,
                     9,
-                    tk.accentBright,
+                    tk.accent,
                     !tk.light,
                     Alignment.CenterRight);
             }

@@ -90,7 +90,12 @@ public final class SmartFilterBar extends Widget<SmartFilterBar> implements Inte
         if (w < 60 || h < 18) return;
 
         V7ModuleSkinAssets.Tokens tk = V7ModuleSkinAssets.tokens(skin);
-        V7ModuleSkinAssets.drawChunkyFrame(0, 0, w, h, tk.outline, tk.bevelDark, tk.insetBg);
+        boolean v8 = V8ControlSurfaces.isMounted(skin);
+        if (v8) {
+            DomainIconButton.drawV8Plate(0, 0, w, h, tk.outline, tk.insetBg, tk.bevelLight, tk.bevelDark);
+        } else {
+            V7ModuleSkinAssets.drawChunkyFrame(0, 0, w, h, tk.outline, tk.bevelDark, tk.insetBg);
+        }
 
         String counter = counterBadgeSupplier.get();
         boolean hasCounter = counter != null && !counter.isEmpty();
@@ -126,7 +131,12 @@ public final class SmartFilterBar extends Widget<SmartFilterBar> implements Inte
                 : PixelDigitRenderer.darken(tk.surfaceBg, 0.60f);
             int fg = on ? (tk.light ? 0xFFFFF8E8 : 0xFFFFFFFF) : tk.textMuted;
 
-            PixelDigitRenderer.drawPixelKeycap(x, cy, curW, ch, fill, hiRim, loSkirt, tk.outline, on, true);
+            if (v8) {
+                DomainIconButton
+                    .drawV8Plate(x, cy, curW, ch, tk.outline, fill, on ? loSkirt : hiRim, on ? hiRim : loSkirt);
+            } else {
+                PixelDigitRenderer.drawPixelKeycap(x, cy, curW, ch, fill, hiRim, loSkirt, tk.outline, on, true);
+            }
             int textX = x + 4;
             int textW = Math.max(10, curW - 8);
             if (chip.dotColor != 0 && curW >= 34) {
@@ -154,9 +164,13 @@ public final class SmartFilterBar extends Widget<SmartFilterBar> implements Inte
 
         if (hasCounter) {
             int bx = w - badgeW - 4;
-            GuiDraw.drawRect(bx, cy, badgeW, ch, tk.badgeBg);
-            GuiDraw.drawBorderInsideXYWH(bx, cy, badgeW, ch, tk.outline);
-            GuiDraw.drawRect(bx + 1, cy + 1, Math.max(1, badgeW - 2), 1, tk.accentBright);
+            if (v8) {
+                DomainIconButton.drawV8Plate(bx, cy, badgeW, ch, tk.outline, tk.badgeBg, tk.accentBright, tk.outline);
+            } else {
+                GuiDraw.drawRect(bx, cy, badgeW, ch, tk.badgeBg);
+                GuiDraw.drawBorderInsideXYWH(bx, cy, badgeW, ch, tk.outline);
+                GuiDraw.drawRect(bx + 1, cy + 1, Math.max(1, badgeW - 2), 1, tk.accentBright);
+            }
             UiBehaviors.drawFittedSingleLine(
                 counter,
                 bx + 2,

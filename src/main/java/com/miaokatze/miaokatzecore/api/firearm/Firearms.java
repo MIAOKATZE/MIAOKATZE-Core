@@ -10,10 +10,12 @@ import java.util.Objects;
 import java.util.Set;
 
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import com.miaokatze.miaokatzecore.internal.firearm.AutomaticUse;
+import com.miaokatze.miaokatzecore.internal.firearm.GunScript;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.LoaderState;
@@ -89,6 +91,25 @@ public final class Firearms {
     public int loaded(ItemStack stack) {
         return gun(stack).magazine(stack)
             .total();
+    }
+
+    /** Uses the same item, metadata and tag checks as the server's reload. */
+    public int reserve(ItemStack stack, InventoryPlayer inventory) {
+        StandardGun gun = gun(stack);
+        long count = 0;
+        for (ItemStack slot : inventory.mainInventory) if (accepts(gun.ammo, slot)) count += slot.stackSize;
+        return (int) Math.min(Integer.MAX_VALUE, count);
+    }
+
+    public enum Action {
+        SHOT,
+        HIT,
+        RELOAD
+    }
+
+    /** World tick of a server-accepted action, or -1 if none. */
+    public long actionTick(ItemStack stack, Action action) {
+        return gun(stack).actionTick(stack, action);
     }
 
     public double damage(ItemStack stack) {
@@ -196,6 +217,23 @@ public final class Firearms {
             return this;
         }
 
+        /**
+         * Load assets/&lt;owner&gt;/firearms/&lt;name&gt;.json and install the model, motion, sounds and HUD.
+         * Declare a custom ammo binding first, or let this method create the round automatically.
+         */
+        public Builder standard(String name) {
+            checkOpen();
+            GunScript script = GunScript.load(owner, identifier(name));
+            if (name.equals(script.ammo) || items.containsKey(name) || references.containsKey(name))
+                throw new IllegalArgumentException("Duplicate item: " + name);
+            if (!rounds.containsKey(script.ammo)) ammo(script.ammo);
+            gun(name, script.ammo, script.capacity, script.rpm, script.damage, script.range);
+            if (script.automatic) automatic(name);
+            if (script.icon != null) texture(name, script.icon);
+            guns.get(name).script = script;
+            return this;
+        }
+
         /** Hold use to fire at the configured rate. The default is one attempt per vanilla use action. */
         public Builder automatic(String name) {
             checkOpen();
@@ -243,6 +281,9 @@ public final class Firearms {
             guns.values()
                 .forEach(gun -> gun.kit = kit);
             items.forEach((name, item) -> GameRegistry.registerItem(item.setCreativeTab(tab), name));
+            guns.values()
+                .forEach(
+                    gun -> AutomaticUse.bind(kit, gun, gun.ammo, gun.capacity, gun.rpm, gun.automatic, gun.script));
             return kit;
         }
 

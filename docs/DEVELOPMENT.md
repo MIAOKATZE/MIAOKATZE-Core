@@ -29,6 +29,22 @@ python -B -X utf8 -m unittest discover -s tools/tests
 
 ## 注册标准枪械
 
+使用 Core 1.0.23 及以上版本。在双端 preInit 注册，模型放在 `assets/range/models/firearms/carbine.obj`，动作参数放在 `assets/range/firearms/carbine.json`。
+
+```java
+Firearms kit = Firearms.builder("range").standard("carbine").register();
+```
+
+```json
+{
+  "capacity": 30, "rpm": 600, "automatic": true, "reloadTicks": 24,
+  "first": [0, 0, 0, 0, 0, 0], "third": [0, 0, 0, 0, 0, 0],
+  "scale": 1, "kick": 0.10, "rise": 5, "recoverTicks": 4, "tilt": 38, "lower": 0.28
+}
+```
+
+两组姿势分别控制第一人称和旁观视角，前三项为 XYZ 位移（格），后三项为 XYZ 旋转（度）。kick、rise 和 recoverTicks 控制后坐、上抬和回正，tilt 和 lower 控制装填时的转角与下沉。可用带命名空间的 model、texture、icon、fireSound 和 reloadSound 指定 OBJ、PNG、物品图标和两种音效。省略贴图时使用纯色。默认伤害 6、射程 64 格（上限 96），弹药 ID 默认为 carbine_round。要复用已有弹药，先用 .ammo 绑定物品，再在脚本的 ammo 中填写相同的本地 ID。双端脚本须一致。空仓右键装填。标准枪自带准星、命中变色和右下弹药栏。特殊枪在自己的事件中调用 client.firearm.FirearmHud 即可。
+
 独立 Forge 工程可在 Gradle 的 `dependencies` 中加入 `implementation(files("libs/core-dev.jar"))`，将路径改为包含 `api.firearm.Firearms` 的开发包。游戏两端使用同次构建的普通包。每次注册的枪、弹和配件只在本套内匹配。两端都在 `preInit` 中用当前模组 ID 注册。下例会在战斗标签页添加三件物品。
 
 ```java

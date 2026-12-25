@@ -127,12 +127,15 @@ public final class FirearmContracts {
         assertEquals(6, kit.loaded(slots[8]));
         user.use(40, false);
         assertEquals(9.5, near.getHealth());
+        assertEquals(40, kit.actionTick(slots[8], Firearms.Action.HIT));
         assertEquals(20, far.getHealth());
         user.use(43, false);
         assertEquals(5, kit.loaded(slots[8]));
         world.setBlock(4, 65, 7, Blocks.stone);
         near.hurtResistantTime = 0;
         user.use(44, false);
+        assertEquals(44, kit.actionTick(slots[8], Firearms.Action.SHOT));
+        assertEquals(40, kit.actionTick(slots[8], Firearms.Action.HIT));
         assertEquals(4, kit.loaded(slots[8]));
         assertEquals(9.5, near.getHealth());
         user.use(50, true);
@@ -151,7 +154,25 @@ public final class FirearmContracts {
         user.use(60, false);
         assertEquals(15, diagonal.getHealth());
         automaticSupply(world, kit);
+        scripted(world, kit);
         System.out.println("FirearmContracts PASS");
+    }
+
+    private static void scripted(Arena world, Firearms kit) {
+        Player user = new Player(world, "script", 4);
+        ItemStack gun = kit.stack("compact");
+        user.inventory.mainInventory[0] = gun;
+        user.inventory.mainInventory[1] = new ItemStack(kit.item("compact_round"), 9);
+        assertEquals(-1, kit.actionTick(gun, Firearms.Action.SHOT));
+        user.use(200, false);
+        assertEquals(200, kit.actionTick(gun, Firearms.Action.RELOAD));
+        assertEquals(7, kit.loaded(gun));
+        assertEquals(2, kit.reserve(gun, user.inventory));
+        user.use(228, false);
+        assertEquals(7, kit.loaded(gun));
+        user.use(229, false);
+        assertEquals(6, kit.loaded(gun));
+        assertEquals(229, kit.actionTick(gun, Firearms.Action.SHOT));
     }
 
     private static void automaticSupply(Arena world, Firearms kit) {
@@ -166,11 +187,13 @@ public final class FirearmContracts {
         slots[3].stackSize = 29;
         assertEquals(4, slots[3].getItemDamage());
         assertSame(Items.dye, kit.item("pigment"));
+        assertEquals(29, kit.reserve(gun, user.inventory));
         user.use(100, false);
         assertEquals(24, kit.loaded(gun));
         assertEquals(32, slots[1].stackSize);
         assertEquals(1, slots[2].stackSize);
         assertEquals(5, slots[3].stackSize);
+        assertEquals(5, kit.reserve(gun, user.inventory));
         for (int tick = 101; tick < 152; tick++) {
             world.getWorldInfo()
                 .incrementTotalWorldTime(tick);
@@ -201,8 +224,14 @@ public final class FirearmContracts {
         ModMetadata data = new ModMetadata();
         data.modId = owner;
         set(controller, "activeContainer", new DummyModContainer(data));
-        Firearms kit = Firearms.builder(owner)
-            .ammo("round")
+        Firearms.Builder builder = Firearms.builder(owner);
+        if (owner.equals("first")) {
+            assertThrows(IllegalArgumentException.class, () -> builder.standard("missing"));
+            assertThrows(IllegalArgumentException.class, () -> builder.standard("duplicated"));
+            assertThrows(IllegalArgumentException.class, () -> builder.standard("traversal"));
+            builder.standard("compact");
+        }
+        Firearms kit = builder.ammo("round")
             .ammo("pigment", new ItemStack(Items.dye, 8, 4).setStackDisplayName("sample"))
             .gun("sprayer", "pigment", 24, 750, 1, 5)
             .automatic("sprayer")

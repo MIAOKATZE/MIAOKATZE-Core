@@ -29,6 +29,22 @@ In a full CodeGT workspace, add `--with-mod-lint` to the contract verifier comma
 
 ## Registering standard firearms
 
+In both preInit handlers use Core 1.0.23 or later. Put a Forge OBJ at `assets/range/models/firearms/carbine.obj` and the following JSON at `assets/range/firearms/carbine.json`.
+
+```java
+Firearms kit = Firearms.builder("range").standard("carbine").register();
+```
+
+```json
+{
+  "capacity": 30, "rpm": 600, "automatic": true, "reloadTicks": 24,
+  "first": [0, 0, 0, 0, 0, 0], "third": [0, 0, 0, 0, 0, 0],
+  "scale": 1, "kick": 0.10, "rise": 5, "recoverTicks": 4, "tilt": 38, "lower": 0.28
+}
+```
+
+Each pose holds XYZ offsets in blocks and XYZ rotations in degrees. Kick and rise control recoil. Tilt and lower control reloading. Optional keys include model (OBJ), texture (PNG), icon (item sprite), fireSound and reloadSound, all namespaced. Without a texture the model uses a solid finish. The defaults are 6 damage and 64 blocks of range (maximum 96). Ammo defaults to carbine_round. Bind an existing stack with .ammo before .standard and set ammo to its local ID. Use the server's script on both sides. Right-click to reload when empty. Standard items own their reticle and ammo readout. Special weapons can use client.firearm.FirearmHud from their existing overlay handlers.
+
 In a standalone Forge project, add `implementation(files("libs/core-dev.jar"))` to Gradle's `dependencies`, using the path to a development jar containing `api.firearm.Firearms`. Run both sides with the normal jar from the same build. Guns accept ammo and parts from their own kit. Register in your mod's `preInit` on both sides with the active mod ID. This example adds three items to the Combat tab.
 
 ```java

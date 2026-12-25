@@ -9,6 +9,9 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
+import com.miaokatze.miaokatzecore.api.firearm.Firearms;
+import com.miaokatze.miaokatzecore.client.firearm.StandardDisplay;
+
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -30,6 +33,12 @@ public final class AutomaticUse {
     private int slot;
 
     private AutomaticUse() {}
+
+    public static void bind(Firearms kit, Item item, String ammo, int capacity, int rpm, boolean automatic,
+        GunScript script) {
+        if (FMLLaunchHandler.side() == Side.CLIENT)
+            StandardDisplay.bind(kit, item, ammo, capacity, rpm, automatic, script);
+    }
 
     public static void install() {
         if (INSTANCE.installed || FMLLaunchHandler.side() != Side.CLIENT) return;

@@ -14,3 +14,10 @@ miaokatzecore.page.variant=按[%s]切換
 miaokatzecore.page.probe=取 %s：
 miaokatzecore.tooltip.pin.floating=懸浮
 miaokatzecore.tooltip.pin.pinned=固定
+
+miaokatzecore.firearm.auto=全自動
+miaokatzecore.firearm.single=單發
+miaokatzecore.firearm.stock=備彈
+miaokatzecore.firearm.reloading=裝填中
+miaokatzecore.firearm.load=右鍵裝填
+miaokatzecore.firearm.empty=彈藥耗盡

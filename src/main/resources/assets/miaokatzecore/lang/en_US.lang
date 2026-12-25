@@ -14,3 +14,10 @@ miaokatzecore.page.variant=[%s] Switch
 miaokatzecore.page.probe=At %s:
 miaokatzecore.tooltip.pin.floating=Tooltip
 miaokatzecore.tooltip.pin.pinned=Pinned window
+
+miaokatzecore.firearm.auto=Auto
+miaokatzecore.firearm.single=Single
+miaokatzecore.firearm.stock=Reserve
+miaokatzecore.firearm.reloading=Reloading
+miaokatzecore.firearm.load=Right-click to reload
+miaokatzecore.firearm.empty=Out of ammo

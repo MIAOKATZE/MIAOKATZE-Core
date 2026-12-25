@@ -30,11 +30,11 @@ GTSR 的热化学致密蒸汽发生器流量终端把燃料消耗、蒸汽当量
 
 ## 下载与开发
 
-[Core v1.0.22](https://github.com/MIAOKATZE/MIAOKATZE-Core/tree/v1.0.22) · [最新发布版](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [系列模组 Wiki](https://miaokatze.com/wiki)
+[Core v1.0.23](https://github.com/MIAOKATZE/MIAOKATZE-Core/tree/v1.0.23) · [最新发布版](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [系列模组 Wiki](https://miaokatze.com/wiki)
 
 **GTNH 2.9.0–2.9.3**（主测 2.9.3） · Minecraft 1.7.10 · Forge 10.13.4.1614 · Java 8+
 
-客户端与服务端共用 `miaokatzecore-v1.0.22.jar`。依赖 GregTech、GTNHLib 和 ModularUI 2。
+客户端与服务端共用 `miaokatzecore-v1.0.23.jar`。依赖 GregTech、GTNHLib 和 ModularUI 2。
 
 Core 还提供配方注册、BetterQuesting 任务预检与 Testlab 支持。
 

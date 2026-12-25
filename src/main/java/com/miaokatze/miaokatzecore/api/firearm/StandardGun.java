@@ -22,13 +22,15 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
 import com.miaokatze.miaokatzecore.internal.firearm.AutomaticUse;
+import com.miaokatze.miaokatzecore.internal.firearm.GunScript;
 
 /** Paid rounds, cooldown and equipped objects travel with the individual stack. */
 final class StandardGun extends Item {
 
     private static final String KEY = "miaokatzecore:firearm";
     final String name, ammo;
-    private final int capacity;
+    final int capacity, rpm;
+    GunScript script;
     final double damage;
     private final double interval, range;
     private final Map<EntityPlayer, Long> refitInputs = new WeakHashMap<>();
@@ -39,6 +41,7 @@ final class StandardGun extends Item {
         this.name = name;
         this.ammo = ammo;
         this.capacity = capacity;
+        this.rpm = rpm;
         this.interval = ShotClock.interval(rpm);
         this.damage = damage;
         this.range = range;
@@ -89,8 +92,10 @@ final class StandardGun extends Item {
         World world = player.worldObj;
         long tick = world.getTotalWorldTime();
         NBTTagCompound data = state(stack);
+        int reloadTicks = script == null ? 20 : script.reloadTicks;
         double due = data.getDouble("due");
-        ShotClock clock = new ShotClock(Double.isFinite(due) && due <= tick + Math.max(interval, 20) ? due : tick);
+        ShotClock clock = new ShotClock(
+            Double.isFinite(due) && due <= tick + Math.max(interval, reloadTicks) ? due : tick);
         if (!clock.ready(tick)) return;
         Magazine magazine = magazine(stack);
         boolean fired = magazine.fire(Magazine.Bolt.CLOSED);
@@ -99,12 +104,24 @@ final class StandardGun extends Item {
         } else {
             reload(player.inventory, magazine);
             if (magazine.total() == 0) return;
-            clock.delayUntil(tick + 20);
+            clock.delayUntil(tick + reloadTicks);
         }
         data.setDouble("due", clock.nextShot());
         data.setInteger("rounds", magazine.total());
+        data.setLong((fired ? Firearms.Action.SHOT : Firearms.Action.RELOAD).name(), tick);
         save(stack, data, player, !fired);
-        if (fired) shoot(world, player, (float) damage(stack));
+        if (script != null) world.playSoundAtEntity(
+            player,
+            fired ? script.fireSound : script.reloadSound,
+            fired ? .65f : .5f,
+            fired ? 1.8f : .8f);
+        if (fired && shoot(world, player, (float) damage(stack))) data.setLong(Firearms.Action.HIT.name(), tick);
+    }
+
+    long actionTick(ItemStack stack, Firearms.Action action) {
+        if (!stack.hasTagCompound()) return -1;
+        NBTTagCompound data = state(stack);
+        return data.hasKey(action.name(), 4) ? data.getLong(action.name()) : -1;
     }
 
     private static NBTTagCompound state(ItemStack stack) {
@@ -196,11 +213,11 @@ final class StandardGun extends Item {
         return true;
     }
 
-    private void shoot(World world, EntityPlayer player, float amount) {
+    private boolean shoot(World world, EntityPlayer player, float amount) {
         Vec3 start = Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
         Vec3 look = player.getLookVec();
         Vec3 end = loadedEnd(world, start, look);
-        if (end == start) return;
+        if (end == start) return false;
         // The native 1.7.10 block tracer moves its first argument as it walks the ray.
         MovingObjectPosition block = world.rayTraceBlocks(start.addVector(0, 0, 0), end);
         if (block != null) end = block.hitVec;
@@ -225,9 +242,9 @@ final class StandardGun extends Item {
                 target = entity;
             }
         }
-        if (target == null || amount <= 0) return;
-        if (target instanceof EntityPlayer && !player.canAttackPlayer((EntityPlayer) target)) return;
-        target.attackEntityFrom(
+        if (target == null || amount <= 0) return false;
+        if (target instanceof EntityPlayer && !player.canAttackPlayer((EntityPlayer) target)) return false;
+        return target.attackEntityFrom(
             DamageSource.causePlayerDamage(player)
                 .setProjectile(),
             amount);

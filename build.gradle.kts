@@ -75,6 +75,7 @@ mapOf(
     "runAnimationContracts" to "com.miaokatze.miaokatzecore.api.animation.AnimationContracts",
     "runAnimationRuntimeContracts" to "com.miaokatze.miaokatzecore.api.animation.RuntimeContracts",
     "runVisualAnimationContracts" to "com.miaokatze.miaokatzecore.api.animation.VisualContracts",
+    "runBlockMotionContracts" to "com.miaokatze.miaokatzecore.api.animation.MiaoBlockMotionTest",
     "runQualityDemandContracts" to "com.miaokatze.miaokatzecore.api.animation.QualityDemandContracts"
 ).forEach { (taskName, entryPoint) ->
     tasks.register<JavaExec>(taskName) {

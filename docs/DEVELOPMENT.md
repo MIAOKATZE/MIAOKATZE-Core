@@ -114,6 +114,12 @@ public final class Range {
 
 `HudPointerScreen` 子类通过 `walkWithPointer()` 启用移动键。绘制世界时用 `pointerRay` 获取鼠标射线，调用方负责遮挡、距离和目标权限。
 
+## MiaoBlockMotion 临时方块动画
+
+适用于冲击、机关等短时交互。原有动画、世界渲染和 Angelica 管线保持独立。客户端收到事件时用 `client.animation.render.BlockMotionSample.capture` 采一次所在格、邻格与上方净空。缺块、液体、方块实体及不支持的形状返回空。完整立方体、半砖和台阶的子盒共用一个 `api.animation.MiaoBlockMotion`，按原格锚点作刚体变换。碰撞只限制视觉副本的高度和转角，世界方块和实体运动保持原状。
+
+在世界末尾渲染、尚未平移视点时，每个场景复用一个 `BlockMotionRenderer`。调用 `begin` 后按相对时间计算位移和角度，逐块 `add`，在 `finally` 中调 `end` 取实际顶点数。可选 `MiaoBlockMotion.pulse(t)` 在归一化时间内提供急起、回落和一次轻弹。每个盒占 24 个顶点，整块预算不足则跳过。结束、取消、资源重载及切换世界时丢弃快照。玩法命中与实体抬升由调用方的技能逻辑负责。
+
 ## 模块速览
 
 - **渲染与特效**：`api.fx.RisingTrails`、`client.fx.RuneRenderer`、`client.fx.VoxelGeometry`、`client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`、`client.itemfx.AtlasGlintRenderer`、`client.preview.{PreviewRenderScope,ModelRendererMesh}`

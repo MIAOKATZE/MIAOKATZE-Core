@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.Item;
@@ -35,7 +36,7 @@ final class StandardGun extends Item {
     final int capacity, rpm;
     GunScript script;
     final double damage;
-    private final double interval, range;
+    final double interval, range;
     private final Map<EntityPlayer, Long> refitInputs = new WeakHashMap<>();
     Firearms kit;
     boolean automatic;
@@ -171,15 +172,19 @@ final class StandardGun extends Item {
         return data.hasKey(action.name(), 4) ? data.getLong(action.name()) : -1;
     }
 
-    private static NBTTagCompound state(ItemStack stack) {
+    static NBTTagCompound state(ItemStack stack) {
         return stack.hasTagCompound() ? stack.getTagCompound()
             .getCompoundTag(KEY) : new NBTTagCompound();
     }
 
-    private static void save(ItemStack stack, NBTTagCompound data, EntityPlayer player, boolean inventoryChanged) {
+    static void save(ItemStack stack, NBTTagCompound data) {
         if (!stack.hasTagCompound()) stack.setTagCompound(new NBTTagCompound());
         stack.getTagCompound()
             .setTag(KEY, data);
+    }
+
+    private static void save(ItemStack stack, NBTTagCompound data, EntityPlayer player, boolean inventoryChanged) {
+        save(stack, data);
         player.inventory.markDirty();
         // C08 later snapshots the entire container while suppressing packets for non-held slots.
         if (inventoryChanged) player.openContainer.detectAndSendChanges();
@@ -441,11 +446,20 @@ final class StandardGun extends Item {
     }
 
     private boolean shoot(World world, EntityPlayer player, float amount, double spread) {
-        Vec3 start = Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
-        Vec3 look = player.getLookVec();
+        Entity hit = trace(world, player, player.getLookVec(), spread);
+        if (hit == null || amount <= 0) return false;
+        if (hit instanceof EntityPlayer && !player.canAttackPlayer((EntityPlayer) hit)) return false;
+        return hit.attackEntityFrom(
+            DamageSource.causePlayerDamage(player)
+                .setProjectile(),
+            amount);
+    }
+
+    Entity trace(World world, EntityLivingBase shooter, Vec3 look, double spread) {
+        Vec3 start = Vec3.createVectorHelper(shooter.posX, shooter.posY + shooter.getEyeHeight(), shooter.posZ);
         if (spread > 0) look = ShotSpread.direction(look, world.rand, spread);
         Vec3 end = loadedEnd(world, start, look);
-        if (end == start) return false;
+        if (end == start) return null;
         // The native 1.7.10 block tracer moves its first argument as it walks the ray.
         MovingObjectPosition block = world.rayTraceBlocks(start.addVector(0, 0, 0), end);
         if (block != null) end = block.hitVec;
@@ -455,9 +469,9 @@ final class StandardGun extends Item {
             .addCoord(end.xCoord - start.xCoord, end.yCoord - start.yCoord, end.zCoord - start.zCoord)
             .expand(1, 1, 1);
         Entity target = null;
-        for (Object candidate : world.getEntitiesWithinAABBExcludingEntity(player, query)) {
+        for (Object candidate : world.getEntitiesWithinAABBExcludingEntity(shooter, query)) {
             Entity entity = (Entity) candidate;
-            if (entity == player || entity == player.ridingEntity
+            if (entity == shooter || entity == shooter.ridingEntity
                 || !entity.isEntityAlive()
                 || !entity.canBeCollidedWith()) continue;
             AxisAlignedBB box = entity.boundingBox;
@@ -470,12 +484,7 @@ final class StandardGun extends Item {
                 target = entity;
             }
         }
-        if (target == null || amount <= 0) return false;
-        if (target instanceof EntityPlayer && !player.canAttackPlayer((EntityPlayer) target)) return false;
-        return target.attackEntityFrom(
-            DamageSource.causePlayerDamage(player)
-                .setProjectile(),
-            amount);
+        return target;
     }
 
     /** Only missing chunks intersected by the ray can stop a shot. No terrain is loaded for the trace. */

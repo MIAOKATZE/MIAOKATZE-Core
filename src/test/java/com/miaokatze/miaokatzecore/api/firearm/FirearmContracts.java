@@ -88,6 +88,7 @@ public final class FirearmContracts {
                 .ammo("extra")
                 .register());
 
+        mobActions(kit, other);
         Arena world = new Arena();
         Player user = new Player(world, "user", 4.5);
         Player near = new Player(world, "near", 10.5);
@@ -251,6 +252,59 @@ public final class FirearmContracts {
         assertSame(kit.item("large"), slots[1].getItem());
         assertEquals(5, kit.capacity(gun));
         assertEquals(2, kit.loaded(gun));
+    }
+
+    private static void mobActions(Firearms kit, Firearms other) {
+        ItemStack gun = kit.stack("carbine");
+        ItemStack reserve = new ItemStack(kit.item("round"), 10);
+        assertTrue(MobFirearms.isGun(gun));
+        assertEquals(40, MobFirearms.range(gun));
+        assertTrue(MobFirearms.isAmmo(reserve));
+        assertTrue(MobFirearms.accepts(gun, reserve));
+        assertFalse(MobFirearms.accepts(gun, other.stack("round")));
+        assertNull(MobFirearms.prepare(gun, other.stack("round"), 1));
+        assertFalse(gun.hasTagCompound());
+        assertTrue(MobFirearms.windup(gun, null, 1) < 0);
+        MobFirearms.Use reload = MobFirearms.prepare(gun, reserve, 1);
+        assertFalse(reload.fired());
+        assertEquals(20, reload.waitTicks());
+        assertEquals(4, reserve.stackSize);
+        assertEquals(6, kit.loaded(gun));
+        assertNull(MobFirearms.prepare(gun, null, 20));
+        for (int i = 0; i < 6; i++) {
+            int tick = 21 + 4 * i;
+            MobFirearms.Use shot = MobFirearms.prepare(gun, null, tick);
+            assertTrue(shot.fired());
+            assertEquals(4, shot.waitTicks());
+            assertEquals(5 - i, MobFirearms.loaded(gun));
+            assertEquals(tick, kit.actionTick(gun, Firearms.Action.SHOT));
+            assertNull(MobFirearms.prepare(gun, reserve, tick));
+            assertEquals(4, reserve.stackSize);
+        }
+        assertNull(MobFirearms.prepare(gun, null, 50));
+        assertFalse(
+            MobFirearms.prepare(gun, reserve, 50)
+                .fired());
+        assertEquals(0, reserve.stackSize);
+        assertEquals(4, MobFirearms.loaded(gun));
+
+        ItemStack sample = kit.stack("pigment");
+        ItemStack sprayer = kit.stack("sprayer");
+        assertTrue(MobFirearms.isAmmo(sample));
+        assertTrue(MobFirearms.accepts(sprayer, sample));
+        assertFalse(MobFirearms.isAmmo(new ItemStack(Items.dye, 1, 4)));
+        sample.setItemDamage(3);
+        assertFalse(MobFirearms.accepts(sprayer, sample));
+        assertNull(MobFirearms.prepare(sprayer, sample, 50));
+
+        ItemStack direct = kit.stack("feed");
+        ItemStack supply = new ItemStack(kit.item("service_round"), 3);
+        assertTrue(
+            MobFirearms.prepare(direct, supply, 100)
+                .fired());
+        assertEquals(2, supply.stackSize);
+        assertEquals(0, MobFirearms.loaded(direct));
+        assertNull(MobFirearms.prepare(direct, null, 500));
     }
 
     private static void feed(Arena world, Firearms kit) {

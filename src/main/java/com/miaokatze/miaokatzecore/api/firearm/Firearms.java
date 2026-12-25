@@ -338,6 +338,7 @@ public final class Firearms {
             guns.values()
                 .forEach(
                     gun -> AutomaticUse.bind(kit, gun, gun.ammo, gun.capacity, gun.rpm, gun.automatic, gun.script));
+            rounds.forEach((name, item) -> MobFirearms.bind(kit, name, item));
             return kit;
         }
 

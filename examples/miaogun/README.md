@@ -5,7 +5,7 @@
 也可以在 Core 仓库根目录使用已构建的开发包单独编译。Gradle 初始化脚本仅给示例注册任务，正式包不含示例。
 
 ```bash
-./gradlew --offline --no-configuration-cache -I examples/miaogun/build.init.gradle -PrangeCoreDev=build/libs/miaokatzecore-v1.0.24-dev.jar reobfRangeJar
+./gradlew --offline --no-configuration-cache -I examples/miaogun/build.init.gradle -PrangeCoreDev=build/libs/miaokatzecore-v1.0.25-dev.jar reobfRangeJar
 ```
 
 输出在 `build/range/range.jar`。靶场样枪使用原创分块 OBJ 和色板，演示脚本控制后坐、瞄准、装填与原版声效。标准弹和训练弹分开结算。四类配件演示兼容关系与属性，不含独立美术模型。瞄准镜将倍率从 1.5 提至 2.5，枪口制退器将伤害提高 10%，垂直握把将模型后坐幅度降至 75%，扩容弹匣增加 5 发。卸弹匣时余弹须不超过 7 发。

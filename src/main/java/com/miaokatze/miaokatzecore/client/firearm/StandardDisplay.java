@@ -19,6 +19,7 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.client.IItemRenderer;
 import net.minecraftforge.client.MinecraftForgeClient;
 import net.minecraftforge.client.event.FOVUpdateEvent;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
@@ -26,6 +27,7 @@ import net.minecraftforge.client.model.AdvancedModelLoader;
 import net.minecraftforge.client.model.IModelCustom;
 import net.minecraftforge.common.MinecraftForge;
 
+import org.apache.logging.log4j.LogManager;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -42,6 +44,7 @@ import com.miaokatze.miaokatzecore.internal.firearm.GunControls;
 import com.miaokatze.miaokatzecore.internal.firearm.GunScript;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.InputEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -52,6 +55,10 @@ public final class StandardDisplay implements IItemRenderer {
     private static final StandardDisplay INSTANCE = new StandardDisplay();
     private final Map<Item, Binding> guns = new IdentityHashMap<>();
     private final Map<Firearms, Map<String, PartModel>> parts = new IdentityHashMap<>();
+    private final StandardModels models = new StandardModels(
+        AdvancedModelLoader::loadModel,
+        (path, failure) -> LogManager.getLogger("MiaoGun")
+            .warn("Cannot load firearm model " + path, failure));
     private Binding current;
     private FirearmHud hud;
     private int loaded, spare;
@@ -71,15 +78,15 @@ public final class StandardDisplay implements IItemRenderer {
 
         final GunScript.Attachment attachment;
         final ResourceLocation texture;
-        IModelCustom model;
 
         PartModel(GunScript.Attachment attachment) {
             this.attachment = attachment;
             texture = attachment.texture == null ? null : new ResourceLocation(attachment.texture);
         }
 
-        void draw() {
-            if (model == null) model = AdvancedModelLoader.loadModel(new ResourceLocation(attachment.model));
+        void draw(StandardModels models) {
+            IModelCustom model = models.get(attachment.model);
+            if (model == null) return;
             try (GlScope scope = new GlScope()) {
                 bindTexture(texture);
                 float[] p = attachment.pose;
@@ -99,7 +106,6 @@ public final class StandardDisplay implements IItemRenderer {
         final int reload;
         final GunScript script;
         final ResourceLocation texture;
-        IModelCustom model;
 
         Binding(Firearms kit, int rpm, GunScript script) {
             this.kit = kit;
@@ -129,12 +135,7 @@ public final class StandardDisplay implements IItemRenderer {
                 ((IReloadableResourceManager) Minecraft.getMinecraft()
                     .getResourceManager()).registerReloadListener(manager -> {
                         INSTANCE.current = null;
-                        INSTANCE.parts.values()
-                            .forEach(
-                                map -> map.values()
-                                    .forEach(part -> part.model = null));
-                        INSTANCE.guns.values()
-                            .forEach(binding -> binding.model = null);
+                        INSTANCE.models.reload();
                     });
             }
         }
@@ -183,16 +184,23 @@ public final class StandardDisplay implements IItemRenderer {
             button);
     }
 
-    @SubscribeEvent
+    private Binding select(Minecraft mc) {
+        Binding b = active(mc);
+        if (b == null) controls.select(null, null);
+        else controls.select(mc.thePlayer, mc.thePlayer.getHeldItem().getItem());
+        return b;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void screen(GuiOpenEvent event) {
+        if (controls != null && event.gui != null) controls.select(null, null);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public void mouse(MouseEvent event) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (event.button < 0 || active(mc) == null) return;
-        controls.select(
-            mc.thePlayer,
-            mc.thePlayer.getHeldItem()
-                .getItem());
-        controls.mouse(event.button, event.buttonstate);
-        if (event.button <= 1) {
+        if (controls == null || event.button < 0 || event.button > 1) return;
+        if (select(Minecraft.getMinecraft()) == null) return;
+        if (controls.mouse(event.button, event.buttonstate, event.isCanceled())) {
             event.setCanceled(true);
             KeyBinding.setKeyBindState(event.button - 100, false);
         }
@@ -205,17 +213,16 @@ public final class StandardDisplay implements IItemRenderer {
 
     @SubscribeEvent
     public void mouseKey(InputEvent.MouseInputEvent event) {
+        if (controls == null) return;
+        // FML posts this event after vanilla has switched slots, even for two wheel steps within one tick.
+        if (Mouse.getEventDWheel() != 0) select(Minecraft.getMinecraft());
         if (Mouse.getEventButton() > 1) shortcut(Mouse.getEventButton() - 100, Mouse.getEventButtonState());
     }
 
     private void shortcut(int code, boolean pressed) {
         if (controls == null) return;
         Minecraft mc = Minecraft.getMinecraft();
-        boolean handle = pressed && active(mc) != null;
-        if (handle) controls.select(
-            mc.thePlayer,
-            mc.thePlayer.getHeldItem()
-                .getItem());
+        boolean handle = select(mc) != null && pressed;
         controls.key(code, handle);
     }
 
@@ -246,14 +253,11 @@ public final class StandardDisplay implements IItemRenderer {
     public void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
-        Binding active = active(mc);
         if (controls != null) {
-            if (active == null) controls.select(null, null);
-            else {
-                ItemStack stack = mc.thePlayer.getHeldItem();
-                controls.select(mc.thePlayer, stack.getItem());
-                controls.tick(active.script.aimTicks, active.age(stack, Action.RELOAD, 0) < active.reload);
-            }
+            Binding active = select(mc);
+            if (active != null) controls.tick(
+                active.script.aimTicks,
+                active.age(mc.thePlayer.getHeldItem(), Action.RELOAD, 0) < active.reload);
         }
         Binding b = visible(mc);
         if (b == null) {
@@ -374,7 +378,10 @@ public final class StandardDisplay implements IItemRenderer {
 
     @Override
     public boolean handleRenderType(ItemStack item, ItemRenderType type) {
-        return type == ItemRenderType.EQUIPPED || type == ItemRenderType.EQUIPPED_FIRST_PERSON;
+        if (type != ItemRenderType.EQUIPPED && type != ItemRenderType.EQUIPPED_FIRST_PERSON) return false;
+        Binding b = guns.get(item.getItem());
+        // Declining the renderer here lets Forge draw the item's ordinary sprite with its native transform.
+        return b != null && b.script != null && models.get(b.script.model) != null;
     }
 
     @Override
@@ -408,7 +415,8 @@ public final class StandardDisplay implements IItemRenderer {
         Binding b = guns.get(stack.getItem());
         if (b == null || b.script == null) return;
         GunScript script = b.script;
-        if (b.model == null) b.model = AdvancedModelLoader.loadModel(new ResourceLocation(script.model));
+        IModelCustom model = models.get(script.model);
+        if (model == null) return;
         float[] pose = type == ItemRenderType.EQUIPPED_FIRST_PERSON ? script.first : script.third;
         float kick = Math.max(0, 1 - b.age(stack, Action.SHOT, partial) / script.recoverTicks);
         kick *= kick * b.kit.recoil(stack);
@@ -432,12 +440,12 @@ public final class StandardDisplay implements IItemRenderer {
             GL11.glRotatef(lerp(pose, script.aim, 4, focus), 0, 1, 0);
             GL11.glRotatef(lerp(pose, script.aim, 5, focus) + reload * script.tilt, 0, 0, 1);
             GL11.glScalef(script.scale, script.scale, script.scale);
-            b.model.renderAll();
-            Map<String, PartModel> models = parts.get(b.kit);
-            if (!models.isEmpty()) {
+            model.renderAll();
+            Map<String, PartModel> attachments = parts.get(b.kit);
+            if (!attachments.isEmpty()) {
                 for (String slot : script.slots.keySet()) {
-                    PartModel part = models.get(b.kit.installed(stack, slot));
-                    if (part != null) part.draw();
+                    PartModel part = attachments.get(b.kit.installed(stack, slot));
+                    if (part != null) part.draw(models);
                 }
             }
         }

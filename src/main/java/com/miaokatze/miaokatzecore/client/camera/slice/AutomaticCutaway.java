@@ -86,6 +86,8 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
             dirty = true;
         if (dirty && (nextSurvey == 0 || now - nextSurvey >= 0)) {
             dirty = false;
+            if (nextSurvey != 0 && now - nextSurvey >= 300_000_000L
+                && Math.floor(py) == Math.floor(entity.boundingBox.minY)) stability.resumeAfterPause(now);
             nextSurvey = now + 100_000_000L;
             surveys++;
             area = null;
@@ -129,6 +131,27 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
             return slice.containsBlock(x, y, z) && slice.containsBlock(x, y - 1, z);
         }
 
+        // During a stationary turn a higher ledge can almost earn its delay.
+        // A resumed survey can precede the first position update by a tick. Recheck
+        // both the latest ledge and any earlier step queued during the turn.
+        void resumeAfterPause(long now) {
+            if (pending != null && now - due < 0
+                && current.hasUpper()
+                && pending.hasUpper()
+                && pending.maximumY() > current.maximumY()) pending = climb = null;
+        }
+
+        private boolean confirmedRoof(HeightSlice proposed, long now) {
+            if (current.enabled() || pending == null
+                || pending.hasUpper()
+                || proposed.hasUpper()
+                || now - due < -ENTRY / 2) return false;
+            Cutaway before = pending.cutaway(), after = proposed.cutaway();
+            for (int i = 0; i < before.size(); i++) for (int j = 0; j < after.size(); j++) if (before.window(i)
+                .equals(after.window(j))) return true;
+            return false;
+        }
+
         void observe(HeightSlice proposed, long now, Focus player, Focus work) {
             if (proposed.equals(current)) {
                 pending = climb = null;
@@ -142,9 +165,12 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
             boolean sameBand = proposed.hasUpper() == current.hasUpper();
             // Never keep a cut below the player's head. A lower obstruction must clear immediately,
             // but briefly opening a sightline on a bend should not raise the entire ceiling.
-            if (unsafe || current.enabled() && proposed.enabled()
-                && sameBand
-                && (!current.hasUpper() || proposed.maximumY() <= current.maximumY())) {
+            // A second moving sample of the same local roof confirms the entry
+            // early. One-off grazes and the full-screen ceiling retain their timers.
+            if (unsafe || confirmedRoof(proposed, now)
+                || current.enabled() && proposed.enabled()
+                    && sameBand
+                    && (!current.hasUpper() || proposed.maximumY() <= current.maximumY())) {
                 current = proposed;
                 pending = climb = null;
                 return;

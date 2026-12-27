@@ -71,8 +71,13 @@ final class CutawaySurvey {
     private boolean maintaining, precise, spreading;
     private int seedX, seedZ;
     private Cutaway previous = Cutaway.NONE;
+    private boolean fits = true;
     private int playerBudget;
     private Window jambStep;
+    private Room playerRoom, workRoom;
+    private Focus subject;
+    private int isolated;
+    private boolean crossed;
     private double px, py, pz;
 
     CutawaySurvey(Grid grid, int height, CameraBasis axes, OrthographicProjection projection, boolean roofs) {
@@ -99,6 +104,7 @@ final class CutawaySurvey {
     HeightSlice scan(Focus player, Focus work, boolean active) {
         if (axes.forwardY() > -.125) return HeightSlice.disabled();
         maintaining = active;
+        subject = player;
         playerBudget = work == null || work.equals(player) ? Cutaway.MAX_WINDOWS : Cutaway.MAX_WINDOWS / 2;
         if (player != null) sample(player, true);
         int direct = windows.size();
@@ -107,15 +113,26 @@ final class CutawaySurvey {
         if (direct > 0 && direct < playerBudget && canKeep(player, work, direct))
             return HeightSlice.automatic(ceiling, previous);
         spread(player, direct);
+        // Traversal order gives sight lines priority, but is irrelevant to the finished mask.
+        if (previous.size() > 0 && previous.size() == windows.size()
+            && previous.kept() == null
+            && work == null
+            && sameWindows()) return HeightSlice.automatic(ceiling, previous);
         Focus high = work == null || player != null && player.y >= work.y ? player : work;
         Cutaway local = windows.isEmpty() ? Cutaway.NONE : new Cutaway(windows.toArray(new Window[0]), high);
         return HeightSlice.automatic(ceiling, local);
     }
 
+    private boolean sameWindows() {
+        for (int i = 0; i < previous.size(); i++) if (!windows.contains(previous.window(i))) return false;
+        return true;
+    }
+
     // A different seed or rectangle decomposition need not move the visible contour. Reuse only
     // while every current hit fits, the old roof is still local and nothing crosses the player.
     private boolean canKeep(Focus player, Focus work, int direct) {
-        if (previous.size() == 0 || windows.size() == Cutaway.MAX_WINDOWS || previous.kept() != null) return false;
+        if (!fits || previous.size() == 0 || windows.size() == Cutaway.MAX_WINDOWS || previous.kept() != null)
+            return false;
         if (work != null && (previous.hides(work.x, work.y, work.z) || previous.hides(work.x, work.y - 1, work.z)))
             return false;
         int limit = REACH + 2;
@@ -124,6 +141,7 @@ final class CutawaySurvey {
             // Permit up to two columns of movement at a clipped edge, but do not carry a
             // detached support or jamb into the next room.
             if (windows.indexOf(w) >= direct) continue;
+            if (playerRoom != null && !playerRoom.inside(w) && !windows.contains(w)) return false;
             if (w.minY <= player.y || w.maxY > ceiling
                 || w.minX < seedX - limit
                 || w.maxX - 1 > seedX + limit
@@ -131,9 +149,19 @@ final class CutawaySurvey {
                 || w.maxZ - 1 > seedZ + limit) return false;
             if (w.maxX == w.minX + 1 && w.maxZ == w.minZ + 1
                 && w.maxY > w.minY + 1
-                && !covered(w.minX, w.maxY - 1, w.minZ)) return false;
+                && !covered(w.minX, w.maxY - 1, w.minZ)
+                && (Math.abs(w.minX - seedX) > 2 || Math.abs(w.minZ - seedZ) > 2 || !insideCourse(previous, w)))
+                return false;
         }
         return true;
+    }
+
+    private boolean insideCourse(Cutaway cut, Window crown) {
+        for (int i = 0; i < cut.size(); i++) {
+            Window w = cut.window(i);
+            if (w != crown && w.minY == w.maxY - 1 && w.contains(crown.minX, crown.maxY - 1, crown.minZ)) return true;
+        }
+        return false;
     }
 
     private void sample(Focus point, boolean player) {
@@ -285,7 +313,7 @@ final class CutawaySurvey {
         for (int i = 0; i < windows.size() && windows.size() < Cutaway.MAX_WINDOWS; i++) {
             if (i >= direct && i < reserved) continue;
             Window w = windows.get(i);
-            if (w == jambStep) continue;
+            if ((isolated & 1 << i) != 0 || !playerRoom.inside(w)) continue;
             boolean crown = w.maxX - w.minX == 1 && w.maxZ - w.minZ == 1;
             if (!crown && w.maxY - w.minY > 2) continue;
             int y = crown ? w.maxY - 1 : w.minY;
@@ -303,7 +331,9 @@ final class CutawaySurvey {
 
     private boolean extend(Focus player, int x, int y, int z, int dx, int dz, boolean crown) {
         int a = x + dx, b = z + dz;
-        if (Math.abs(a - seedX) > REACH || Math.abs(b - seedZ) > REACH || !roofBlock(x, y, z)) return false;
+        if (Math.abs(a - seedX) > REACH || Math.abs(b - seedZ) > REACH
+            || !roofBlock(x, y, z)
+            || !playerRoom.inside(a, b)) return false;
         for (int dy : STEPS) {
             int h = y + dy;
             if (h <= player.y || h >= ceiling
@@ -360,14 +390,18 @@ final class CutawaySurvey {
                 // Glass writes depth before the player is drawn. Fade a directly crossed skylight
                 // through the native roof pass, never through the terrain vote or a work-point ray.
                 if (sample >= 0 && sample < 2 && by - point.y <= 16 && grid.glass(bx, by, bz) && !covered(bx, by, bz))
-                    skylight(bx, by, bz);
+                    skylight(point, bx, by, bz);
                 return null;
             }
             // At a seam one shoulder can just clip the next eave as the opposite shoulder
             // leaves the old jamb. Keep the contour on a graze, never on a head or torso hit.
-            if ((sample < 2 || to - from >= .375) && !previous.hides(bx, by, bz)) previous = Cutaway.NONE;
+            // A stair already passed its sub-box hit test. Its thin outer face can
+            // be the only advance notice of an eave as the player walks through.
+            if (fits && !previous.hides(bx, by, bz) && (sample < 2 || to - from >= .375 || grid.partial(bx, by, bz)))
+                fits = false;
             if (covered(bx, by, bz)) return null;
-            if (windows.isEmpty()) {
+            if (sample >= 2 && crossed && room(point).beyond(bx, bz)) return Boolean.TRUE;
+            if (windows.isEmpty() || sample >= 0 && room(point).inside(bx, bz) && !playerRoom.inside(seedX, seedZ)) {
                 seedX = bx;
                 seedZ = bz;
             }
@@ -379,7 +413,7 @@ final class CutawaySurvey {
 
     // A horizontal sheet has clear faces above and below and spans both axes. Stay within
     // three cells of the hit and never spread into a wall, a pane or the surrounding roof.
-    private void skylight(int x, int y, int z) {
+    private void skylight(Focus point, int x, int y, int z) {
         if (!flatGlass(x, y, z)) return;
         int left = x, right = x, back = z, front = z;
         while (left > x - 3 && flatGlass(left - 1, y, z)) left--;
@@ -388,12 +422,24 @@ final class CutawaySurvey {
         while (back > z - 3 && glassRow(left, right, y, back - 1)) back--;
         while (front < z + 3 && glassRow(left, right, y, front + 1)) front++;
         if (back == front) return;
-        if (!previous.hides(x, y, z)) previous = Cutaway.NONE;
+        if (!previous.hides(x, y, z)) fits = false;
         if (windows.isEmpty()) {
             seedX = x;
             seedZ = z;
         }
-        add(new Window(left, y, back, right + 1, y + 1, front + 1));
+        Room room = room(point);
+        if (room.beyond(x, z)) {
+            direct(new Window(x, y, z, x + 1, y + 1, z + 1));
+            return;
+        }
+        direct(
+            new Window(
+                room.lower(x, left, room.west, room.east),
+                y,
+                room.lower(z, back, room.north, room.south),
+                room.upper(x, right, room.west, room.east) + 1,
+                y + 1,
+                room.upper(z, front, room.north, room.south) + 1));
     }
 
     private boolean glassRow(int left, int right, int y, int z) {
@@ -458,7 +504,7 @@ final class CutawaySurvey {
                 // Keep the lower three courses and never take more than four cells off a jamb.
                 int low = lintel >= y + 3 && high - lintel < 4 ? lintel - 1 : lintel;
                 if (hit < low || hit >= high || !open(x, high, z)) break;
-                add(new Window(x, low, z, x + 1, high, z + 1));
+                direct(new Window(x, low, z, x + 1, high, z + 1));
                 // A pitched doorway may have a second, lower cap just in front of the jamb.
                 // Remember only that one step. It must take a direct hit before it can fade.
                 int nearX = x - dx, nearZ = z - dz, cap = high - 2;
@@ -493,14 +539,135 @@ final class CutawaySurvey {
         }
     }
 
+    // A horizontal lintel has air underneath just like the two adjoining roofs. Find
+    // the partition at body height before growing any rectangles along that surface.
+    private final class Room {
+
+        final int west, east, north, south;
+
+        private final double offsetX, offsetZ;
+
+        Room(Focus point) {
+            west = edge(point, -1, 0);
+            east = edge(point, 1, 0);
+            north = edge(point, 0, -1);
+            south = edge(point, 0, 1);
+            offsetX = point == subject && precise ? px - point.x - .5 : 0;
+            offsetZ = point == subject && precise ? pz - point.z - .5 : 0;
+        }
+
+        private int edge(Focus point, int dx, int dz) {
+            for (int n = 0; n <= REACH + 1; n++) {
+                int x = point.x + n * dx, z = point.z + n * dz, y = point.y;
+                if (partition(x, y, z, dz, dx)) return dx == 0 ? z : x;
+            }
+            return dx + dz > 0 ? Integer.MAX_VALUE : Integer.MIN_VALUE;
+        }
+
+        private boolean partition(int x, int y, int z, int dx, int dz) {
+            if (solid(x, y, z)) {
+                return solid(x, y - 1, z) && solid(x, y + 1, z)
+                    && (solid(x + dx, y, z + dz) || solid(x - dx, y, z - dz))
+                    // A two-high room can end one cell above the player's head.
+                    && (solid(x, y + 2, z) || underside(x + dz, y + 1, z + dx) || underside(x - dz, y + 1, z - dx));
+            }
+            int lintel = y + 1;
+            while (lintel <= y + 4 && open(x, lintel, z)) lintel++;
+            if (lintel > y + 4 || !solid(x, lintel, z)) return false;
+            int left = jamb(x, y, z, lintel, -dx, -dz);
+            if (left == 0) return false;
+            int right = jamb(x, y, z, lintel, dx, dz);
+            if (right == 0 || left + right > 5) return false;
+            // Two isolated posts under a bridge do not divide the span into rooms.
+            return solid(x - (left + 1) * dx, y, z - (left + 1) * dz)
+                || solid(x + (right + 1) * dx, y, z + (right + 1) * dz);
+        }
+
+        private int jamb(int x, int y, int z, int top, int dx, int dz) {
+            for (int i = 1; i <= 4; i++) {
+                x += dx;
+                z += dz;
+                if (solid(x, y, z)) return course(x, y - 1, top + 1, z) ? i : 0;
+                if (!passage(x, y, z, top)) return 0;
+            }
+            return 0;
+        }
+
+        boolean inside(int x, int z) {
+            return x > west && x < east && z > north && z < south;
+        }
+
+        // At the threshold keep the nearby eave as the body enters it. Waiting
+        // for the centre first would briefly close and then reopen the same roof.
+        boolean beyond(int x, int z) {
+            return outside(x, west, east, offsetX) || outside(z, north, south, offsetZ);
+        }
+
+        private boolean outside(int value, int low, int high, double offset) {
+            if (low != high) return value < low || value > high;
+            return Math.abs(value - low) > 2 || value < low && offset > .25 || value > high && offset < -.25;
+        }
+
+        boolean inside(Window w) {
+            return inside(w.minX, w.minZ) && inside(w.maxX - 1, w.maxZ - 1);
+        }
+
+        // Confine the hit to one side of a doorway before growing the first row.
+        // While standing in the opening show at most the first two eave courses.
+        int lower(int value, int limit, int wall, int opposite) {
+            if (value > wall && value < opposite) return Math.max(limit, wall + 1);
+            if (value == wall || wall != opposite) return value;
+            return Math.max(limit, value < wall ? Math.min(value, wall - 2) : wall + 1);
+        }
+
+        int upper(int value, int limit, int wall, int opposite) {
+            if (value > wall && value < opposite) return Math.min(limit, opposite - 1);
+            if (value == wall || wall != opposite) return value;
+            return Math.min(limit, value > wall ? Math.max(value, wall + 2) : wall - 1);
+        }
+    }
+
+    private Room room(Focus point) {
+        if (point == subject) {
+            if (playerRoom == null) playerRoom = new Room(point);
+            return playerRoom;
+        }
+        if (workRoom == null) workRoom = new Room(point);
+        return workRoom;
+    }
+
+    private void direct(Window window) {
+        if (!windows.contains(window)) {
+            isolated |= 1 << windows.size();
+            windows.add(window);
+        }
+    }
+
+    // A clipped eave can trade a strip at one end for a strip at the other as
+    // the first ray moves. Only trim indirect growth, never the actual hit.
+    private Window steadyEdge(Window window) {
+        int area = (window.maxX - window.minX) * (window.maxZ - window.minZ);
+        for (int i = 0; i < previous.size(); i++) {
+            Window old = previous.window(i);
+            if (old.minY != window.minY || old.maxY != window.maxY) continue;
+            int l = Math.max(window.minX, old.minX), r = Math.min(window.maxX, old.maxX);
+            int b = Math.max(window.minZ, old.minZ), f = Math.min(window.maxZ, old.maxZ);
+            if (l < r && b < f && (r - l) * (f - b) * 4 >= 3 * area)
+                return new Window(l, window.minY, b, r, window.maxY, f);
+        }
+        return window;
+    }
+
     private void roof(Focus point, int x, int hitY, int z, int budget) {
+        Room room = room(point);
         if (!spreading && jambStep != null && jambStep.contains(x, hitY, z)) {
-            add(jambStep);
+            direct(jambStep);
             return;
         }
         int y = hitY;
-        while (y > point.y && hitY - y < 4 && roofBlock(x, y - 1, z)) y--;
-        if (y <= point.y || !underside(x, y, z)) {
+        boolean stair = grid.partial(x, y, z) && open(x, y + 1, z);
+        if (!stair) while (y > point.y && hitY - y < 4 && roofBlock(x, y - 1, z)) y--;
+        if (y <= point.y || !stair && !underside(x, y, z)) {
             if (!doorway(point, x, hitY, z)) {
                 eave(point, x, hitY, z);
                 if (!covered(x, hitY, z)) stairEnd(x, hitY, z);
@@ -511,18 +678,36 @@ final class CutawaySurvey {
         while (high < ceiling && high - y <= 4 && roofBlock(x, high, z)) high++;
         // A short lintel may span a door. Thick horizontal rock and vertical walls stay solid.
         if (high - y > 2 && (high - y > 4 || substantial(x, y + 1, z) && substantial(x, high - 2, z))) return;
+        if (room.beyond(x, z)) {
+            if (point == subject) crossed = true;
+            direct(new Window(x, y, z, x + 1, high, z + 1));
+            return;
+        }
         int left = x, right = x, back = z, front = z;
         int minX = spreading ? seedX - REACH : x - 6, maxX = spreading ? seedX + REACH : x + 6;
         int minZ = spreading ? seedZ - REACH : z - 6, maxZ = spreading ? seedZ + REACH : z + 6;
-        while (left > minX && underside(left - 1, y, z)) left--;
-        while (right < maxX && underside(right + 1, y, z)) right++;
+        minX = room.lower(x, minX, room.west, room.east);
+        maxX = room.upper(x, maxX, room.west, room.east);
+        minZ = room.lower(z, minZ, room.north, room.south);
+        maxZ = room.upper(z, maxZ, room.north, room.south);
+        if (x <= room.west || x >= room.east) {
+            minZ = Math.max(minZ, Math.min(z, point.z - 2));
+            maxZ = Math.min(maxZ, Math.max(z, point.z + 2));
+        }
+        if (z <= room.north || z >= room.south) {
+            minX = Math.max(minX, Math.min(x, point.x - 2));
+            maxX = Math.min(maxX, Math.max(x, point.x + 2));
+        }
+        while (left > minX && continues(x, y, z, left - 1, z, stair)) left--;
+        while (right < maxX && continues(x, y, z, right + 1, z, stair)) right++;
         // The first row can itself run between corner supports.
         if (left > minX && corner(left - 1, y, z, left)) left--;
         if (right < maxX && corner(right + 1, y, z, right)) right++;
-        while (back > minZ && connectedRow(left, right, y, back - 1)) back--;
-        while (front < maxZ && connectedRow(left, right, y, front + 1)) front++;
+        while (back > minZ && connectedRow(left, right, y, back - 1, stair, z)) back--;
+        while (front < maxZ && connectedRow(left, right, y, front + 1, stair, z)) front++;
         if (left == right && back == front) {
-            stairEnd(x, y, z);
+            if (!room.inside(x, z)) direct(new Window(x, y, z, x + 1, high, z + 1));
+            else stairEnd(x, y, z);
             return;
         }
         if (high > y + 1) {
@@ -571,9 +756,25 @@ final class CutawaySurvey {
             && (underside(x, y, z - 1) || underside(x, y, z + 1));
     }
 
-    private boolean connectedRow(int left, int right, int y, int z) {
+    // The same stair course can continue over a support. Only its cap may join.
+    private boolean continues(int x, int y, int z, int a, int b, boolean stair) {
+        return underside(a, y, b) || stair && roofBlock(a, y, b)
+            && grid.partial(a, y, b)
+            && open(a, y + 1, b)
+            && grid.sameRoof(x, y, z, a, y, b);
+    }
+
+    private boolean connectedRow(int left, int right, int y, int z, boolean stair, int row) {
         for (int x = left; x <= right; x++) {
-            if (underside(x, y, z)) continue;
+            if (continues(x, y, row, x, z, stair)) continue;
+            // An interior post with clearance on all four sides supports just
+            // one roof cell. Keep the post solid, as at the edge of the row.
+            if (x > left && x < right
+                && corner(x, y, z, x - 1)
+                && underside(x - 1, y, z)
+                && underside(x + 1, y, z)
+                && open(x, y - 1, z - 1)
+                && open(x, y - 1, z + 1)) continue;
             // A support under a corner must not leave an entire opaque eave across the foreground.
             if (right > left && (x == left || x == right)
                 && underside(x == left ? left + 1 : right - 1, y, z)
@@ -592,6 +793,17 @@ final class CutawaySurvey {
     }
 
     private void add(Window window) {
+        if (spreading) window = steadyEdge(window);
+        if (!spreading && workRoom == null) {
+            for (int i = 0; i < windows.size(); i++) {
+                Window w = windows.get(i);
+                if ((isolated & 1 << i) == 0 && window.contains(w.minX, w.minY, w.minZ)
+                    && window.contains(w.maxX - 1, w.maxY - 1, w.maxZ - 1)) {
+                    windows.set(i, window);
+                    return;
+                }
+            }
+        }
         if (!windows.contains(window)) windows.add(window);
     }
 }

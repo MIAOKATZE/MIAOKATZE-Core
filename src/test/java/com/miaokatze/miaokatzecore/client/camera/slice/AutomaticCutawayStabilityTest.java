@@ -70,6 +70,61 @@ class AutomaticCutawayStabilityTest {
     }
 
     @Test
+    void resumingALevelWalkRechecksThePendingLedgeFromTheNewPosition() {
+        enter();
+        observe(83, 0);
+        at(1650, 83);
+        observe(85, 1800);
+        state.resumeAfterPause(3260 * MS);
+        observe(85, 3260);
+        at(3460, 83);
+        observe(84, 3580);
+        observe(83, 3900);
+        at(6000, 83);
+        observe(85, 6100);
+        state.resumeAfterPause(6300 * MS);
+        observe(85, 6300);
+        at(7949, 83);
+        at(7950, 85);
+        observe(82, 7951);
+        at(7951, 82);
+    }
+
+    @Test
+    void pausingWithAHigherReadingCannotLeaveAnEarlierLedgeQueued() {
+        enter();
+        observe(83, 0);
+        observe(84, 100);
+        observe(86, 300);
+        state.resumeAfterPause(1100 * MS);
+        observe(86, 1100);
+        at(1300, 82);
+        observe(83, 1400);
+        observe(82, 1600);
+        at(3100, 82);
+    }
+
+    @Test
+    void walkingUnderTheSameRoofConfirmsEntryBeforeTheFullDelay() {
+        HeightSlice a = HeightSlice.automatic(Integer.MAX_VALUE, new Cutaway(new Window(0, 80, 0, 4, 81, 4)));
+        HeightSlice b = HeightSlice.automatic(Integer.MAX_VALUE, new Cutaway(new Window(6, 82, 0, 8, 83, 4)));
+        state.observe(a, 0, PLAYER, null);
+        state.observe(b, 103 * MS, PLAYER, null);
+        assertFalse(
+            state.poll(140 * MS)
+                .enabled());
+        state.reset();
+        state.observe(a, 0, PLAYER, null);
+        state.observe(a, 103 * MS, PLAYER, null);
+        assertSame(a, state.poll(103 * MS));
+        state.observe(HeightSlice.disabled(), 120 * MS, PLAYER, null);
+        assertSame(a, state.poll(510 * MS));
+        assertFalse(
+            state.poll(520 * MS)
+                .enabled());
+    }
+
+    @Test
     void aRepeatedTwoBlockStepIsNotAContinuedAscent() {
         enter();
         observe(83, 0);

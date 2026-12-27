@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import com.miaokatze.miaokatzecore.api.camera.CameraBasis;
 import com.miaokatze.miaokatzecore.api.camera.CameraPose;
+import com.miaokatze.miaokatzecore.api.camera.CameraRay;
 import com.miaokatze.miaokatzecore.api.camera.Cutaway;
 import com.miaokatze.miaokatzecore.api.camera.Cutaway.Focus;
 import com.miaokatze.miaokatzecore.api.camera.Cutaway.Window;
@@ -147,6 +148,15 @@ class RoofContinuityTest {
                 return (x < 0) == (a < 0);
             }
         };
+        // Enter the threshold near its edge, then reach its centre. A two-step
+        // gate used to shrink the wooden lip to single cells for one survey.
+        Cutaway crossed = scan(room, -.15, 26, 59, Cutaway.NONE);
+        for (double x : new double[] { .19, .53, .70 }) {
+            crossed = scan(room, x, 26, 59, crossed);
+            assertTrue(crossed.hides(-1, 11, 0));
+            assertTrue(crossed.hides(-2, 12, -1));
+            assertFalse(crossed.hides(-3, 11, 3));
+        }
         Cutaway cut = scan(room, 1.39, 27, 59, Cutaway.NONE);
         cut = scan(room, .5, 28, 59, cut);
         assertTrue(cut.hides(0, 11, 2));
@@ -162,6 +172,52 @@ class RoofContinuityTest {
         assertEquals(1, changes);
         assertTrue(cut.hides(-1, 12, 1));
         assertFalse(cut.hides(0, 11, 2));
+    }
+
+    @Test
+    void aStairEaveDoesNotReopenBehindThePlayerOnTheWayToTheJamb() {
+        Grid slope = new Grid() {
+
+            @Override
+            public boolean opaque(int x, int y, int z) {
+                if (x <= 0) return wall(x, y, z);
+                if (x > 7) return false;
+                return y == 14 && Math.abs(z) <= 1 || (x == 2 || x == 7) && Math.abs(z) == 3 && y >= 7 && y < 12;
+            }
+
+            @Override
+            public boolean partial(int x, int y, int z) {
+                return x >= 1 && x <= 7 && Math.abs(z) >= 2 && Math.abs(z) <= 4 && y == 15 - Math.abs(z);
+            }
+
+            @Override
+            public boolean partialHit(int x, int y, int z, CameraRay ray, double from, double to) {
+                if (!partial(x, y, z)) return false;
+                if (ray.originY() + ray.directionY() * from < y + .5) return true;
+                double a = ray.originZ() + ray.directionZ() * from - z;
+                double b = ray.originZ() + ray.directionZ() * to - z;
+                return z < 0 ? Math.max(a, b) > .5 : Math.min(a, b) < .5;
+            }
+        };
+        // The rear course once became solid, faded, and became solid again
+        // in two consecutive surveys as the near stair hit moved past a post.
+        double[] positions = { 6.25, 3.53, 2.85, 2.51, 2, 1.66 };
+        double[] angles = { -13, 13.1, 18.8, 21.1, 23.4, 25.3 };
+        for (int sign : new int[] { -1, 1 }) {
+            Cutaway last = Cutaway.NONE;
+            for (int i = 0; i < positions.length; i++) {
+                double yaw = sign > 0 ? angles[i] : 180 - angles[i];
+                Cutaway next = scan(slope, positions[i], yaw, 59, last);
+                if (i == 0) assertTrue(next.hides(5, 13, -2 * sign));
+                if (i > 0) for (int x = 1; x <= 7; x++) {
+                    if (!last.hides(x, 13, -2 * sign)) assertFalse(next.hides(x, 13, -2 * sign));
+                }
+                assertFalse(next.hides(2, 8, 3 * sign));
+                assertFalse(next.hides(0, 9, 2 * sign));
+                last = next;
+            }
+            assertFalse(last.hides(5, 13, -2 * sign));
+        }
     }
 
     @Test

@@ -50,6 +50,8 @@ public final class SliceMeshes {
     private static long committedRevision = -1, geometryRevision, lastBudget, managerGeneration;
     private static boolean released = true;
     private static String failure;
+    private static long scheduledRebuilds;
+    private static int affectedSections;
     private static Status lastStatus = new Status(
         State.DISABLED,
         true,
@@ -209,6 +211,7 @@ public final class SliceMeshes {
                     section.setBuildCancellationToken(null);
                 }
                 ((SliceMeshScheduler) manager).core$scheduleSliceRebuild(section);
+                scheduledRebuilds++;
             }
         }
         return refreshStatus();
@@ -274,6 +277,15 @@ public final class SliceMeshes {
             + sample;
     }
 
+    /** Render-thread counters for comparing automatic and manual clips without walking the renderer. */
+    public static long scheduledRebuilds() {
+        return scheduledRebuilds;
+    }
+
+    public static int affectedSections() {
+        return affectedSections;
+    }
+
     public static boolean fullTerrain() {
         return !committed.enabled() && !displayTarget.enabled() && touched.isEmpty();
     }
@@ -314,10 +326,12 @@ public final class SliceMeshes {
         managerWorld = null;
     }
 
+    private static boolean affects(HeightSlice slice, RenderSection section) {
+        return SliceMeshRules.affectsSection(slice, section.getOriginX(), section.getOriginY(), section.getOriginZ());
+    }
+
     public static RenderSection sectionAdded(RenderSectionManager source, RenderSection section) {
-        if (source == manager && target != null
-            && target.slice.enabled()
-            && SliceMeshRules.affectsSection(target.slice, section.getOriginY())) {
+        if (source == manager && target != null && target.slice.enabled() && affects(target.slice, section)) {
             pending.add(section);
             enqueue(section);
             refreshStatus();
@@ -332,8 +346,7 @@ public final class SliceMeshes {
         if (task instanceof SliceMeshTask) {
             ((SliceMeshTask) task).core$setSliceSnapshot(snapshot);
             building.put(render, snapshot);
-            if (snapshot != null && snapshot.slice.enabled()
-                && SliceMeshRules.affectsSection(snapshot.slice, render.getOriginY())) {
+            if (snapshot != null && snapshot.slice.enabled() && affects(snapshot.slice, render)) {
                 pending.add(render);
                 refreshStatus();
             }
@@ -374,11 +387,10 @@ public final class SliceMeshes {
                 .output();
             Snapshot stamp = ((SliceMeshOutput) output).core$getSliceSnapshot();
             boolean required = source == manager && (pending.contains(output.render) || touched.contains(output.render)
-                || target != null && SliceMeshRules.affectsSection(target.slice, output.render.getOriginY()));
+                || target != null && affects(target.slice, output.render));
             boolean obsolete = stamp != null && (stamp.manager != source || stamp.world != managerWorld
                 || source != manager
-                || stamp != target
-                    && (required || SliceMeshRules.affectsSection(stamp.slice, output.render.getOriginY())));
+                || stamp != target && (required || affects(stamp.slice, output.render)));
             // Untagged work can predate ownership. It cannot overwrite a required boundary rebuild.
             if (stamp == null && required) obsolete = true;
             if (!obsolete) continue;
@@ -409,7 +421,7 @@ public final class SliceMeshes {
             Snapshot stamp = ((SliceMeshOutput) output).core$getSliceSnapshot();
             if (!progress.acknowledge(output.render, stamp, output.buildTime >= lastSubmittedToken(output.render))
                 || stamp == null) continue;
-            if (SliceMeshRules.affectsSection(stamp.slice, output.render.getOriginY())) touched.add(output.render);
+            if (affects(stamp.slice, output.render)) touched.add(output.render);
             else touched.remove(output.render);
         }
         if (changed) geometryRevision++;
@@ -465,13 +477,20 @@ public final class SliceMeshes {
                 : original;
     }
 
+    public static IBlockAccess renderAccess(Snapshot snapshot, IBlockAccess original, int x, int y, int z) {
+        if (snapshot == null || !snapshot.slice.enabled()) return original;
+        HeightSlice slice = snapshot.slice;
+        if (slice.cutaway()
+            .size() == 0) return renderAccess(snapshot, original, y);
+        return slice.containsBlock(x, y, z) && (SliceMeshRules.affectsSection(slice, y) || slice.cutaway()
+            .touches(x, y, z, 1, 2)) ? new SliceBlockAccess(original, slice, y) : original;
+    }
+
     public static boolean opensFace(IBlockAccess access, int x, int y, int z, int side) {
         FaceScope scope = FACE.get();
         return scope != null && scope.snapshot != null
             && scope.access == access
-            && scope.x == x
-            && scope.z == z
-            && SliceMeshRules.opensFace(scope.snapshot.slice, scope.y, y, side);
+            && SliceMeshRules.opensFace(scope.snapshot.slice, scope.x, scope.y, scope.z, x, y, z, side);
     }
 
     public static final class FaceScope implements AutoCloseable {
@@ -499,6 +518,7 @@ public final class SliceMeshes {
 
     private static void changeTarget(long epoch, HeightSlice slice, long revision, Minecraft mc) {
         HeightSlice old = target == null ? HeightSlice.disabled() : target.slice;
+        boolean roofsOnly = target != null && target.ownerEpoch == epoch && SliceMeshRules.sameBand(old, slice);
         target = new Snapshot(manager, managerWorld, epoch, revision, slice);
         progress.target(target);
         displayTarget = slice;
@@ -506,11 +526,19 @@ public final class SliceMeshes {
         failure = null;
         queue.clear();
         enqueued.clear();
-        pending.addAll(touched);
+        if (!roofsOnly) pending.addAll(touched);
         for (RenderSection section : manager.getAllRenderSections()) {
-            if (!section.isDisposed() && (SliceMeshRules.affectsSection(old, section.getOriginY())
-                || SliceMeshRules.affectsSection(slice, section.getOriginY()))) pending.add(section);
+            if (section.isDisposed()) continue;
+            if (roofsOnly) {
+                // Walking into a room under a mountain must not remesh the entire unchanged horizon.
+                // Never drop work still waiting for a native upload, even outside the new roof.
+                if (SliceMeshRules
+                    .touchesEitherRoof(old, slice, section.getOriginX(), section.getOriginY(), section.getOriginZ()))
+                    pending.add(section);
+                else if (touched.contains(section) && !pending.contains(section)) installed.put(section, target);
+            } else if (affects(old, section) || affects(slice, section)) pending.add(section);
         }
+        affectedSections = pending.size();
         ArrayList<RenderSection> ordered = new ArrayList<>(pending);
         final double px = mc != null && mc.renderViewEntity != null ? mc.renderViewEntity.posX : 0;
         final double py = mc != null && mc.renderViewEntity != null ? mc.renderViewEntity.posY : 0;
@@ -568,6 +596,7 @@ public final class SliceMeshes {
     }
 
     private static void forgetTarget() {
+        affectedSections = 0;
         target = null;
         displayTarget = HeightSlice.disabled();
         displayRevision = -1;

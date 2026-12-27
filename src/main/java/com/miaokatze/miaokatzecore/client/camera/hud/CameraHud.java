@@ -8,6 +8,7 @@ import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.util.StatCollector;
 
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
@@ -17,6 +18,7 @@ import com.miaokatze.miaokatzecore.api.camera.HeightSlice;
 import com.miaokatze.miaokatzecore.client.camera.CameraControl;
 import com.miaokatze.miaokatzecore.client.camera.CameraControls;
 import com.miaokatze.miaokatzecore.client.camera.CameraFrame;
+import com.miaokatze.miaokatzecore.client.camera.CameraOverlay;
 import com.miaokatze.miaokatzecore.client.camera.CameraSettings;
 import com.miaokatze.miaokatzecore.client.camera.SliceState;
 import com.miaokatze.miaokatzecore.client.camera.hud.CameraHudLayout.Control;
@@ -43,7 +45,13 @@ public final class CameraHud {
     private static CameraFrame pendingFrame;
     private static HeightSlice pendingSlice;
 
+    private static final CameraSettingsGear GEAR = new CameraSettingsGear();
+
     private CameraHud() {}
+
+    public static CameraOverlay settingsButton(CameraFrame frame, CameraControls controls, int x, int y) {
+        return GEAR.hit(frame, controls, x, y);
+    }
 
     /** Only the current raw event coordinates are accepted; these are not Mouse.getX()/getY() polls. */
     public static boolean pointer(CameraFrame frame, CameraSettings settings, CameraControls controls, int displayX,
@@ -72,7 +80,7 @@ public final class CameraHud {
             }
             return true;
         }
-        Control hit = layout.hit(x, y);
+        Control hit = layout.hit(x, y, controls.supportsAutomatic());
         if (hit == Control.NONE) return false;
         // Wheel over the panel must not reach hotbar/business camera listeners.
         if (wheel != 0) {
@@ -125,6 +133,9 @@ public final class CameraHud {
                 case RESET:
                     controls.resetView();
                     break;
+                case AUTOMATIC:
+                    controls.toggleAutomatic();
+                    break;
                 case SLICE_TOGGLE:
                     request(frame, controls, slice.enabled() ? HeightSlice.disabled() : currentSlice());
                     break;
@@ -163,6 +174,12 @@ public final class CameraHud {
 
     /** Draw from RenderGameOverlayEvent.Post(ALL); crosshair cancellation stays in the client hook. */
     public static void render(CameraFrame frame, CameraSettings settings, CameraControls controls) {
+        if (frame == null || settings == null || controls == null) return;
+        renderToolbar(frame, settings, controls);
+        GEAR.render(frame, settings.hud(), controls);
+    }
+
+    private static void renderToolbar(CameraFrame frame, CameraSettings settings, CameraControls controls) {
         if (!available(frame, settings, controls)) return;
         Minecraft mc = Minecraft.getMinecraft();
         ScaledResolution resolution = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
@@ -213,11 +230,12 @@ public final class CameraHud {
             button(mc.fontRenderer, 98, 43, 86, "俯角 +", Control.PITCH_PLUS, settings, controls, frame);
             button(mc.fontRenderer, 8, 63, 86, "缩小", Control.ZOOM_MINUS, settings, controls, frame);
             button(mc.fontRenderer, 98, 63, 86, "放大", Control.ZOOM_PLUS, settings, controls, frame);
+            boolean auto = controls.supportsAutomatic();
             button(
                 mc.fontRenderer,
                 8,
                 84,
-                70,
+                auto ? 56 : 70,
                 slice.enabled() ? "X光：开" : "X光：关",
                 Control.SLICE_TOGGLE,
                 settings,
@@ -225,14 +243,28 @@ public final class CameraHud {
                 frame);
             button(
                 mc.fontRenderer,
-                82,
+                auto ? 68 : 82,
                 84,
-                102,
+                auto ? 56 : 102,
                 hideAbove ? "隐藏上方" : "隐藏下方",
                 Control.SLICE_DIRECTION,
                 settings,
                 controls,
                 frame);
+            if (auto) {
+                String state = settings.automatic() == CameraSettings.Automatic.OFF ? "off"
+                    : slice.enabled() ? "paused" : "on";
+                button(
+                    mc.fontRenderer,
+                    128,
+                    84,
+                    56,
+                    StatCollector.translateToLocal("miaokatzecore.camera.auto." + state),
+                    Control.AUTOMATIC,
+                    settings,
+                    controls,
+                    frame);
+            }
             boolean canSlice = controls.supports(CameraControl.SLICE) && frame.sliceSupported();
             String layer = slice.enabled() && slice.hasLower() && slice.hasUpper()
                 ? "保留Y" + slice.minimumY() + ".." + ((long) slice.maximumY() - 1)
@@ -417,6 +449,8 @@ public final class CameraHud {
             case RESET:
                 return settings.navigation()
                     .reset() && controls.supports(CameraControl.RESET);
+            case AUTOMATIC:
+                return frame.sliceSupported() && controls.supportsAutomatic();
             case SLICE_TOGGLE:
             case SLICE_DIRECTION:
             case HEIGHT:
@@ -473,7 +507,7 @@ public final class CameraHud {
         text(font, label, right - font.getStringWidth(label), y, color);
     }
 
-    private static void rect(double x, double y, double width, double height, int color) {
+    static void rect(double x, double y, double width, double height, int color) {
         gradient(x, y, width, height, color, color);
     }
 

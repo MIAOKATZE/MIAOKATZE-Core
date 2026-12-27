@@ -47,7 +47,7 @@ public abstract class MixinAngelicaSliceTask implements SliceMeshTask {
     private boolean core$nativeBoundaryScope(RenderBlocks renderer, Block block, int x, int y, int z,
         Operation<Boolean> original) {
         IBlockAccess originalAccess = renderer.blockAccess;
-        renderer.blockAccess = SliceMeshes.renderAccess(core$sliceSnapshot, originalAccess, y);
+        renderer.blockAccess = SliceMeshes.renderAccess(core$sliceSnapshot, originalAccess, x, y, z);
         try (SliceMeshes.FaceScope ignored = SliceMeshes.enter(core$sliceSnapshot, renderer.blockAccess, x, y, z)) {
             return original.call(renderer, block, x, y, z);
         } finally {

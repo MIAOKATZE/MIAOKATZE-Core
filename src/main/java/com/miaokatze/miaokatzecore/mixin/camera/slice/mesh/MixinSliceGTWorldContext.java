@@ -20,7 +20,8 @@ import com.miaokatze.miaokatzecore.client.camera.slice.SliceMeshes;
 public abstract class MixinSliceGTWorldContext {
 
     @WrapOperation(
-        method = { "renderNegativeYFacing", "renderPositiveYFacing" },
+        method = { "renderNegativeYFacing", "renderPositiveYFacing", "renderNegativeXFacing", "renderPositiveXFacing",
+            "renderNegativeZFacing", "renderPositiveZFacing" },
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/block/Block;shouldSideBeRendered(Lnet/minecraft/world/IBlockAccess;IIII)Z",

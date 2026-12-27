@@ -29,3 +29,8 @@ miaokatzecore.firearm.key.mode=Switch fire mode
 miaokatzecore.firearm.key.ammo=Switch ammo
 miaokatzecore.firearm.reserve=Low reserve
 miaokatzecore.firearm.none=No reserve
+
+miaokatzecore.camera.settings=Settings
+miaokatzecore.camera.auto.on=Auto on
+miaokatzecore.camera.auto.off=Auto off
+miaokatzecore.camera.auto.paused=Paused

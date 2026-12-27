@@ -7,8 +7,12 @@ import java.util.Objects;
 
 import net.minecraft.client.Minecraft;
 
+import com.miaokatze.miaokatzecore.api.camera.CameraBasis;
+import com.miaokatze.miaokatzecore.api.camera.Cutaway;
 import com.miaokatze.miaokatzecore.api.camera.HeightSlice;
+import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
 import com.miaokatze.miaokatzecore.client.camera.CameraFrame;
+import com.miaokatze.miaokatzecore.client.camera.CameraSettings;
 import com.miaokatze.miaokatzecore.client.camera.SliceState;
 
 /**
@@ -49,6 +53,7 @@ public final class SliceBackend {
     }
 
     private static final Scope NO_SCOPE = () -> {};
+    private static final AutomaticCutaway AUTOMATIC = new AutomaticCutaway();
     private static Object world;
     private static long epoch, nextRevision, requestedRevision, displayedRevision;
     private static HeightSlice requested = HeightSlice.disabled();
@@ -63,6 +68,15 @@ public final class SliceBackend {
 
     /** Called once while assembling a rendered camera frame; never from a mesh worker or picker. */
     public static Snapshot freeze(Minecraft mc, long ownerEpoch, HeightSlice target) {
+        return freeze(mc, ownerEpoch, target, CameraSettings.Automatic.OFF, null, null, 0, null, false);
+    }
+
+    public static long automaticSurveys() {
+        return AUTOMATIC.surveys();
+    }
+
+    public static Snapshot freeze(Minecraft mc, long ownerEpoch, HeightSlice target, CameraSettings.Automatic policy,
+        CameraBasis basis, OrthographicProjection projection, long transform, Cutaway.Focus focus, boolean hold) {
         Objects.requireNonNull(mc, "mc");
         Objects.requireNonNull(target, "target");
         long managerGeneration = SliceMeshes.managerGeneration();
@@ -82,6 +96,23 @@ public final class SliceBackend {
         String unavailable = meshUnavailableReason != null ? meshUnavailableReason : SliceShaders.unsupportedReason();
         boolean supported = unavailable == null;
         HeightSlice displayed = supported ? target : HeightSlice.disabled();
+        if (supported && !target.enabled()
+            && policy != CameraSettings.Automatic.OFF
+            && mc.thePlayer != null
+            && mc.theWorld != null) {
+            displayed = AUTOMATIC.update(
+                mc.theWorld,
+                mc.thePlayer,
+                ownerEpoch,
+                transform,
+                basis,
+                projection,
+                policy,
+                focus,
+                hold,
+                System.nanoTime());
+            displayed = AUTOMATIC.roof.prepare(mc, displayed);
+        } else AUTOMATIC.detach();
         if (!changed && !lastDisplayed.equals(displayed)) displayedRevision = ++nextRevision;
         lastDisplayed = displayed;
         SliceMeshes.Status status = SliceMeshes.update(mc, ownerEpoch, displayed, displayedRevision);
@@ -96,6 +127,7 @@ public final class SliceBackend {
             if (!lastDisplayed.equals(displayed)) displayedRevision = ++nextRevision;
             lastDisplayed = displayed;
             // Existing caps must be restored even when a native task provider proves unsupported after activation.
+            AUTOMATIC.detach();
             SliceMeshes.release();
             status = SliceMeshes.tick(mc);
         }
@@ -133,12 +165,22 @@ public final class SliceBackend {
                 0,
                 frame.displayWidth(),
                 frame.displayHeight(),
-                slice.featheredCaps());
+                slice.featheredCaps(),
+                slice.cutaway(),
+                slice.automatic() && slice.hasUpper());
             renderEpoch = frame.ownerEpoch();
             renderTransformRevision = frame.transformRevision();
             renderSliceRevision = frame.sliceRevision();
         }
         SliceShaders.beginFrame(renderData);
+    }
+
+    public static void renderRoof(Minecraft mc, float partial, double x, double y, double z) {
+        if (renderData != null) AUTOMATIC.roof.draw(mc, partial, x, y, z);
+    }
+
+    public static void atlasChanged() {
+        AUTOMATIC.roof.clear();
     }
 
     public static void endWorldFrame() {
@@ -186,6 +228,7 @@ public final class SliceBackend {
         try {
             SliceShaders.endFrame();
         } finally {
+            AUTOMATIC.detach();
             SliceMeshes.release();
             session = false;
             world = null;

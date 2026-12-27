@@ -18,7 +18,7 @@ final class CameraPlayerBody {
 
     private CameraPlayerBody() {}
 
-    static void render(Minecraft mc, float partialTicks) {
+    static void render(Minecraft mc, float partialTicks, boolean fillShadows) {
         Entity player = mc.thePlayer;
         if (player == null || mc.theWorld == null || player.worldObj != mc.theWorld) return;
         double x = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks;
@@ -34,6 +34,7 @@ final class CameraPlayerBody {
             RenderHelper.enableStandardItemLighting();
             mc.entityRenderer.enableLightmap(partialTicks);
             int brightness = player.getBrightnessForRender(partialTicks);
+            if (fillShadows) brightness = (brightness & 0xFFFF0000) | Math.max(13 * 16, brightness & 0xFFFF);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, brightness % 65536, brightness / 65536);
             GL11.glColor4f(1, 1, 1, 1);
             RenderManager.instance.renderEntityWithPosYaw(

@@ -22,9 +22,10 @@ public abstract class MixinSliceLightDataCache {
     @Inject(method = "compute", at = @At("RETURN"), cancellable = true, remap = false)
     private void core$cutLight(int x, int y, int z, CallbackInfoReturnable<Integer> cir) {
         HeightSlice slice = SliceMeshes.lightingSlice();
-        if (!SliceLightingRules.compensates(slice, y)) return;
+        if (!SliceLightingRules.compensates(slice, x, y, z)) return;
         int original = cir.getReturnValue();
-        if (SliceLightingRules.removedSample(slice, y)) {
+        if (slice.cutaway()
+            .hides(x, y, z) || SliceLightingRules.removedSample(slice, y)) {
             // Removed or fading layers neither block the sky nor occlude native smooth AO.
             cir.setReturnValue(
                 LightDataAccess.packAO(1) | LightDataAccess.packSL(15)

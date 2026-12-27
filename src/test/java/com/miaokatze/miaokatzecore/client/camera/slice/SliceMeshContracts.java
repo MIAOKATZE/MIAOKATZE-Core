@@ -18,6 +18,7 @@ public final class SliceMeshContracts {
     }
 
     public static void main(String[] args) {
+        CutawayContracts.run();
         nativeProgress();
         lighting();
         HeightSlice band = HeightSlice.between(-17, 16, 0);

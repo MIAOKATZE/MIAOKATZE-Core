@@ -9,6 +9,21 @@ public final class CameraHudContracts {
     private static int checks;
 
     public static void main(String[] args) {
+        com.miaokatze.miaokatzecore.api.camera.ViewportCoordinates gear = CameraHudLayout
+            .settingsBounds(640, 360, null);
+        require(gear.contains(620, 20) && !gear.contains(632, 20), "gear owned bounds");
+        com.miaokatze.miaokatzecore.api.camera.ViewportCoordinates map = new com.miaokatze.miaokatzecore.api.camera.ViewportCoordinates(
+            500,
+            0,
+            140,
+            145);
+        com.miaokatze.miaokatzecore.api.camera.ViewportCoordinates offset = CameraHudLayout
+            .settingsBounds(640, 360, map);
+        require(offset.x() + offset.width() < map.x(), "gear avoids minimap labels");
+        require(
+            CameraHudLayout.settingsBounds(12, 12, null)
+                .contains(0, 0),
+            "gear small canvas");
         near(CameraPointerCapture.guiX(0, 1920, 960), 0, "left physical edge");
         near(CameraPointerCapture.guiX(1919, 1920, 960), 959.5, "right physical edge");
         near(CameraPointerCapture.guiY(1079, 1080, 540), 0, "top physical edge");
@@ -38,6 +53,9 @@ public final class CameraHudContracts {
         require(
             normal.hit(12 + 182, 14 + 150) == CameraHudLayout.Control.FEATHER,
             "maximum feather endpoint is clickable");
+        require(normal.hit(12 + 146, 14 + 88, true) == CameraHudLayout.Control.AUTOMATIC, "auto control");
+        require(normal.hit(12 + 146, 14 + 88) == CameraHudLayout.Control.SLICE_DIRECTION, "legacy control");
+        require(normal.hit(12 + 80, 14 + 88, true) == CameraHudLayout.Control.SLICE_DIRECTION, "auto row direction");
         CameraHudLayout folded = new CameraHudLayout(640, 360, 12, 14, 192, true);
         require(folded.hit(20, 50) == CameraHudLayout.Control.NONE, "folded body does not capture world input");
         CameraHudLayout bar = new CameraHudLayout(640, 360, 12, 14, 192, false, true, true);

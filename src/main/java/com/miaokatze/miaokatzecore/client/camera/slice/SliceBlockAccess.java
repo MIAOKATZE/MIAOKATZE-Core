@@ -25,38 +25,40 @@ final class SliceBlockAccess implements IBlockAccess {
         this.renderedY = renderedY;
     }
 
-    private boolean hidden(int y) {
-        return SliceMeshRules.hidesNeighbor(slice, renderedY, y);
+    private boolean hidden(int x, int y, int z) {
+        return slice.cutaway()
+            .hides(x, y, z) || SliceMeshRules.hidesNeighbor(slice, renderedY, y);
     }
 
     @Override
     public Block getBlock(int x, int y, int z) {
-        return hidden(y) ? Blocks.air : original.getBlock(x, y, z);
+        return hidden(x, y, z) ? Blocks.air : original.getBlock(x, y, z);
     }
 
     @Override
     public TileEntity getTileEntity(int x, int y, int z) {
-        return hidden(y) ? null : original.getTileEntity(x, y, z);
+        return hidden(x, y, z) ? null : original.getTileEntity(x, y, z);
     }
 
     @Override
     public int getLightBrightnessForSkyBlocks(int x, int y, int z, int minimum) {
-        return SliceLightingRules.brightness(slice, y, original.getLightBrightnessForSkyBlocks(x, y, z, minimum));
+        int light = original.getLightBrightnessForSkyBlocks(x, y, z, minimum);
+        return SliceLightingRules.compensates(slice, x, y, z) ? light & ~0xF00000 | 0xF00000 : light;
     }
 
     @Override
     public int getBlockMetadata(int x, int y, int z) {
-        return hidden(y) ? 0 : original.getBlockMetadata(x, y, z);
+        return hidden(x, y, z) ? 0 : original.getBlockMetadata(x, y, z);
     }
 
     @Override
     public int isBlockProvidingPowerTo(int x, int y, int z, int side) {
-        return hidden(y) ? 0 : original.isBlockProvidingPowerTo(x, y, z, side);
+        return hidden(x, y, z) ? 0 : original.isBlockProvidingPowerTo(x, y, z, side);
     }
 
     @Override
     public boolean isAirBlock(int x, int y, int z) {
-        return hidden(y) || original.isAirBlock(x, y, z);
+        return hidden(x, y, z) || original.isAirBlock(x, y, z);
     }
 
     @Override
@@ -76,6 +78,6 @@ final class SliceBlockAccess implements IBlockAccess {
 
     @Override
     public boolean isSideSolid(int x, int y, int z, ForgeDirection side, boolean defaultValue) {
-        return !hidden(y) && original.isSideSolid(x, y, z, side, defaultValue);
+        return !hidden(x, y, z) && original.isSideSolid(x, y, z, side, defaultValue);
     }
 }

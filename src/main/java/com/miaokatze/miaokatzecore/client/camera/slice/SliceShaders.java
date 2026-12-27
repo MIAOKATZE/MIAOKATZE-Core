@@ -11,7 +11,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
+import com.miaokatze.miaokatzecore.api.camera.CameraBasis;
 import com.miaokatze.miaokatzecore.api.camera.CameraPose;
+import com.miaokatze.miaokatzecore.api.camera.Cutaway;
 import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
 import com.miaokatze.miaokatzecore.api.camera.SliceSurfaceRule;
 
@@ -37,8 +39,11 @@ public final class SliceShaders {
 
         public final boolean enabled;
         final float lower, upper, band, upY, upZ, eyeOffset, inverseX, inverseY, inverseZ, inverseOffsetZ;
-        final boolean featheredCaps;
+        final boolean featheredCaps, fillShadows;
         final float layerOffset;
+        final Cutaway cutaway;
+        final CameraBasis axes;
+        final float depthOffset;
         public final int viewportX, viewportY, viewportWidth, viewportHeight;
 
         public FrameData(boolean enabled, double lowerBound, double upperBound, double bandWidth, CameraPose pose,
@@ -60,6 +65,25 @@ public final class SliceShaders {
         public FrameData(boolean enabled, double lowerBound, double upperBound, double bandWidth, CameraPose pose,
             OrthographicProjection projection, int viewportX, int viewportY, int viewportWidth, int viewportHeight,
             boolean featheredCaps) {
+            this(
+                enabled,
+                lowerBound,
+                upperBound,
+                bandWidth,
+                pose,
+                projection,
+                viewportX,
+                viewportY,
+                viewportWidth,
+                viewportHeight,
+                featheredCaps,
+                Cutaway.NONE,
+                false);
+        }
+
+        FrameData(boolean enabled, double lowerBound, double upperBound, double bandWidth, CameraPose pose,
+            OrthographicProjection projection, int viewportX, int viewportY, int viewportWidth, int viewportHeight,
+            boolean featheredCaps, Cutaway cutaway, boolean fillShadows) {
             Objects.requireNonNull(pose, "pose");
             Objects.requireNonNull(projection, "projection");
             if (!Double.isFinite(lowerBound) || !Double.isFinite(upperBound)
@@ -70,6 +94,10 @@ public final class SliceShaders {
                 || viewportHeight <= 0) {
                 throw new IllegalArgumentException("Invalid slice shader frame");
             }
+            this.cutaway = cutaway;
+            this.fillShadows = fillShadows;
+            axes = cutaway.size() == 0 ? null : new CameraBasis(pose);
+            depthOffset = (float) projection.depthOffset();
             this.enabled = enabled;
             this.featheredCaps = featheredCaps;
             layerOffset = (float) (pose.anchorY() - Math.floor(pose.anchorY()));
@@ -206,6 +234,18 @@ public final class SliceShaders {
                 + ".w) * "
                 + "u_CoreSliceInverseProjection.xyz + vec3(0.0, 0.0, u_CoreSliceInverseProjection.w);\n";
         } else {
+            // A sky-only correction misses the Nether floor. Adjust the native light sample
+            // before tint, face shading and AO, without touching the shared lightmap or gamma.
+            String light = "vec4 lightColor = _light_color(_vert_tex_light_coord);";
+            if (source.contains(light)) {
+                declarations += "uniform int u_CoreSliceEnabled;\nuniform int u_CoreFillShadows;\n";
+                source = source.replace(
+                    light,
+                    light + "\n    if (u_CoreSliceEnabled != 0 && u_CoreFillShadows != 0) {"
+                        + "\n        float shade = max(0.0, 1.0 - max(lightColor.r, max(lightColor.g, lightColor.b)));"
+                        + "\n        lightColor.rgb += 0.45 * shade * shade;"
+                        + "\n    }");
+            }
             assignment = "\n  v_CoreSliceEye = (u_ModelViewMatrix * vec4(position, 1.0)).xyz;\n";
         }
         int main = source.indexOf("void main() {");
@@ -276,6 +316,7 @@ public final class SliceShaders {
                     }
                 }
                 thresholds.append(");\n");
+                text = text.replace("CORE_WINDOW_COUNT", Integer.toString(Cutaway.MAX_WINDOWS));
                 return text.replace(
                     "// CORE_SLICE_CONSTANTS",
                     thresholds.toString() + "const float coreSliceCapEpsilon = "
@@ -292,7 +333,9 @@ public final class SliceShaders {
 
     private static final class Locations {
 
-        final int enabled, bounds, worldUp, inverseProjection, featheredCaps, layerOffset;
+        final int enabled, bounds, worldUp, inverseProjection, featheredCaps;
+        final int cutInfo, kept, axisX, axisZ, fillShadows;
+        final int[] windows = new int[Cutaway.MAX_WINDOWS * 2];
         boolean enabledValue;
         FrameData uploadedData;
 
@@ -302,7 +345,14 @@ public final class SliceShaders {
             worldUp = Bridge.location(program, "u_CoreSliceWorldUp");
             inverseProjection = Bridge.location(program, "u_CoreSliceInverseProjection");
             featheredCaps = Bridge.location(program, "u_CoreSliceFeatheredCaps");
-            layerOffset = Bridge.location(program, "u_CoreSliceLayerOffset");
+            cutInfo = Bridge.location(program, "u_CoreCutInfo");
+            fillShadows = Bridge.location(program, "u_CoreFillShadows");
+            kept = Bridge.location(program, "u_CoreKept");
+            axisX = Bridge.location(program, "u_CoreAxisX");
+            axisZ = Bridge.location(program, "u_CoreAxisZ");
+            if (cutInfo >= 0) for (int i = 0; i < windows.length; i++) {
+                windows[i] = Bridge.location(program, "u_CoreWindows[" + i + "]");
+            }
         }
     }
 
@@ -354,8 +404,8 @@ public final class SliceShaders {
             if (!enabled) return;
             if (locations.uploadedData == data) return;
             backend.uniform3f(locations.bounds, data.lower, data.upper, data.band);
+            if (locations.fillShadows >= 0) backend.uniform1i(locations.fillShadows, data.fillShadows ? 1 : 0);
             if (locations.featheredCaps >= 0) backend.uniform1i(locations.featheredCaps, data.featheredCaps ? 1 : 0);
-            if (locations.layerOffset >= 0) backend.uniform1f(locations.layerOffset, data.layerOffset);
             backend.uniform4f(locations.worldUp, 0, data.upY, data.upZ, data.eyeOffset);
             if (locations.inverseProjection >= 0) backend.uniform4f(
                 locations.inverseProjection,
@@ -363,6 +413,46 @@ public final class SliceShaders {
                 data.inverseY,
                 data.inverseZ,
                 data.inverseOffsetZ);
+            if (locations.cutInfo >= 0) {
+                backend.uniform3f(locations.cutInfo, data.cutaway.size(), data.depthOffset, data.layerOffset);
+                if (data.cutaway.size() != 0) {
+                    CameraBasis axes = data.axes;
+                    CameraPose pose = axes.pose();
+                    double x = Math.floor(pose.anchorX()), y = Math.floor(pose.anchorY()),
+                        z = Math.floor(pose.anchorZ());
+                    Cutaway.Focus kept = data.cutaway.kept();
+                    if (kept == null) backend.uniform4f(locations.kept, 0, 0, 0, 0);
+                    else backend
+                        .uniform4f(locations.kept, (float) (kept.x - x), (float) (kept.y - y), (float) (kept.z - z), 1);
+                    backend.uniform4f(
+                        locations.axisX,
+                        (float) axes.rightX(),
+                        (float) axes.upX(),
+                        (float) -axes.forwardX(),
+                        (float) (pose.anchorX() - x));
+                    backend.uniform4f(
+                        locations.axisZ,
+                        (float) axes.rightZ(),
+                        (float) axes.upZ(),
+                        (float) -axes.forwardZ(),
+                        (float) (pose.anchorZ() - z));
+                    for (int i = 0; i < data.cutaway.size(); i++) {
+                        Cutaway.Window w = data.cutaway.window(i);
+                        backend.uniform4f(
+                            locations.windows[i * 2],
+                            (float) (w.minX - x),
+                            (float) (w.minY - y),
+                            (float) (w.minZ - z),
+                            0);
+                        backend.uniform4f(
+                            locations.windows[i * 2 + 1],
+                            (float) (w.maxX - x),
+                            (float) (w.maxY - y),
+                            (float) (w.maxZ - z),
+                            0);
+                    }
+                }
+            }
             locations.uploadedData = data;
         }
 

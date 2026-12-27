@@ -12,6 +12,18 @@ public final class SliceMeshRules {
 
     /** Legacy feather is shader-only; layer-fading caps also need native faces across ceil(featherWidth). */
     public static boolean sameGeometry(HeightSlice first, HeightSlice second) {
+        return sameBand(first, second) && first.cutaway()
+            .equals(second.cutaway());
+    }
+
+    static boolean touchesEitherRoof(HeightSlice first, HeightSlice second, int x, int y, int z) {
+        return first.cutaway()
+            .touches(x, y, z, 16, 2)
+            || second.cutaway()
+                .touches(x, y, z, 16, 2);
+    }
+
+    static boolean sameBand(HeightSlice first, HeightSlice second) {
         return first.enabled() == second.enabled() && first.hasLower() == second.hasLower()
             && first.hasUpper() == second.hasUpper()
             && first.featheredCaps() == second.featheredCaps()
@@ -20,6 +32,22 @@ public final class SliceMeshRules {
                 || Math.ceil(first.featherWidth()) == Math.ceil(second.featherWidth()))
             && (!first.hasLower() || first.minimumY() == second.minimumY())
             && (!first.hasUpper() || first.maximumY() == second.maximumY());
+    }
+
+    public static boolean opensFace(HeightSlice slice, int x, int y, int z, int nx, int ny, int nz, int side) {
+        if (slice.cutaway()
+            .size() == 0) return x == nx && z == nz && opensFace(slice, y, ny, side);
+        if (side < 0 || side > 5) return false;
+        int step = (side & 1) == 0 ? -1 : 1;
+        return nx - x == (side >= 4 ? step : 0) && ny - y == (side <= 1 ? step : 0)
+            && nz - z == (side == 2 || side == 3 ? step : 0)
+            && slice.containsBlock(x, y, z)
+            && !slice.containsBlock(nx, ny, nz);
+    }
+
+    public static boolean affectsSection(HeightSlice slice, int x, int y, int z) {
+        return affectsSection(slice, y) || slice.cutaway()
+            .touches(x, y, z, 16, 2);
     }
 
     public static boolean opensFace(HeightSlice slice, int blockY, int neighborY, int side) {

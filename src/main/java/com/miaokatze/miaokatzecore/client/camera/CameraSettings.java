@@ -10,6 +10,13 @@ import com.miaokatze.miaokatzecore.api.camera.HeightSlice;
 /** Immutable named policies. Consumers may cache a settings instance until a policy or slice request changes. */
 public final class CameraSettings {
 
+    public enum Automatic {
+        OFF,
+        TERRAIN,
+        TERRAIN_AND_ROOFS
+    }
+
+    private final Automatic automatic;
     private final Render render;
     private final Input input;
     private final Hud hud;
@@ -18,6 +25,7 @@ public final class CameraSettings {
     private final HeightSlice slice;
 
     private CameraSettings(Builder builder) {
+        automatic = builder.automatic;
         render = builder.render;
         input = builder.input;
         hud = builder.hud;
@@ -48,6 +56,10 @@ public final class CameraSettings {
 
     public WorldCameras.GuiPolicy guiPolicy() {
         return guiPolicy;
+    }
+
+    public Automatic automatic() {
+        return automatic;
     }
 
     public HeightSlice slice() {
@@ -87,6 +99,13 @@ public final class CameraSettings {
             .build();
         private WorldCameras.GuiPolicy guiPolicy = WorldCameras.GuiPolicy.SUSPEND;
         private HeightSlice slice = HeightSlice.disabled();
+        private Automatic automatic = Automatic.OFF;
+
+        /** Legacy sources opt out. A manual height band always takes precedence. */
+        public Builder automatic(Automatic value) {
+            automatic = Objects.requireNonNull(value, "automatic");
+            return this;
+        }
 
         public Builder render(Render value) {
             render = Objects.requireNonNull(value, "render");

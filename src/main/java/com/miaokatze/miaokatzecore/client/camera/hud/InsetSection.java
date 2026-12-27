@@ -8,16 +8,12 @@ import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
-import net.minecraft.client.renderer.RenderBlocks;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
-import net.minecraftforge.client.ForgeHooksClient;
-import net.minecraftforge.client.MinecraftForgeClient;
 
 import org.lwjgl.opengl.GL11;
 
+import com.miaokatze.miaokatzecore.client.camera.CameraBlockMesh;
 import com.miaokatze.miaokatzecore.client.miaovisonlite.MiaoVisonLiteDisplayList;
 import com.miaokatze.miaokatzecore.client.miaovisonlite.MiaoVisonLiteRenderScope;
 
@@ -202,76 +198,10 @@ public final class InsetSection implements AutoCloseable {
 
         private MiaoVisonLiteDisplayList compilePass(Minecraft mc, WorldClient world, ExtendedBlockStorage layer,
             int pass) {
-            MiaoVisonLiteDisplayList mesh = null;
-            Tessellator tess = null;
-            MiaoVisonLiteRenderScope.ClientTessState caller;
-            try {
-                caller = new MiaoVisonLiteRenderScope.ClientTessState(Tessellator.instance);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException("Cannot isolate inset terrain tessellation", failure);
-            }
-            Map<Block, double[]> original = new IdentityHashMap<>();
-            RenderBlocks renderer = new RenderBlocks(world);
-            int oldPass = MinecraftForgeClient.getRenderPass();
-            boolean rendered = false, retained = false;
-            try {
-                mc.getTextureManager()
-                    .bindTexture(TextureMap.locationBlocksTexture);
-                ForgeHooksClient.setRenderPass(pass);
-                for (int ly = 0; ly < 16; ly++) {
-                    for (int lz = 0; lz < 16; lz++) {
-                        for (int lx = 0; lx < 16; lx++) {
-                            Block block = layer.getBlockByExtId(lx, ly, lz);
-                            int bx = x + lx, by = y + ly, bz = z + lz;
-                            if (block.isAir(world, bx, by, bz) || block.getRenderType() < 0
-                                || !block.canRenderInPass(pass)) continue;
-                            if (tess == null) {
-                                mesh = MiaoVisonLiteDisplayList.allocate();
-                                if (mesh == null)
-                                    throw new IllegalStateException("Inset terrain display list unavailable");
-                                mesh.begin();
-                                // Angelica selects the capture tessellator when it opens this list.
-                                tess = Tessellator.instance;
-                                tess.startDrawingQuads();
-                                tess.setTranslation(-x, -y, -z);
-                            }
-                            original.computeIfAbsent(
-                                block,
-                                value -> new double[] { value.getBlockBoundsMinX(), value.getBlockBoundsMinY(),
-                                    value.getBlockBoundsMinZ(), value.getBlockBoundsMaxX(), value.getBlockBoundsMaxY(),
-                                    value.getBlockBoundsMaxZ() });
-                            rendered |= renderer.renderBlockByRenderType(block, bx, by, bz);
-                        }
-                    }
-                }
-                if (tess != null) {
-                    tess.draw();
-                    mesh.finish();
-                }
-                retained = rendered;
-                return retained ? mesh : null;
-            } finally {
-                try {
-                    if (mesh != null && !retained) mesh.close();
-                } finally {
-                    ForgeHooksClient.setRenderPass(oldPass);
-                    original.forEach((block, b) -> {
-                        block.setBlockBounds(
-                            (float) b[0],
-                            (float) b[1],
-                            (float) b[2],
-                            (float) b[3],
-                            (float) b[4],
-                            (float) b[5]);
-                        MiaoVisonLiteRenderScope.releaseNativeContext(block);
-                    });
-                    try {
-                        caller.restore();
-                    } catch (IllegalAccessException failure) {
-                        throw new IllegalStateException("Cannot restore inset terrain tessellation", failure);
-                    }
-                }
-            }
+            return CameraBlockMesh.compile(mc, world, pass, x, y, z, batch -> {
+                for (int ly = 0; ly < 16; ly++) for (int lz = 0; lz < 16; lz++) for (int lx = 0; lx < 16; lx++)
+                    batch.block(layer.getBlockByExtId(lx, ly, lz), x + lx, y + ly, z + lz);
+            });
         }
 
         @Override

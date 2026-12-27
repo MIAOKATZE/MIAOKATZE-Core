@@ -3,6 +3,8 @@
 
 package com.miaokatze.miaokatzecore.client.camera.hud;
 
+import com.miaokatze.miaokatzecore.api.camera.ViewportCoordinates;
+
 /** Shared, Minecraft-free drawing and hit geometry, including tiny/resized canvases. */
 public final class CameraHudLayout {
 
@@ -25,7 +27,23 @@ public final class CameraHudLayout {
         SLICE_TOGGLE,
         SLICE_DIRECTION,
         HEIGHT,
-        FEATHER
+        FEATHER,
+        AUTOMATIC
+    }
+
+    /** Shared top-right slot. A top-right minimap moves the gear just left of its labels. */
+    public static ViewportCoordinates settingsBounds(int width, int height, ViewportCoordinates map) {
+        int size = Math.max(1, Math.min(24, Math.min(width, height)));
+        int x = Math.max(0, width - 8 - size);
+        int y = Math.max(0, Math.min(9, height - size));
+        if (map != null && map.x() < x + size
+            && map.x() + map.width() > x
+            && map.y() < y + size
+            && map.y() + map.height() > y) {
+            if (map.x() >= size + 4) x = (int) map.x() - size - 4;
+            else y = Math.max(0, Math.min(height - size, (int) (map.y() + map.height()) + 4));
+        }
+        return new ViewportCoordinates(x, y, size, size);
     }
 
     public final double x, y, scale, width, height;
@@ -65,6 +83,10 @@ public final class CameraHudLayout {
     }
 
     public Control hit(double screenX, double screenY) {
+        return hit(screenX, screenY, false);
+    }
+
+    public Control hit(double screenX, double screenY, boolean automatic) {
         double px = localX(screenX), py = localY(screenY);
         if (sliceBar) {
             if (px < 0 || px >= 72 || py < 0 || py >= 220) return Control.NONE;
@@ -78,6 +100,8 @@ public final class CameraHudLayout {
         if (py >= 23 && py < 39) return threeButtons(px, Control.YAW_MINUS, Control.YAW_PLUS, Control.RESET);
         if (py >= 43 && py < 59) return twoButtons(px, Control.PITCH_MINUS, Control.PITCH_PLUS);
         if (py >= 63 && py < 79) return twoButtons(px, Control.ZOOM_MINUS, Control.ZOOM_PLUS);
+        if (automatic && py >= 84 && py < 100)
+            return threeButtons(px, Control.SLICE_TOGGLE, Control.SLICE_DIRECTION, Control.AUTOMATIC);
         if (py >= 84 && py < 100) return px >= 8 && px < 78 ? Control.SLICE_TOGGLE
             : px >= 82 && px < 184 ? Control.SLICE_DIRECTION : Control.PANEL;
         if (px >= 10 && px <= 182 && py >= 116 && py < 131) return Control.HEIGHT;

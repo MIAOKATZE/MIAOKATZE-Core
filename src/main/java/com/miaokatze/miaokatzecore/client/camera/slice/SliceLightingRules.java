@@ -10,6 +10,11 @@ public final class SliceLightingRules {
 
     private SliceLightingRules() {}
 
+    public static boolean compensates(HeightSlice slice, int x, int y, int z) {
+        return compensates(slice, y) || slice.lightCompensation() && slice.cutaway()
+            .touches(x, y, z, 1, 2);
+    }
+
     public static boolean compensates(HeightSlice slice, int sampleY) {
         if (!slice.enabled() || !slice.lightCompensation()) return false;
         double radius = Math.ceil(slice.featherWidth()) + 2;

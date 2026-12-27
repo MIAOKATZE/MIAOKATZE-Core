@@ -81,6 +81,30 @@ final class CameraSession {
             }
 
             @Override
+            public boolean supportsSettings() {
+                return owner == sampledOwner && sampledOwner.active() && delegate.supportsSettings();
+            }
+
+            @Override
+            public void openSettings() {
+                if (!supportsSettings()) return;
+                delegate.openSettings();
+                if (owner == sampledOwner && sampledOwner.active()) sample(mc);
+            }
+
+            @Override
+            public boolean supportsAutomatic() {
+                return delegate.supportsAutomatic();
+            }
+
+            @Override
+            public void toggleAutomatic() {
+                if (!sampledOwner.active() || owner != sampledOwner) return;
+                delegate.toggleAutomatic();
+                sample(mc);
+            }
+
+            @Override
             public void requestSlice(HeightSlice slice) {
                 if (!sampledOwner.active() || owner != sampledOwner) return;
                 delegate.requestSlice(slice);

@@ -13,6 +13,7 @@ import org.lwjgl.opengl.GL11;
 
 import com.miaokatze.miaokatzecore.api.camera.CameraBasis;
 import com.miaokatze.miaokatzecore.api.camera.CameraRay;
+import com.miaokatze.miaokatzecore.api.camera.HeightSlice;
 import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
 import com.miaokatze.miaokatzecore.api.camera.ProjectedPoint;
 import com.miaokatze.miaokatzecore.api.camera.RayInterval;
@@ -159,7 +160,6 @@ public final class WorldCameraHooks {
             else view = mixed;
         }
         CameraSettings settings = SESSION.settings();
-        SliceBackend.Snapshot slice = SliceBackend.freeze(mc, owner.epoch, settings.slice());
         long revision = FRAMES.transformRevision(
             view,
             mc.displayWidth,
@@ -167,6 +167,18 @@ public final class WorldCameraHooks {
             scaled.getScaledWidth(),
             scaled.getScaledHeight());
         CameraBasis basis = FRAMES.basis(view, revision);
+        boolean automatic = settings.automatic() != CameraSettings.Automatic.OFF && !settings.slice()
+            .enabled();
+        SliceBackend.Snapshot slice = SliceBackend.freeze(
+            mc,
+            owner.epoch,
+            settings.slice(),
+            settings.automatic(),
+            basis,
+            view.projection,
+            revision,
+            automatic ? owner.source.cutawayFocus() : null,
+            automatic && (flight != null || INPUT.captured() || owner.source.holdCutaway()));
         CameraFrame snapshot = new CameraFrame(
             owner.owner,
             owner.epoch,
@@ -250,8 +262,13 @@ public final class WorldCameraHooks {
             renderScope.worldLastOrigin(f.realX, f.realY, f.realZ);
         }
         f.worldLast = true;
+        // Draw the reference behind the player silhouette. Solid walls still own their original depth.
+        SliceBackend.renderRoof(mc, partialTicks, f.realX, f.realY, f.realZ);
         if ((flight == null || flight.lens.clearOfPlayer()) && f.settings.render()
-            .renderPlayerBody()) CameraPlayerBody.render(mc, partialTicks);
+            .renderPlayerBody()) {
+            HeightSlice slice = f.frame.displayedSlice();
+            CameraPlayerBody.render(mc, partialTicks, slice.automatic() && slice.hasUpper());
+        }
     }
 
     /** Avoid an earlier third-person copy at a temporarily anchored view-entity position. */

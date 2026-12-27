@@ -33,13 +33,12 @@ public final class SliceSurfaceRule {
                 + (normalY >= NORMAL_Y_THRESHOLD ? -CAP_EPSILON : normalY <= -NORMAL_Y_THRESHOLD ? CAP_EPSILON : 0);
             worldY = Math.floor(insideY) + .5;
         }
-        boolean solidCaps = !slice.featheredCaps() || slice.featherWidth() == 0;
-        if (solidCaps && slice.hasUpper()
-            && normalY >= NORMAL_Y_THRESHOLD
-            && Math.abs(worldY - slice.maximumY()) <= CAP_EPSILON) return 1;
-        if (solidCaps && slice.hasLower()
-            && normalY <= -NORMAL_Y_THRESHOLD
-            && Math.abs(worldY - slice.minimumY()) <= CAP_EPSILON) return 1;
+        // A top face and a removed ceiling underside share a plane. Classify both before testing
+        // the interpolated height, which can fall on either side of the plane within a triangle.
+        if (Math.abs(normalY) >= NORMAL_Y_THRESHOLD) {
+            if (slice.hasUpper() && Math.abs(worldY - slice.maximumY()) <= CAP_EPSILON) return normalY > 0 ? 1 : 0;
+            if (slice.hasLower() && Math.abs(worldY - slice.minimumY()) <= CAP_EPSILON) return normalY < 0 ? 1 : 0;
+        }
         if (slice.hasLower() && worldY < slice.minimumY() || slice.hasUpper() && worldY >= slice.maximumY()) return 0;
         double feather = slice.featherWidth();
         if (feather == 0) return 1;

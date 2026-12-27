@@ -95,6 +95,21 @@ public final class SliceBackendContracts implements Opcodes {
             require(
                 terrain.invoke(null, "other:shader", VERTEX) == VERTEX,
                 mode + ": unrelated terrain resource remains unchanged");
+            String lit = VERTEX
+                .replace("gl_Position", "vec4 lightColor = _light_color(_vert_tex_light_coord); gl_Position");
+            String patched = (String) terrain.invoke(null, "sodium:blocks/block_layer_opaque.vsh", lit);
+            require(
+                sdl ? patched == lit
+                    : patched.contains("u_CoreSliceEnabled != 0 && u_CoreFillShadows != 0")
+                        && patched.lastIndexOf("lightColor.rgb") < patched.lastIndexOf("gl_Position"),
+                mode + ": dark terrain correction is scoped to the active cut");
+            require(
+                !((String) vertex.invoke(null, lit, true)).contains("u_CoreFillShadows"),
+                mode + ": no light change on GUI or fixed-function objects");
+            require(
+                terrain.invoke(null, "sodium:blocks/block_layer_opaque.vsh", patched)
+                    .equals(patched),
+                mode + ": light compensation is injected once");
             String reason = (String) slice.getMethod("unsupportedReason")
                 .invoke(null);
             require(

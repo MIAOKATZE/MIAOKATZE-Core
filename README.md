@@ -12,6 +12,8 @@ MIAOKATZE Core is the required library for GTSR, GTMB, GTIT and GTSWN. All four 
 
 GTMB shares projection data between its first-person view, isometric inset and full isometric view. Core also handles model animation and smooth camera transitions.
 
+The gear in the upper right opens settings in GTMB isometric view and GTSWN Factory Mode. When terrain blocks the view of both the player and the surrounding area, the camera hides the layers above the obstruction across the whole screen. GTMB can also fade the roof of a small room.
+
 ## Tooltip charts and tables
 
 <p align="center">

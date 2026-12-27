@@ -29,3 +29,8 @@ miaokatzecore.firearm.key.mode=切換射擊模式
 miaokatzecore.firearm.key.ammo=切換彈種
 miaokatzecore.firearm.reserve=備彈不足
 miaokatzecore.firearm.none=無備彈
+
+miaokatzecore.camera.settings=設定
+miaokatzecore.camera.auto.on=自動避擋開
+miaokatzecore.camera.auto.off=自動避擋關
+miaokatzecore.camera.auto.paused=避擋暫停

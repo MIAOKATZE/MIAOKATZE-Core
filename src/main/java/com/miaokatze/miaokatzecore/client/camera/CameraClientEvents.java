@@ -5,9 +5,11 @@ package com.miaokatze.miaokatzecore.client.camera;
 
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.TextureStitchEvent;
 import net.minecraftforge.common.MinecraftForge;
 
 import com.miaokatze.miaokatzecore.client.camera.hud.CameraHud;
+import com.miaokatze.miaokatzecore.client.camera.slice.SliceBackend;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -28,6 +30,11 @@ public final class CameraClientEvents {
     }
 
     @SubscribeEvent
+    public void reload(TextureStitchEvent.Post event) {
+        SliceBackend.atlasChanged();
+    }
+
+    @SubscribeEvent
     public void beforeOverlay(RenderGameOverlayEvent.Pre event) {
         if (event.type != RenderGameOverlayEvent.ElementType.CROSSHAIRS) return;
         CameraFrame frame = WorldCameraHooks.frame();
@@ -39,7 +46,7 @@ public final class CameraClientEvents {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = cpw.mods.fml.common.eventhandler.EventPriority.LOWEST)
     public void afterOverlay(RenderGameOverlayEvent.Post event) {
         if (event.type != RenderGameOverlayEvent.ElementType.ALL) return;
         Minecraft mc = Minecraft.getMinecraft();

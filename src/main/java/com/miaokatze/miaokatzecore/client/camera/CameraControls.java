@@ -28,4 +28,18 @@ public interface CameraControls {
     default void resetView() {}
 
     default void requestSlice(HeightSlice slice) {}
+
+    /** Explicit opt-in keeps the existing toolbar unchanged for legacy sources. */
+    default boolean supportsAutomatic() {
+        return false;
+    }
+
+    default void toggleAutomatic() {}
+
+    /** The shared gear is independent of both the camera panel and the manual X-ray strip. */
+    default boolean supportsSettings() {
+        return false;
+    }
+
+    default void openSettings() {}
 }

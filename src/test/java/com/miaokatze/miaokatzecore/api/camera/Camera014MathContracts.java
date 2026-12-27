@@ -125,6 +125,17 @@ public final class Camera014MathContracts {
         near(1, SliceSurfaceRule.coverageAt(above, 60, -1), "new bottom cap remains opaque");
         near(0, SliceSurfaceRule.coverageAt(above, 60, 1), "inward normal receives no cap override");
         near(.5, SliceSurfaceRule.coverageAt(above, 61, 0), "lower interior feather");
+        for (int i = -19; i <= 19; ++i) {
+            double err = i * .0001;
+            for (double feather : new double[] { 0, 2 }) {
+                HeightSlice upper = HeightSlice.below(70, feather);
+                HeightSlice lowerBound = HeightSlice.above(-17, feather);
+                near(1, SliceSurfaceRule.coverageAt(upper, 70 + err, 1), "retained floor");
+                near(0, SliceSurfaceRule.coverageAt(upper, 70 + err, -1), "removed underside");
+                near(1, SliceSurfaceRule.coverageAt(lowerBound, -17 + err, -1), "retained ceiling");
+                near(0, SliceSurfaceRule.coverageAt(lowerBound, -17 + err, 1), "removed top");
+            }
+        }
         int kept = 0;
         for (int y = 0; y < 4; y++) {
             for (int x = 0; x < 4; x++) {

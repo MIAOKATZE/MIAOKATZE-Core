@@ -153,7 +153,8 @@ final class CameraInputState {
         }
         // Only an initiating press or wheel can be claimed. World gestures keep their releases.
         if (!mc.gameSettings.hideGUI && (wheel != 0 || eventButton >= 0 && pressed)) {
-            CameraOverlay surface = session.owner().source.overlay();
+            CameraOverlay surface = CameraHud.settingsButton(frame, controls, guiX(frame, eventX), guiY(frame, eventY));
+            if (surface == null) surface = session.owner().source.overlay();
             if (surface != null) {
                 int x = guiX(frame, eventX), y = guiY(frame, eventY);
                 if (surface.contains(x, y)) {

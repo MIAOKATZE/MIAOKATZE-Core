@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 import com.miaokatze.miaokatzecore.api.camera.CameraPose;
+import com.miaokatze.miaokatzecore.api.camera.Cutaway;
 import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
 
 /** Client-thread ownership. This contract can load without Minecraft or OpenGL. */
@@ -94,6 +95,16 @@ public final class WorldCameras {
         /** Immutable policy sampled by Core at tick/render boundaries. Legacy sources remain passive HUD users. */
         default CameraSettings settings() {
             return CameraSettings.legacy(options(), guiPolicy());
+        }
+
+        /** Optional confirmed working cell, independent of the player's own window. */
+        default Cutaway.Focus cutawayFocus() {
+            return null;
+        }
+
+        /** Keep the current aperture while a consumer owns an edit or drag gesture. */
+        default boolean holdCutaway() {
+            return false;
         }
 
         default CameraControls controls() {

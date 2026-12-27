@@ -14,7 +14,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.miaokatze.miaokatzecore.client.camera.slice.SliceMeshes;
 
-/** Leave all block queries intact; only admit actual outward Y faces within a frozen meshing scope. */
+/** Leave all block queries intact; only admit actual outward faces within a frozen meshing scope. */
 @Mixin(RenderBlocks.class)
 public abstract class MixinSliceRenderBlocks {
 

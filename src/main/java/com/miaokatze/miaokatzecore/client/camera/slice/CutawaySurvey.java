@@ -21,6 +21,8 @@ import com.miaokatze.miaokatzecore.api.camera.VoxelRay;
 final class CutawaySurvey {
 
     static final int RANGE = 320;
+    private static final int REACH = 5;
+    private static final int[] STEPS = { 0, -1, 1, -2, 2 };
     private static final int CLEAR = Integer.MAX_VALUE;
     private static final int CENTER = 3, BODY = 63;
     // Head, feet, shoulders, then three rings around the player. Opposite spokes are four bits apart.
@@ -34,6 +36,18 @@ final class CutawaySurvey {
         default void begin(Focus point, boolean player) {}
 
         boolean opaque(int x, int y, int z);
+
+        default boolean sameRoof(int x, int y, int z, int a, int h, int b) {
+            return true;
+        }
+
+        default boolean partial(int x, int y, int z) {
+            return false;
+        }
+
+        default boolean partialHit(int x, int y, int z, CameraRay ray, double from, double to) {
+            return false;
+        }
     }
 
     private final Grid grid;
@@ -46,7 +60,9 @@ final class CutawaySurvey {
     private final int[] rayX = new int[RANGE + 1], rayZ = new int[RANGE + 1];
     private final int[] underside = new int[22];
     private int ceiling = CLEAR;
-    private boolean maintaining;
+    private boolean maintaining, precise, spreading;
+    private int seedX, seedZ;
+    private double px, py, pz;
 
     CutawaySurvey(Grid grid, int height, CameraBasis axes, OrthographicProjection projection, boolean roofs) {
         this.grid = grid;
@@ -56,12 +72,22 @@ final class CutawaySurvey {
         this.roofs = roofs;
     }
 
+    HeightSlice scan(Focus player, Focus work, boolean active, double x, double eye, double z) {
+        precise = true;
+        px = x;
+        py = eye;
+        pz = z;
+        return scan(player, work, active);
+    }
+
     HeightSlice scan(Focus player, Focus work, boolean active) {
         if (axes.forwardY() > -.125) return HeightSlice.disabled();
         maintaining = active;
         if (player != null) sample(player, true);
+        int direct = windows.size();
         // A distant blueprint can fade an obstructing roof, but cannot lower the world's ceiling.
         if (roofs && work != null && !work.equals(player) && work.y < ceiling) sample(work, false);
+        spread(player, direct);
         Focus high = work == null || player != null && player.y >= work.y ? player : work;
         Cutaway local = windows.isEmpty() ? Cutaway.NONE : new Cutaway(windows.toArray(new Window[0]), high);
         return HeightSlice.automatic(ceiling, local);
@@ -80,12 +106,15 @@ final class CutawaySurvey {
         if (end <= 0) return;
         Arrays.fill(votes, 0);
         final int limit = Math.min(RANGE, Math.min(height, ceiling) - 1 - point.y);
-        if (player) Arrays.fill(underside, CLEAR);
+        if (!player) {
+            findRoofs(point, end, false);
+            return;
+        }
+        Arrays.fill(underside, CLEAR);
         int thick = 0;
         boolean blocked = false;
-        for (int i = 0; i < (player ? DX.length : 6); i++) {
-            if (!player && i == 1) continue;
-            if (i == 6 && !blocked) return;
+        for (int i = 0; i < DX.length; i++) {
+            if (i == 6 && !blocked) break;
             if (i == 22 && !possibleSheet(limit)) break;
             final int bit = 1 << i;
             CameraRay ray = new CameraRay(
@@ -115,13 +144,13 @@ final class CutawaySurvey {
                 blocked = true;
                 break;
             }
-            if (player && i < underside.length) {
+            if (i < underside.length) {
                 underside[i] = firstMass(point.y, bit, limit);
                 if (underside[i] != CLEAR) thick |= bit;
             }
         }
-        if (player) ceiling = terrain(thick, point.y, limit);
-        if (roofs) findRoofs(point, Math.min(limit, ceiling - point.y - 1));
+        if (blocked) ceiling = terrain(thick, point, limit);
+        if (roofs) findRoofs(point, end, true);
     }
 
     private int firstMass(int y, int bit, int limit) {
@@ -149,11 +178,12 @@ final class CutawaySurvey {
         return false;
     }
 
-    private int terrain(int mask, int y, int limit) {
+    private int terrain(int mask, Focus point, int limit) {
+        int y = point.y;
         int top = CLEAR;
         if ((mask & CENTER) != 0 && Integer.bitCount(mask & BODY) >= (maintaining ? 3 : 4)
             && spans(mask, 6, maintaining ? 4 : 6)
-            && spans(mask, 14, maintaining ? 4 : 5)) {
+            && spans(mask, 14, maintaining ? 4 : 5) || underMass(point, Math.min(underside[0], underside[1]), mask)) {
             // Retain as much headroom as possible while clearing both body rays and at least 80% of nearby
             // obstructed sightlines. An isolated low outlier at the edge must not flatten the entire scene.
             int body = Math.min(underside[0], underside[1]);
@@ -170,63 +200,208 @@ final class CutawaySurvey {
         return top;
     }
 
-    private void findRoofs(Focus point, int limit) {
-        int initial = windows.size();
-        for (int row = 1; row <= limit && windows.size() - initial < Cutaway.MAX_WINDOWS / 2;) {
-            if ((votes[row] & CENTER) == 0) {
-                row++;
-                continue;
+    // The screen-space rings can slide off opposite ends of the same tunnel when the camera turns.
+    // Check the actual three-layer footprint around the player before relinquishing a broad ceiling.
+    private boolean underMass(Focus point, int bottom, int mask) {
+        if (bottom == CLEAR || !thickAt(point.x, bottom, point.z)) return false;
+        // Acquisition needs an interior position; a lone cliff on the open side is not a tunnel.
+        if (!maintaining) {
+            if (Integer.bitCount(mask & BODY) < 4) return false;
+            for (int i = 2; i < 6; i++) if (!thickAt(point.x + 2 * DX[i], bottom, point.z + 2 * DZ[i])) return false;
+        }
+        for (int first = 6; first <= 14; first += 8) {
+            int ring = 0;
+            for (int i = 0; i < 8; i++) if (connectedRock(point, bottom, first + i)) ring |= 1 << i;
+            if (Integer.bitCount(ring) < 5 || (ring & ring >>> 4) == 0) return false;
+        }
+        return true;
+    }
+
+    // A vote at the far edge must connect to the mass above the player. Require a continuous
+    // three-block section and allow one step per column so a sloping cavern still counts.
+    private boolean connectedRock(Focus point, int bottom, int spoke) {
+        int dx = DX[spoke], dz = DZ[spoke], length = Math.max(Math.abs(dx), Math.abs(dz));
+        int y = bottom;
+        for (int i = 1; i <= length; i++) {
+            int x = point.x + dx * i / length, z = point.z + dz * i / length;
+            if (thickAt(x, y, z)) continue;
+            if (y < bottom + 2 && thickAt(x, y + 1, z)) y++;
+            else if (y > Math.max(point.y + 1, bottom - 2) && thickAt(x, y - 1, z)) y--;
+            else return false;
+        }
+        return true;
+    }
+
+    // Breadth first over touching roof sections. Direct player and work rays own their windows
+    // first. A neighbouring course must share a seam, not just a corner or a similar height.
+    private void spread(Focus player, int direct) {
+        if (direct == 0 || windows.size() >= Cutaway.MAX_WINDOWS) return;
+        grid.begin(player, true);
+        int reserved = windows.size();
+        spreading = true;
+        for (int i = 0; i < windows.size() && windows.size() < Cutaway.MAX_WINDOWS; i++) {
+            if (i >= direct && i < reserved) continue;
+            Window w = windows.get(i);
+            boolean crown = w.maxX - w.minX == 1 && w.maxZ - w.minZ == 1;
+            if (!crown && w.maxY - w.minY > 2) continue;
+            int y = crown ? w.maxY - 1 : w.minY;
+            for (int side = 2; side < 6 && windows.size() < Cutaway.MAX_WINDOWS; side++) {
+                int x = DX[side] > 0 ? w.maxX - 1 : w.minX;
+                int z = DZ[side] > 0 ? w.maxZ - 1 : w.minZ;
+                int length = DX[side] == 0 ? w.maxX - w.minX : w.maxZ - w.minZ;
+                for (int j = 0; j < length; j++) {
+                    int a = x + j * Math.abs(DZ[side]), b = z + j * Math.abs(DX[side]);
+                    if (extend(player, a, y, b, DX[side], DZ[side], crown)) break;
+                }
             }
-            int start = row, near = 0;
-            do {
-                near = Math.max(near, Integer.bitCount(votes[row++] & BODY));
-            } while (row <= limit && (votes[row] & CENTER) != 0);
-            if (near >= 2 && row - start <= 2) roof(
-                point,
-                hitX[start],
-                point.y + start,
-                hitZ[start],
-                point.y + row,
-                initial + Cutaway.MAX_WINDOWS / 2);
         }
     }
 
-    private void roof(Focus point, int x, int y, int z, int high, int budget) {
-        // A wall in front of the player is not a ceiling. Prefer the point over their head on shared slabs.
-        if (ceiling(point.x, y, point.z) && Math.abs(point.x - x) <= 4 && Math.abs(point.z - z) <= 4) {
-            x = point.x;
-            z = point.z;
+    private boolean extend(Focus player, int x, int y, int z, int dx, int dz, boolean crown) {
+        int a = x + dx, b = z + dz;
+        if (Math.abs(a - seedX) > REACH || Math.abs(b - seedZ) > REACH || !roofBlock(x, y, z)) return false;
+        for (int dy : STEPS) {
+            int h = y + dy;
+            if (h <= player.y || h >= ceiling
+                || !underside(a, h, b)
+                || covered(a, h, b)
+                || dy < 0 && roofBlock(a, y, b)
+                || !grid.sameRoof(x, y, z, a, h, b)
+                || roofBlock(a, h + 2, b) && roofBlock(a, h + 1, b)) continue;
+            // Crossing a step requires a second contact along the same edge. This also blocks
+            // expansion from a narrow beam to unrelated decorations beside a skylight.
+            if (dy != 0 && (crown || !(seam(x, y, z, a, h, b, dz, dx) || seam(x, y, z, a, h, b, -dz, -dx)))) continue;
+            int count = windows.size();
+            roof(player, a, h, b, Cutaway.MAX_WINDOWS);
+            if (windows.size() != count) return true;
         }
-        if (!ceiling(x, y, z)) return;
+        return false;
+    }
+
+    private boolean seam(int x, int y, int z, int a, int h, int b, int dx, int dz) {
+        return roofBlock(x + dx, y, z + dz) && covered(x + dx, y, z + dz)
+            && underside(a + dx, h, b + dz)
+            && grid.sameRoof(x + dx, y, z + dz, a + dx, h, b + dz);
+    }
+
+    private boolean thickAt(int x, int y, int z) {
+        return solid(x, y, z) && solid(x, y + 1, z) && solid(x, y + 2, z);
+    }
+
+    // Revisit the real sight lines after each window. Two hits at adjacent heights need not be
+    // vertically aligned (stepped ceilings), and a stair face has no vote in terrain coverage.
+    private void findRoofs(Focus point, double end, boolean player) {
+        int budget = windows.size() + Cutaway.MAX_WINDOWS / 2;
+        double x = point.x + .5, y = point.y + .5, z = point.z + .5;
+        if (player && precise) {
+            x = px;
+            y = py;
+            z = pz;
+        }
+        clearRay(point, x, y, z, end, budget);
+        if (!player) return;
+        clearRay(point, x, y - .7, z, end, budget);
+        for (int i = 2; i < 6 && windows.size() < budget; i++)
+            clearRay(point, x + DX[i] * .4, y - .3, z + DZ[i] * .4, end, budget);
+    }
+
+    private void clearRay(Focus point, double x, double y, double z, double end, int budget) {
+        if (windows.size() >= budget) return;
+        CameraRay ray = new CameraRay(x, y, z, -axes.forwardX(), -axes.forwardY(), -axes.forwardZ());
+        VoxelRay.trace(ray, 0, end, grid, (bx, by, bz, from, to) -> {
+            if (by >= ceiling || windows.size() >= budget) return Boolean.TRUE;
+            if (by <= point.y || to - from < 1e-6 || covered(bx, by, bz)) return null;
+            if (!grid.opaque(bx, by, bz) && !grid.partialHit(bx, by, bz, ray, from, to)) return null;
+            if (windows.isEmpty()) {
+                seedX = bx;
+                seedZ = bz;
+            }
+            roof(point, bx, by, bz, budget);
+            // Never reach through a solid wall to erase the next room.
+            return covered(bx, by, bz) ? null : Boolean.TRUE;
+        });
+    }
+
+    private boolean covered(int x, int y, int z) {
+        for (Window w : windows) if (w.contains(x, y, z)) return true;
+        return false;
+    }
+
+    // The top of a single roof support can hide the player even after the adjoining eave fades.
+    // Require an isolated shaft and two neighbours at the crown. Never touch the shaft at player
+    // height, the foot of a support, a freestanding post, or a continuous wall.
+    private void eave(Focus point, int x, int hit, int z) {
+        int top = hit;
+        while (top < hit + 3 && top + 1 < ceiling && roofBlock(x, top + 1, z)) top++;
+        if (top + 1 < height && (!grid.test(x, top + 1, z) || roofBlock(x, top + 1, z))) return;
+        int arms = 0;
+        for (int i = 2; i < 6; i++) if (underside(x + DX[i], top, z + DZ[i])) arms++;
+        if (arms < 2) return;
+        int low = top;
+        for (int y = top - 1; y > point.y && y >= top - 3; y--) {
+            if (!solid(x, y, z) || !solid(x, y - 1, z)) break;
+            for (int i = 2; i < 6; i++) {
+                int a = x + DX[i], b = z + DZ[i];
+                if (!grid.test(a, y, b) || solid(a, y, b) && !underside(a, y, b)) return;
+            }
+            low = y;
+        }
+        if (low < top && low <= hit && windows.size() < Cutaway.MAX_WINDOWS)
+            add(new Window(x, low, z, x + 1, top + 1, z + 1));
+    }
+
+    private void roof(Focus point, int x, int hitY, int z, int budget) {
+        int y = hitY;
+        while (y > point.y && hitY - y < 4 && roofBlock(x, y - 1, z)) y--;
+        if (y <= point.y || !underside(x, y, z)) {
+            eave(point, x, hitY, z);
+            return;
+        }
+        int high = hitY + 1;
+        while (high < ceiling && high - y <= 4 && roofBlock(x, high, z)) high++;
+        // A short lintel may span a door. Thick horizontal rock and vertical walls stay solid.
+        if (high - y > 2 && (high - y > 4 || substantial(x, y + 1, z) && substantial(x, high - 2, z))) return;
         int left = x, right = x, back = z, front = z;
-        while (left > x - 6 && ceiling(left - 1, y, z)) left--;
-        while (right < x + 6 && ceiling(right + 1, y, z)) right++;
-        while (back > z - 6 && connectedRow(left, right, y, back - 1)) back--;
-        while (front < z + 6 && connectedRow(left, right, y, front + 1)) front++;
+        int minX = spreading ? seedX - REACH : x - 6, maxX = spreading ? seedX + REACH : x + 6;
+        int minZ = spreading ? seedZ - REACH : z - 6, maxZ = spreading ? seedZ + REACH : z + 6;
+        while (left > minX && underside(left - 1, y, z)) left--;
+        while (right < maxX && underside(right + 1, y, z)) right++;
+        while (back > minZ && connectedRow(left, right, y, back - 1)) back--;
+        while (front < maxZ && connectedRow(left, right, y, front + 1)) front++;
         if (left == right && back == front) return;
-        // The second course may be narrower, or just a decoration beside a skylight. Do not
-        // suppress glass, torches or uninspected cells by projecting the lower footprint upwards.
-        int upper = y + 1;
-        if (high > upper && solid(x, upper, z)) {
+        if (high > y + 1) {
             int l = x, r = x, b = z, f = z;
-            while (l > left && solid(l - 1, upper, z)) l--;
-            while (r < right && solid(r + 1, upper, z)) r++;
-            while (b > back && solidRow(l, r, upper, b - 1)) b--;
-            while (f < front && solidRow(l, r, upper, f + 1)) f++;
+            while (l > left && course(l - 1, y + 1, high, z)) l--;
+            while (r < right && course(r + 1, y + 1, high, z)) r++;
+            while (b > back && courseRow(l, r, y + 1, high, b - 1)) b--;
+            while (f < front && courseRow(l, r, y + 1, high, f + 1)) f++;
             if (l == left && r == right && b == back && f == front) {
                 add(new Window(left, y, back, right + 1, high, front + 1));
                 return;
             }
-            add(new Window(left, y, back, right + 1, upper, front + 1));
-            if (windows.size() < budget && (l != r || b != f)) add(new Window(l, upper, b, r + 1, high, f + 1));
+            add(new Window(left, y, back, right + 1, y + 1, front + 1));
+            if (windows.size() < budget && (l != r || b != f)) add(new Window(l, y + 1, b, r + 1, high, f + 1));
             return;
         }
-        add(new Window(left, y, back, right + 1, upper, front + 1));
+        add(new Window(left, y, back, right + 1, high, front + 1));
     }
 
-    private boolean solidRow(int left, int right, int y, int z) {
-        for (int x = left; x <= right; x++) if (!solid(x, y, z)) return false;
+    private boolean course(int x, int low, int high, int z) {
+        for (int y = low; y < high; y++) if (!roofBlock(x, y, z)) return false;
         return true;
+    }
+
+    private boolean courseRow(int left, int right, int low, int high, int z) {
+        for (int x = left; x <= right; x++) if (!course(x, low, high, z)) return false;
+        return true;
+    }
+
+    private boolean roofBlock(int x, int y, int z) {
+        return y >= 0 && y < height && grid.test(x, y, z) && (grid.opaque(x, y, z) || grid.partial(x, y, z));
+    }
+
+    private boolean underside(int x, int y, int z) {
+        return roofBlock(x, y, z) && grid.test(x, y - 1, z) && !grid.opaque(x, y - 1, z) && !grid.partial(x, y - 1, z);
     }
 
     private boolean substantial(int x, int y, int z) {
@@ -236,9 +411,12 @@ final class CutawaySurvey {
 
     private boolean connectedRow(int left, int right, int y, int z) {
         for (int x = left; x <= right; x++) {
-            if (ceiling(x, y, z)) continue;
+            if (underside(x, y, z)) continue;
             // A support under a corner must not leave an entire opaque eave across the foreground.
-            if (right - left >= 3 && (x == left || x == right) && solid(x, y, z) && solid(x, y - 1, z)) continue;
+            if (right > left && (x == left || x == right)
+                && solid(x, y, z)
+                && solid(x, y - 1, z)
+                && underside(x == left ? left + 1 : right - 1, y, z)) continue;
             return false;
         }
         return true;

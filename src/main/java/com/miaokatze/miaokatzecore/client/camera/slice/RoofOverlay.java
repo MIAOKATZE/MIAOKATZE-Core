@@ -92,12 +92,14 @@ final class RoofOverlay {
     private void emit(WorldClient world, CameraBlockMesh batch) {
         for (int i = 0; i < geometry.size(); i++) {
             Window w = geometry.window(i);
-            // Surveyed roofs are stationary rectangles of at most 13 x 13 x 3 blocks.
+            // Surveyed roofs are stationary rectangles of at most 13 x 13 x 4 blocks.
             for (int by = w.minY; by < w.maxY; by++)
                 for (int bz = w.minZ; bz < w.maxZ; bz++) for (int bx = w.minX; bx < w.maxX; bx++) {
                     if (!owns(geometry, i, bx, by, bz) || !world.blockExists(bx, by, bz)) continue;
                     Block block = world.getBlock(bx, by, bz);
-                    if (block.isOpaqueCube()) batch.block(block, bx, by, bz);
+                    if (block.isOpaqueCube()
+                        || RoofShape.partial(block) && !block.hasTileEntity(world.getBlockMetadata(bx, by, bz)))
+                        batch.block(block, bx, by, bz);
                 }
         }
     }

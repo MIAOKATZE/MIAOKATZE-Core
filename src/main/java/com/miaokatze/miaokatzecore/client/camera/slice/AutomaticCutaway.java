@@ -13,6 +13,7 @@ import net.minecraft.world.IWorldAccess;
 import net.minecraft.world.World;
 
 import com.miaokatze.miaokatzecore.api.camera.CameraBasis;
+import com.miaokatze.miaokatzecore.api.camera.CameraRay;
 import com.miaokatze.miaokatzecore.api.camera.Cutaway.Focus;
 import com.miaokatze.miaokatzecore.api.camera.HeightSlice;
 import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
@@ -29,6 +30,7 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
     private final Coverage playerArea = new Coverage(), workArea = new Coverage();
     private Coverage area;
     private boolean dirty;
+    private double px, py, pz;
     private final Stability stability = new Stability();
     private long surveys;
 
@@ -71,11 +73,18 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
             work = focus;
             dirty = true;
         }
+        if (mode == Automatic.TERRAIN_AND_ROOFS
+            && (Math.abs(entity.posX - px) >= .25 || Math.abs(entity.posZ - pz) >= .25
+                || Math.abs(entity.boundingBox.minY - py) >= .25))
+            dirty = true;
         if (dirty && (nextSurvey == 0 || now - nextSurvey >= 0)) {
             dirty = false;
             nextSurvey = now + 100_000_000L;
             surveys++;
             area = null;
+            px = entity.posX;
+            py = entity.boundingBox.minY;
+            pz = entity.posZ;
             playerArea.reset();
             workArea.reset();
             HeightSlice result = new CutawaySurvey(
@@ -83,7 +92,8 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
                 world.getHeight(),
                 axes,
                 projection,
-                mode == Automatic.TERRAIN_AND_ROOFS).scan(player, work, stability.current.hasUpper());
+                mode == Automatic.TERRAIN_AND_ROOFS)
+                    .scan(player, work, stability.current.hasUpper(), px, py + 1.55, pz);
             stability.observe(result, now, player, work);
         }
         return stability.poll(now);
@@ -91,17 +101,20 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
 
     static final class Stability {
 
-        private HeightSlice current = HeightSlice.disabled(), pending;
-        private long due;
+        private static final long ENTRY = 200_000_000L, RELEASE = 400_000_000L, RISE = 1_200_000_000L,
+            ONE_BLOCK_RISE = 1_650_000_000L;
+        private HeightSlice current = HeightSlice.disabled(), pending, climb;
+        private long due, climbDue;
 
         void reset() {
             current = HeightSlice.disabled();
-            pending = null;
+            pending = climb = null;
         }
 
         // A held gesture may freeze the camera, but cannot let an old or queued cut swallow a climbing player.
         boolean safeAt(int x, int y, int z) {
-            return clears(current, x, y, z) && (pending == null || clears(pending, x, y, z));
+            return clears(current, x, y, z) && (pending == null || clears(pending, x, y, z))
+                && (climb == null || clears(climb, x, y, z));
         }
 
         private static boolean clears(HeightSlice slice, int x, int y, int z) {
@@ -110,7 +123,7 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
 
         void observe(HeightSlice proposed, long now, Focus player, Focus work) {
             if (proposed.equals(current)) {
-                pending = null;
+                pending = climb = null;
                 return;
             }
             boolean unsafe = player != null && !clears(current, player.x, player.y, player.z)
@@ -125,19 +138,45 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
                 && sameBand
                 && (!current.hasUpper() || proposed.maximumY() <= current.maximumY())) {
                 current = proposed;
-                pending = null;
+                pending = climb = null;
                 return;
             }
-            boolean entering = !current.enabled() || proposed.hasUpper() && !current.hasUpper();
-            if (pending == null || pending.enabled() != proposed.enabled() || pending.hasUpper() != proposed.hasUpper())
-                due = now + (entering ? 200_000_000L : 400_000_000L);
+            if (climb != null && (!climb.cutaway()
+                .equals(proposed.cutaway()) || player != null && !clears(climb, player.x, player.y, player.z)))
+                climb = null;
+            // A different height must earn its own delay. Moving a local roof at the same height need not.
+            if (pending == null || pending.enabled() != proposed.enabled()
+                || pending.hasUpper() != proposed.hasUpper()
+                || proposed.hasUpper() && pending.maximumY() != proposed.maximumY()) {
+                due = now + delay(proposed);
+                // On a continuous ascent, every higher reading also confirms the earlier, lower step.
+                // Keep just that step so a moving player need not stop before the ceiling can catch up.
+                if (pending == null || !pending.hasUpper()
+                    || !proposed.hasUpper()
+                    || proposed.maximumY() <= pending.maximumY()) climb = null;
+                else if (climb == null) {
+                    climb = proposed;
+                    climbDue = due;
+                }
+            }
             pending = proposed;
+        }
+
+        private long delay(HeightSlice proposed) {
+            if (!current.enabled() || proposed.hasUpper() && !current.hasUpper()) return ENTRY;
+            if (current.hasUpper() && proposed.hasUpper() && proposed.maximumY() == current.maximumY() + 1)
+                return ONE_BLOCK_RISE;
+            return proposed.hasUpper() ? RISE : RELEASE;
         }
 
         HeightSlice poll(long now) {
             if (pending != null && now - due >= 0) {
                 current = pending;
-                pending = null;
+                pending = climb = null;
+            } else if (climb != null && now - climbDue >= 0) {
+                current = climb;
+                climb = null;
+                if (delay(pending) == ONE_BLOCK_RISE) due = now + ONE_BLOCK_RISE;
             }
             return current;
         }
@@ -160,6 +199,29 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
     public boolean opaque(int x, int y, int z) {
         Block block = world.getBlock(x, y, z);
         return block.isOpaqueCube() && block.getMaterial() != Material.leaves;
+    }
+
+    @Override
+    public boolean sameRoof(int x, int y, int z, int a, int h, int b) {
+        return world.getBlock(x, y, z)
+            .getMaterial()
+            == world.getBlock(a, h, b)
+                .getMaterial();
+    }
+
+    @Override
+    public boolean partial(int x, int y, int z) {
+        Block block = world.getBlock(x, y, z);
+        return RoofShape.partial(block) && !block.hasTileEntity(world.getBlockMetadata(x, y, z));
+    }
+
+    @Override
+    public boolean partialHit(int x, int y, int z, CameraRay ray, double from, double to) {
+        return partial(x, y, z) && test(x - 1, y, z)
+            && test(x + 1, y, z)
+            && test(x, y, z - 1)
+            && test(x, y, z + 1)
+            && RoofShape.hit(world, x, y, z, ray, from, to);
     }
 
     @Override

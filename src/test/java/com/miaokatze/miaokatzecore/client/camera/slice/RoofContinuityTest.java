@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms: see AGPL-ADDITIONAL-TERMS.md in the project root.
+
+package com.miaokatze.miaokatzecore.client.camera.slice;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+import com.miaokatze.miaokatzecore.api.camera.CameraBasis;
+import com.miaokatze.miaokatzecore.api.camera.CameraPose;
+import com.miaokatze.miaokatzecore.api.camera.Cutaway;
+import com.miaokatze.miaokatzecore.api.camera.Cutaway.Focus;
+import com.miaokatze.miaokatzecore.api.camera.Cutaway.Window;
+import com.miaokatze.miaokatzecore.api.camera.HeightSlice;
+import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
+import com.miaokatze.miaokatzecore.client.camera.slice.CutawayContracts.Grid;
+
+class RoofContinuityTest {
+
+    private static final OrthographicProjection LENS = new OrthographicProjection(32, 18, 512, .05, 1024);
+    private static final Grid DECK = (x, y, z) -> y == 13 && Math.abs(x) <= 11 && Math.abs(z) <= 3;
+
+    private static Cutaway scan(Grid grid, double x, double yaw, double pitch, Cutaway last) {
+        CameraBasis view = new CameraBasis(new CameraPose(x, 8.6, .5, yaw, pitch));
+        HeightSlice result = new CutawaySurvey(grid, 256, view, LENS, true)
+            .scan(new Focus((int) Math.floor(x), 8, 0), null, false, x, 8.55, .5, last);
+        assertFalse(result.hasUpper());
+        assertTrue(result.containsBlock((int) Math.floor(x), 8, 0));
+        assertTrue(result.containsBlock((int) Math.floor(x), 7, 0));
+        assertTrue(
+            result.cutaway()
+                .size() <= Cutaway.MAX_WINDOWS);
+        return result.cutaway();
+    }
+
+    @Test
+    void walkingAndOrbitingInsideAnExistingOpeningKeepTheSameEdges() {
+        Cutaway start = scan(DECK, .5, 0, 90, Cutaway.NONE);
+        assertTrue(start.hides(-6, 13, 0) && start.hides(6, 13, 0));
+        for (int angle = 0; angle <= 360; angle += 15) {
+            assertSame(start, scan(DECK, .5, angle, 80, start));
+        }
+        assertSame(start, scan(DECK, 1.5, 0, 90, start));
+        Cutaway moved = scan(DECK, 7.5, 0, 90, start);
+        assertTrue(moved.hides(7, 13, 0));
+        assertFalse(moved.hides(-6, 13, 0));
+        assertEquals(0, scan(DECK, 14.5, 0, 90, moved).size());
+    }
+
+    @Test
+    void newObstructionsAndEmptySightlinesCannotBeMaskedByHistory() {
+        Cutaway old = new Cutaway(new Window(-2, 13, -2, 3, 14, 3));
+        Grid stepped = (x, y, z) -> DECK.opaque(x, y, z) || y == 15 && Math.abs(x) < 3 && Math.abs(z) < 3;
+        Cutaway roof = scan(stepped, .5, 0, 90, old);
+        assertTrue(roof.hides(0, 13, 0));
+        assertTrue(roof.hides(0, 15, 0));
+        assertEquals(0, scan((x, y, z) -> false, .5, 0, 90, roof).size());
+        Cutaway wrongFloor = new Cutaway(new Window(0, 8, 0, 1, 14, 1));
+        assertFalse(scan(DECK, .5, 0, 90, wrongFloor).hides(0, 9, 0));
+    }
+
+    @Test
+    void aLockedWorkPointNeedsItsOwnClearRayBeforeReusingThePlayersRoof() {
+        Focus player = new Focus(1, 8, 0);
+        Focus work = new Focus(14, 8, 0);
+        CameraBasis view = new CameraBasis(new CameraPose(1.5, 8.6, .5, 0, 90));
+        Cutaway previous = scan(DECK, .5, 0, 90, Cutaway.NONE);
+        HeightSlice unobstructed = new CutawaySurvey(DECK, 256, view, LENS, true)
+            .scan(player, work, false, 1.5, 8.55, .5, previous);
+        assertSame(previous, unobstructed.cutaway());
+        Grid covered = (x, y, z) -> DECK.opaque(x, y, z) || x >= 13 && x <= 15 && Math.abs(z) <= 2 && y == 14;
+        HeightSlice changed = new CutawaySurvey(covered, 256, view, LENS, true)
+            .scan(player, work, false, 1.5, 8.55, .5, previous);
+        assertFalse(changed.containsBlock(14, 14, 0));
+        assertFalse(changed.containsBlock(1, 13, 0));
+        assertTrue(changed.containsBlock(14, 8, 0) && changed.containsBlock(14, 7, 0));
+        assertTrue(RoofOverlay.touches(changed.cutaway(), 13, 14, -1, 13, 14, -1));
+        assertFalse(RoofOverlay.touches(changed.cutaway(), 8, 30, 0, 9, 32, 1));
+    }
+
+    @Test
+    void aCornerCannotPullTheNextUnloadedCellIntoTheSurvey() {
+        Grid border = new Grid() {
+
+            @Override
+            public boolean test(int x, int y, int z) {
+                return y >= 0 && y < 256 && !(x >= 0 && z < 0);
+            }
+
+            @Override
+            public boolean opaque(int x, int y, int z) {
+                assertTrue(test(x, y, z));
+                return Math.abs(x) <= 1 && Math.abs(z) <= 1 && y == 13 || x == -1 && z == -1 && y == 12;
+            }
+
+            @Override
+            public boolean sameRoof(int x, int y, int z, int a, int h, int b) {
+                assertTrue(test(x, y, z) && test(a, h, b));
+                return true;
+            }
+        };
+        Cutaway cut = scan(border, .5, 0, 90, Cutaway.NONE);
+        assertTrue(cut.hides(0, 13, 0));
+        assertFalse(cut.hides(0, 13, -1));
+    }
+
+    // The common wall is perpendicular to X. The three-wide passage is four blocks high,
+    // the side columns step down from its header and each room has its own roof.
+    private static boolean wall(int x, int y, int z) {
+        int side = Math.abs(z);
+        return x == 0 && side <= 4 && y >= (side < 2 ? 11 : 7) && y <= 14 - Math.max(0, side - 1);
+    }
+
+    @Test
+    void crossingEitherWayOnlyFadesTheUpperNearJambAndLeavesThePost() {
+        for (int sign : new int[] { -1, 1 }) {
+            Cutaway cut = scan(RoofContinuityTest::wall, 1.45, sign == 1 ? 26 : 154, 59, Cutaway.NONE);
+            assertTrue(cut.hides(0, 12, sign * 2));
+            assertTrue(cut.hides(0, 10, sign * 2), "torso at a tall opening");
+            for (int y = 7; y <= 9; y++) assertFalse(cut.hides(0, y, sign * 2));
+            assertFalse(cut.hides(0, 12, -sign * 2));
+            assertFalse(cut.hides(0, 12, sign * 3));
+        }
+    }
+
+    @Test
+    void noOpeningThroughAWindowMissingJambOrBlockedPassage() {
+        for (Grid closed : new Grid[] { (x, y, z) -> wall(x, y, z) || x == 0 && y == 7 && Math.abs(z) < 2,
+            (x, y, z) -> wall(x, y, z) && z >= -1, (x, y, z) -> wall(x, y, z) || x == -1 && y == 8 && z == 1 }) {
+            assertFalse(scan(closed, 1.45, 26, 59, Cutaway.NONE).hides(0, 12, 2));
+        }
+    }
+}

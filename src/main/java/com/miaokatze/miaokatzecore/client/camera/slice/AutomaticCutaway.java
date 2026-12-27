@@ -14,6 +14,7 @@ import net.minecraft.world.World;
 
 import com.miaokatze.miaokatzecore.api.camera.CameraBasis;
 import com.miaokatze.miaokatzecore.api.camera.CameraRay;
+import com.miaokatze.miaokatzecore.api.camera.Cutaway;
 import com.miaokatze.miaokatzecore.api.camera.Cutaway.Focus;
 import com.miaokatze.miaokatzecore.api.camera.HeightSlice;
 import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
@@ -30,6 +31,7 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
     private final Coverage playerArea = new Coverage(), workArea = new Coverage();
     private Coverage area;
     private boolean dirty;
+    private Cutaway reference = Cutaway.NONE;
     private double px, py, pz;
     private final Stability stability = new Stability();
     private long surveys;
@@ -42,6 +44,7 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
         player = work = null;
         policy = null;
         stability.reset();
+        reference = Cutaway.NONE;
         nextSurvey = 0;
     }
 
@@ -68,9 +71,13 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
             if (!safe) nextSurvey = 0;
             dirty = true;
         } else if (hold) return stability.current;
-        if (transform != revision || !Objects.equals(work, focus)) {
-            transform = revision;
+        if (!Objects.equals(work, focus)) {
+            reference = Cutaway.NONE;
             work = focus;
+            dirty = true;
+        }
+        if (transform != revision) {
+            transform = revision;
             dirty = true;
         }
         if (mode == Automatic.TERRAIN_AND_ROOFS
@@ -93,7 +100,8 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
                 axes,
                 projection,
                 mode == Automatic.TERRAIN_AND_ROOFS)
-                    .scan(player, work, stability.current.hasUpper(), px, py + 1.55, pz);
+                    .scan(player, work, stability.current.hasUpper(), px, py + 1.55, pz, reference);
+            reference = result.cutaway();
             stability.observe(result, now, player, work);
         }
         return stability.poll(now);
@@ -202,6 +210,11 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
     }
 
     @Override
+    public boolean air(int x, int y, int z) {
+        return world.isAirBlock(x, y, z);
+    }
+
+    @Override
     public boolean sameRoof(int x, int y, int z, int a, int h, int b) {
         return world.getBlock(x, y, z)
             .getMaterial()
@@ -239,7 +252,13 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
     @Override
     public void markBlockRangeForRenderUpdate(int x0, int y0, int z0, int x1, int y1, int z1) {
         roof.changed(x0, y0, z0, x1, y1, z1);
-        if (!dirty) dirty = playerArea.touches(x0, y0, z0, x1, y1, z1) || workArea.touches(x0, y0, z0, x1, y1, z1);
+        // A block write can close a doorway or split a roof even while a movement scan is queued.
+        if (dirty && reference.size() == 0) return;
+        if (playerArea.touches(x0, y0, z0, x1, y1, z1) || workArea.touches(x0, y0, z0, x1, y1, z1)
+            || RoofOverlay.touches(reference, x0, y0, z0, x1, y1, z1)) {
+            reference = Cutaway.NONE;
+            dirty = true;
+        }
     }
 
     /** Separate per-height extents for the surveyed rays. Machines between two distant subjects are irrelevant. */

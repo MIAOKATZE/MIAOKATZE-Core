@@ -37,6 +37,10 @@ final class CutawaySurvey {
 
         boolean opaque(int x, int y, int z);
 
+        default boolean air(int x, int y, int z) {
+            return !opaque(x, y, z) && !partial(x, y, z);
+        }
+
         default boolean sameRoof(int x, int y, int z, int a, int h, int b) {
             return true;
         }
@@ -62,6 +66,8 @@ final class CutawaySurvey {
     private int ceiling = CLEAR;
     private boolean maintaining, precise, spreading;
     private int seedX, seedZ;
+    private Cutaway previous = Cutaway.NONE;
+    private int playerBudget;
     private double px, py, pz;
 
     CutawaySurvey(Grid grid, int height, CameraBasis axes, OrthographicProjection projection, boolean roofs) {
@@ -73,6 +79,11 @@ final class CutawaySurvey {
     }
 
     HeightSlice scan(Focus player, Focus work, boolean active, double x, double eye, double z) {
+        return scan(player, work, active, x, eye, z, Cutaway.NONE);
+    }
+
+    HeightSlice scan(Focus player, Focus work, boolean active, double x, double eye, double z, Cutaway previous) {
+        this.previous = previous;
         precise = true;
         px = x;
         py = eye;
@@ -83,14 +94,41 @@ final class CutawaySurvey {
     HeightSlice scan(Focus player, Focus work, boolean active) {
         if (axes.forwardY() > -.125) return HeightSlice.disabled();
         maintaining = active;
+        playerBudget = work == null || work.equals(player) ? Cutaway.MAX_WINDOWS : Cutaway.MAX_WINDOWS / 2;
         if (player != null) sample(player, true);
         int direct = windows.size();
         // A distant blueprint can fade an obstructing roof, but cannot lower the world's ceiling.
         if (roofs && work != null && !work.equals(player) && work.y < ceiling) sample(work, false);
+        if (direct > 0 && direct < playerBudget && canKeep(player, work, direct))
+            return HeightSlice.automatic(ceiling, previous);
         spread(player, direct);
         Focus high = work == null || player != null && player.y >= work.y ? player : work;
         Cutaway local = windows.isEmpty() ? Cutaway.NONE : new Cutaway(windows.toArray(new Window[0]), high);
         return HeightSlice.automatic(ceiling, local);
+    }
+
+    // A different seed or rectangle decomposition need not move the visible contour. Reuse only
+    // while every current hit fits, the old roof is still local and nothing crosses the player.
+    private boolean canKeep(Focus player, Focus work, int direct) {
+        if (previous.size() == 0 || windows.size() == Cutaway.MAX_WINDOWS || previous.kept() != null) return false;
+        if (work != null && (previous.hides(work.x, work.y, work.z) || previous.hides(work.x, work.y - 1, work.z)))
+            return false;
+        int limit = REACH + 2;
+        for (int i = 0; i < previous.size(); i++) {
+            Window w = previous.window(i);
+            // Permit up to two columns of movement at a clipped edge, but do not carry a
+            // detached support or jamb into the next room.
+            if (windows.indexOf(w) >= direct) continue;
+            if (w.minY <= player.y || w.maxY > ceiling
+                || w.minX < seedX - limit
+                || w.maxX - 1 > seedX + limit
+                || w.minZ < seedZ - limit
+                || w.maxZ - 1 > seedZ + limit) return false;
+            if (w.maxX == w.minX + 1 && w.maxZ == w.minZ + 1
+                && w.maxY > w.minY + 1
+                && !covered(w.minX, w.maxY - 1, w.minZ)) return false;
+        }
+        return true;
     }
 
     private void sample(Focus point, boolean player) {
@@ -291,7 +329,7 @@ final class CutawaySurvey {
     // Revisit the real sight lines after each window. Two hits at adjacent heights need not be
     // vertically aligned (stepped ceilings), and a stair face has no vote in terrain coverage.
     private void findRoofs(Focus point, double end, boolean player) {
-        int budget = windows.size() + Cutaway.MAX_WINDOWS / 2;
+        int budget = player ? playerBudget : Cutaway.MAX_WINDOWS;
         double x = point.x + .5, y = point.y + .5, z = point.z + .5;
         if (player && precise) {
             x = px;
@@ -310,8 +348,10 @@ final class CutawaySurvey {
         CameraRay ray = new CameraRay(x, y, z, -axes.forwardX(), -axes.forwardY(), -axes.forwardZ());
         VoxelRay.trace(ray, 0, end, grid, (bx, by, bz, from, to) -> {
             if (by >= ceiling || windows.size() >= budget) return Boolean.TRUE;
-            if (by <= point.y || to - from < 1e-6 || covered(bx, by, bz)) return null;
+            if (by <= point.y || to - from < 1e-6) return null;
             if (!grid.opaque(bx, by, bz) && !grid.partialHit(bx, by, bz, ray, from, to)) return null;
+            if (!previous.hides(bx, by, bz)) previous = Cutaway.NONE;
+            if (covered(bx, by, bz)) return null;
             if (windows.isEmpty()) {
                 seedX = bx;
                 seedZ = bz;
@@ -350,11 +390,67 @@ final class CutawaySurvey {
             add(new Window(x, low, z, x + 1, top + 1, z + 1));
     }
 
+    // Only the top of the near jamb, and only when the player is aligned with an actual
+    // passage. A closed wall, a window above a sill or a missing far jamb is not a doorway.
+    private boolean doorway(Focus point, int x, int hit, int z) {
+        int y = point.y;
+        if (spreading || Math.abs(point.x - x) > 4
+            || Math.abs(point.z - z) > 4
+            || !solid(x, y, z)
+            || !solid(x, y - 1, z)) return false;
+        for (int i = 2; i < 6; i++) {
+            int dx = DX[i], dz = DZ[i];
+            int along = (point.x - x) * dx + (point.z - z) * dz;
+            if (along < 1 || along > 4) continue;
+            int a = x + dx, b = z + dz, lintel = y + 1;
+            while (lintel <= y + 4 && open(a, lintel, b)) lintel++;
+            if (lintel > y + 4 || !course(x, y + 1, lintel + 1, z)) continue;
+            for (int width = 1; width <= 4; width++, a += dx, b += dz) {
+                if (!passage(a, y, b, lintel) || !open(a - dz, y, b - dx) || !open(a + dz, y, b + dx)) break;
+                if (!solid(a + dx, y, b + dz)) continue;
+                if (width < along || !course(a + dx, y - 1, lintel + 1, b + dz)) break;
+                int high = lintel + 1;
+                while (high < ceiling && high < lintel + 4 && solid(x, high, z)) high++;
+                // At a tall opening the oblique torso ray passes one cell below the header.
+                // Keep the lower three courses and never take more than four cells off a jamb.
+                int low = lintel >= y + 3 && high - lintel < 4 ? lintel - 1 : lintel;
+                if (hit < low || hit >= high || !open(x, high, z)) break;
+                add(new Window(x, low, z, x + 1, high, z + 1));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean passage(int x, int y, int z, int lintel) {
+        for (int row = y - 1; row < lintel; row++) if (!open(x, row, z)) return false;
+        return solid(x, lintel, z);
+    }
+
+    private boolean open(int x, int y, int z) {
+        return grid.test(x, y, z) && grid.air(x, y, z);
+    }
+
+    // The last stair on a sloped course can sit directly on a post. Keep the post itself solid.
+    private void stairEnd(int x, int y, int z) {
+        if (spreading || !grid.partial(x, y, z) || !open(x, y + 1, z)) return;
+        for (int i = 2; i < 6; i++) {
+            int a = x + DX[i], b = z + DZ[i];
+            if (roofBlock(a, y, b) && grid.sameRoof(x, y, z, a, y, b)) {
+                add(new Window(x, y, z, x + 1, y + 1, z + 1));
+                return;
+            }
+        }
+    }
+
     private void roof(Focus point, int x, int hitY, int z, int budget) {
         int y = hitY;
         while (y > point.y && hitY - y < 4 && roofBlock(x, y - 1, z)) y--;
         if (y <= point.y || !underside(x, y, z)) {
-            eave(point, x, hitY, z);
+            if (!doorway(point, x, hitY, z)) {
+                eave(point, x, hitY, z);
+                if (!covered(x, hitY, z)) stairEnd(x, hitY, z);
+            }
             return;
         }
         int high = hitY + 1;
@@ -366,9 +462,15 @@ final class CutawaySurvey {
         int minZ = spreading ? seedZ - REACH : z - 6, maxZ = spreading ? seedZ + REACH : z + 6;
         while (left > minX && underside(left - 1, y, z)) left--;
         while (right < maxX && underside(right + 1, y, z)) right++;
+        // The first row can itself run between corner supports.
+        if (left > minX && corner(left - 1, y, z, left)) left--;
+        if (right < maxX && corner(right + 1, y, z, right)) right++;
         while (back > minZ && connectedRow(left, right, y, back - 1)) back--;
         while (front < maxZ && connectedRow(left, right, y, front + 1)) front++;
-        if (left == right && back == front) return;
+        if (left == right && back == front) {
+            stairEnd(x, y, z);
+            return;
+        }
         if (high > y + 1) {
             int l = x, r = x, b = z, f = z;
             while (l > left && course(l - 1, y + 1, high, z)) l--;
@@ -409,14 +511,19 @@ final class CutawaySurvey {
         return (solid(x - 1, y, z) || solid(x + 1, y, z)) && (solid(x, y, z - 1) || solid(x, y, z + 1));
     }
 
+    private boolean corner(int x, int y, int z, int adjacent) {
+        return solid(x, y, z) && solid(x, y - 1, z)
+            && grid.sameRoof(x, y, z, adjacent, y, z)
+            && (underside(x, y, z - 1) || underside(x, y, z + 1));
+    }
+
     private boolean connectedRow(int left, int right, int y, int z) {
         for (int x = left; x <= right; x++) {
             if (underside(x, y, z)) continue;
             // A support under a corner must not leave an entire opaque eave across the foreground.
             if (right > left && (x == left || x == right)
-                && solid(x, y, z)
-                && solid(x, y - 1, z)
-                && underside(x == left ? left + 1 : right - 1, y, z)) continue;
+                && underside(x == left ? left + 1 : right - 1, y, z)
+                && corner(x, y, z, x == left ? left + 1 : right - 1)) continue;
             return false;
         }
         return true;

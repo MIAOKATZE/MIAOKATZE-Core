@@ -44,7 +44,10 @@ final class RoofOverlay {
     }
 
     void changed(int x0, int y0, int z0, int x1, int y1, int z1) {
-        if (dirty) return;
+        if (!dirty) dirty = touches(geometry, x0, y0, z0, x1, y1, z1);
+    }
+
+    static boolean touches(Cutaway geometry, int x0, int y0, int z0, int x1, int y1, int z1) {
         for (int i = 0; i < geometry.size(); i++) {
             Window w = geometry.window(i);
             // Include one neighbour for face visibility, connected textures and light.
@@ -52,11 +55,9 @@ final class RoofOverlay {
                 && y1 >= w.minY - 1
                 && y0 <= w.maxY
                 && z1 >= w.minZ - 1
-                && z0 <= w.maxZ) {
-                dirty = true;
-                return;
-            }
+                && z0 <= w.maxZ) return true;
         }
+        return false;
     }
 
     HeightSlice prepare(Minecraft mc, HeightSlice slice) {

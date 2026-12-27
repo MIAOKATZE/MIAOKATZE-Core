@@ -7,7 +7,6 @@ import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.util.IIcon;
 import net.minecraftforge.fluids.Fluid;
@@ -19,6 +18,7 @@ import com.miaokatze.miaokatzecore.api.tooltip.component.NativeTooltipPage;
 import com.miaokatze.miaokatzecore.api.tooltip.component.TooltipChart;
 import com.miaokatze.miaokatzecore.api.tooltip.component.TooltipInput;
 import com.miaokatze.miaokatzecore.api.tooltip.component.TooltipTable;
+import com.miaokatze.miaokatzecore.client.render.ChartLineRenderer;
 import com.slprime.chromatictooltips.api.ITooltipComponent;
 import com.slprime.chromatictooltips.api.TooltipContext;
 import com.slprime.chromatictooltips.component.TextComponent;
@@ -27,7 +27,6 @@ import com.slprime.chromatictooltips.util.TooltipFontContext;
 /** Chart coordinates are GUI pixels. Glyphs, axes, tabs and data are measured in the same font context. */
 public final class NativeChartComponent implements ITooltipComponent {
 
-    private static final int[] COLORS = { 0xff87ccce, 0xffe1ad69, 0xffbc94d3, 0xff9cbd76, 0xff8c9bd6 };
     private final String item;
     private final TooltipChart chart;
     private final int from, to, limit;
@@ -236,10 +235,14 @@ public final class NativeChartComponent implements ITooltipComponent {
         return chart.table == null ? 1 : Math.min(1, limit / (float) naturalWidth());
     }
 
+    private int plotHeight() {
+        return chart.hasIndependentAxes() ? Math.max(64, Math.min(112, (getWidth() - 32) * 5 / 9)) : 52;
+    }
+
     private int lineHeight() {
         if (chart.probeIndex >= 0) return 70 + 2 * font() + readouts(0, 0, getWidth(), false);
 
-        return (chart.legends.size() + 2) * font() + 73;
+        return (chart.legends.size() + 2) * font() + 21 + plotHeight();
     }
 
     @Override
@@ -451,7 +454,7 @@ public final class NativeChartComponent implements ITooltipComponent {
                     text(s, xx + figures - width(s), y + 1);
                     int bx = xx + figures + 3, bw = cw - figures - 3;
                     box(bx, y + 3, bw, 4, 0xff352e3c);
-                    box(bx, y + 3, scale(chart.value(r, c - 1), max, bw), 4, COLORS[(c - 1) % COLORS.length]);
+                    box(bx, y + 3, scale(chart.value(r, c - 1), max, bw), 4, ChartLineRenderer.color(chart, c - 1));
                 } else {
                     if (t.alignment(c) == TooltipTable.Alignment.RIGHT) xx += cw - width(s);
                     text(s, xx, y + 1);
@@ -465,62 +468,6 @@ public final class NativeChartComponent implements ITooltipComponent {
                 box(px + prior, py, n - prior, 3, 0xffe4bf73);
             }
             y += rowHeight();
-        }
-    }
-
-    private static void segment(Tessellator mesh, int x, int y, int x1, int y1) {
-        int dx = Math.abs(x1 - x), sx = x < x1 ? 1 : -1, dy = -Math.abs(y1 - y), sy = y < y1 ? 1 : -1, e = dx + dy;
-        while (true) {
-            mesh.addVertex(x, y, 0);
-            mesh.addVertex(x, y + 1, 0);
-            mesh.addVertex(x + 1, y + 1, 0);
-            mesh.addVertex(x + 1, y, 0);
-            if (x == x1 && y == y1) break;
-            int e2 = 2 * e;
-            if (e2 >= dy) {
-                e += dy;
-                x += sx;
-            }
-            if (e2 <= dx) {
-                e += dx;
-                y += sy;
-            }
-        }
-    }
-
-    private int seriesColor(int series) {
-        return chart.colors.isEmpty() ? COLORS[series % COLORS.length] : chart.colors.get(series);
-    }
-
-    private void drawSeries(int left, int right, int top, int bottom) {
-        // Batch the complete rasterized plot; individual pixels must not become individual GL draws.
-        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
-        try {
-            GL11.glDisable(GL11.GL_TEXTURE_2D);
-            GL11.glDisable(GL11.GL_CULL_FACE);
-            Tessellator mesh = Tessellator.instance;
-            mesh.startDrawingQuads();
-            for (int s = 0; s < chart.legends.size(); s++) {
-                int px = 0, py = 0;
-                boolean valid = false;
-                mesh.setColorOpaque_I(seriesColor(s));
-                for (int i = 0; i < chart.points(); i++) {
-                    double val = chart.value(s, i);
-                    if (Double.isNaN(val) || chart.x(i) > chart.xMax || val > chart.yMax) {
-                        valid = false;
-                        continue;
-                    }
-                    int xx = left + scale(chart.x(i), chart.xMax, right - left),
-                        yy = bottom - scale(val, chart.yMax, bottom - top);
-                    segment(mesh, valid ? px : xx, valid ? py : yy, xx, yy);
-                    px = xx;
-                    py = yy;
-                    valid = true;
-                }
-            }
-            mesh.draw();
-        } finally {
-            GL11.glPopAttrib();
         }
     }
 
@@ -543,8 +490,9 @@ public final class NativeChartComponent implements ITooltipComponent {
                 pen = 0;
             }
             if (draw) {
-                box(x + pen, y + off + 3, 5, 2, seriesColor(i));
-                NativeInputComponent.text(item, readout, x + pen + 7, y + off, seriesColor(i), drawing);
+                box(x + pen, y + off + 3, 5, 2, ChartLineRenderer.color(chart, i));
+                NativeInputComponent
+                    .text(item, readout, x + pen + 7, y + off, ChartLineRenderer.color(chart, i), drawing);
             }
             pen += ww;
         }
@@ -576,11 +524,15 @@ public final class NativeChartComponent implements ITooltipComponent {
         int index = chart.probeIndex;
         int xx = left + scale(chart.x(index), chart.xMax, right - left);
         for (int yy = top; yy < bottom; yy += 4) box(xx, yy, 1, 2, 0xff877481);
-        drawSeries(left, right, top, bottom);
+        ChartLineRenderer.draw(chart, left, right, top, bottom);
         for (int i = 0; i < chart.legends.size(); i++) {
             double value = chart.value(i, index);
-            if (Double.isFinite(value) && value <= chart.yMax)
-                box(xx - 1, bottom - scale(value, chart.yMax, bottom - top) - 1, 3, 3, seriesColor(i));
+            if (Double.isFinite(value) && value <= chart.yMax) box(
+                xx - 1,
+                bottom - scale(value, chart.yMax, bottom - top) - 1,
+                3,
+                3,
+                ChartLineRenderer.color(chart, i));
         }
         int axis = y + font() + 66;
         text("§7" + chart.xAxis, x, axis);
@@ -593,25 +545,31 @@ public final class NativeChartComponent implements ITooltipComponent {
             return;
         }
         for (int s = 0; s < chart.legends.size(); s++) {
-            box(x + 2, y + 4, 9, 2, COLORS[s % COLORS.length]);
+            box(x + 2, y + 4, 9, 2, ChartLineRenderer.color(chart, s));
             text(chart.legends.get(s), x + 14, y);
             y += font();
         }
         text("§7" + chart.yAxis, x + 2, y);
         y += font() + 2;
-        int left = x + Math.max(18, width(TooltipChart.number(chart.yMax)) + 4), right = x + w - 6, bottom = y + 52;
+        int height = plotHeight();
+        int left = x + Math.max(18, width(TooltipChart.number(chart.yMax)) + 4), right = x + w - 6, bottom = y + height;
+        if (chart.hasIndependentAxes()) {
+            int inset = Math.max(0, (right - left - height * 9 / 5) / 2);
+            left += inset;
+            right -= inset;
+        }
         for (int i = 0; i <= 2; i++) {
-            int yy = bottom - i * 26;
+            int yy = bottom - i * height / 2;
             box(left, yy, right - left, 1, 0xff393342);
             String n = TooltipChart.number(chart.yMax * i / 2.0);
             text("§7" + n, left - 2 - width(n), yy - 3);
         }
-        box(left, y, 1, 53, 0xff9a919d);
+        box(left, y, 1, height + 1, 0xff9a919d);
         box(left, bottom, right - left + 1, 1, 0xff9a919d);
-        drawSeries(left, right, y, bottom);
+        ChartLineRenderer.draw(chart, left, right, y, bottom);
         if (Double.isFinite(chart.markX) && chart.markX <= chart.xMax && chart.markY <= chart.yMax) {
             int xx = left + scale(chart.markX, chart.xMax, right - left),
-                yy = bottom - scale(chart.markY, chart.yMax, 52);
+                yy = bottom - scale(chart.markY, chart.yMax, height);
             box(xx - 1, yy - 1, 3, 3, 0xffffd281);
             String mark = "(" + TooltipChart.number(chart.markX) + ", " + TooltipChart.number(chart.markY) + ")";
             text("§e" + mark, clamp(xx + 3, left, right - width(mark)), clamp(yy - font(), y, bottom - font()));

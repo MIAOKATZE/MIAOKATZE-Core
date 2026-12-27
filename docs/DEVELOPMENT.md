@@ -46,6 +46,19 @@ private MiaoPageStyle style = new MiaoPageStyle(skin);
 
 `MiaoPageStyle` 初始化后仅在主题变化时重建。`MiaoSlots.itemSlot` 为新槽位提供浅色主题的数量衬底，拆分与拖动时只绘制一次原生数量。已有槽位用 `MiaoSlots.skinItemSlot` 只改外观，原生槽位和容器负责交互与权限。18 × 18 的标准槽位内，空槽图标回调得到内缩 1 像素的 16 × 16 区域。`PixelFrame.pixels` 只合批纯色几何，文字、纹理和其他控件在批次外绘制。
 
+## MiaoUI 与物品提示的闭合曲线
+
+`TooltipChart.paths` 按输入次序连点。每条线有独立的横纵坐标，允许竖线与回折。要闭合就把起点再写到末尾。数据改变时重建图表，面板与物品提示可共用同一份快照。需要按横坐标探查单值函数时继续使用 `TooltipChart.lines`。
+
+```java
+TooltipChart chart = TooltipChart.paths(title, xLabel, yLabel,
+    new double[][] { { 15, 78, 78, 15 }, { 34, 58, 57, 34 } },
+    Arrays.asList(outer, inner),
+    new double[][] { { 28, 47, 80, 28 }, { 40, 46, 55, 40 } })
+    .range(100, 100).colors(0xffbb55, 0x62deda);
+panel.child(new MiaoPathChart(skin, () -> chart).size(196, 92));
+```
+
 ## MiaoGun 标准枪械
 
 从 Core 1.0.24 起，在模组双端的 `preInit` 中调用一次 `MiaoGun.builder("range").standard("carbine").register()`。参见[独立 R7 示例](../examples/miaogun/README.md)和[完整脚本](../examples/miaogun/src/main/resources/assets/range/firearms/carbine.json)。除脚本中的 `model` 和可选 `texture` 外，默认图标和音效均取自原版。服务端只读参数。

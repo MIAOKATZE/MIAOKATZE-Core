@@ -52,6 +52,35 @@ class AutomaticCutawayStabilityTest {
     }
 
     @Test
+    void aTwoBlockLedgeDuringAnOrbitCannotFlashBetweenSurveys() {
+        enter();
+        for (int ms : new int[] { 0, 107, 217, 317, 432, 1014, 1126 }) {
+            observe(84, ms);
+            at(ms, 82);
+        }
+        at(1214, 82);
+        observe(83, 1344);
+        observe(82, 1573);
+        at(3000, 82);
+        observe(84, 3001);
+        at(4650, 82);
+        at(4651, 84);
+        observe(80, 4652);
+        at(4652, 80);
+    }
+
+    @Test
+    void aRepeatedTwoBlockStepIsNotAContinuedAscent() {
+        enter();
+        observe(83, 0);
+        observe(84, 100);
+        observe(84, 1200);
+        at(1300, 82);
+        at(1749, 82);
+        at(1750, 84);
+    }
+
+    @Test
     void heightChangesRestartEntryAndRiseButRoofMovementKeepsTheDeadline() {
         observe(81, 0);
         observe(82, 180);

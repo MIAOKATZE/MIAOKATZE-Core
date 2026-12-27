@@ -38,11 +38,15 @@ final class CutawaySurvey {
         boolean opaque(int x, int y, int z);
 
         default boolean air(int x, int y, int z) {
-            return !opaque(x, y, z) && !partial(x, y, z);
+            return !opaque(x, y, z) && !partial(x, y, z) && !glass(x, y, z);
         }
 
         default boolean sameRoof(int x, int y, int z, int a, int h, int b) {
             return true;
+        }
+
+        default boolean glass(int x, int y, int z) {
+            return false;
         }
 
         default boolean partial(int x, int y, int z) {
@@ -331,28 +335,37 @@ final class CutawaySurvey {
     // Revisit the real sight lines after each window. Two hits at adjacent heights need not be
     // vertically aligned (stepped ceilings), and a stair face has no vote in terrain coverage.
     private void findRoofs(Focus point, double end, boolean player) {
-        int budget = player ? playerBudget : Cutaway.MAX_WINDOWS;
         double x = point.x + .5, y = point.y + .5, z = point.z + .5;
         if (player && precise) {
             x = px;
             y = py;
             z = pz;
         }
-        clearRay(point, x, y, z, end, budget);
+        clearRay(point, x, y, z, end, player ? 0 : -1);
         if (!player) return;
-        clearRay(point, x, y - .7, z, end, budget);
-        for (int i = 2; i < 6 && windows.size() < budget; i++)
-            clearRay(point, x + DX[i] * .4, y - .3, z + DZ[i] * .4, end, budget);
+        clearRay(point, x, y - .7, z, end, 1);
+        for (int i = 2; i < 6 && windows.size() < playerBudget; i++)
+            clearRay(point, x + DX[i] * .4, y - .3, z + DZ[i] * .4, end, i);
     }
 
-    private void clearRay(Focus point, double x, double y, double z, double end, int budget) {
+    // Same indices as the terrain samples. A separate work point gets the remaining windows.
+    private void clearRay(Focus point, double x, double y, double z, double end, int sample) {
+        int budget = sample < 0 ? Cutaway.MAX_WINDOWS : playerBudget;
         if (windows.size() >= budget) return;
         CameraRay ray = new CameraRay(x, y, z, -axes.forwardX(), -axes.forwardY(), -axes.forwardZ());
         VoxelRay.trace(ray, 0, end, grid, (bx, by, bz, from, to) -> {
             if (by >= ceiling || windows.size() >= budget) return Boolean.TRUE;
             if (by <= point.y || to - from < 1e-6) return null;
-            if (!grid.opaque(bx, by, bz) && !grid.partialHit(bx, by, bz, ray, from, to)) return null;
-            if (!previous.hides(bx, by, bz)) previous = Cutaway.NONE;
+            if (!grid.opaque(bx, by, bz) && !grid.partialHit(bx, by, bz, ray, from, to)) {
+                // Glass writes depth before the player is drawn. Fade a directly crossed skylight
+                // through the native roof pass, never through the terrain vote or a work-point ray.
+                if (sample >= 0 && sample < 2 && by - point.y <= 16 && grid.glass(bx, by, bz) && !covered(bx, by, bz))
+                    skylight(bx, by, bz);
+                return null;
+            }
+            // At a seam one shoulder can just clip the next eave as the opposite shoulder
+            // leaves the old jamb. Keep the contour on a graze, never on a head or torso hit.
+            if ((sample < 2 || to - from >= .375) && !previous.hides(bx, by, bz)) previous = Cutaway.NONE;
             if (covered(bx, by, bz)) return null;
             if (windows.isEmpty()) {
                 seedX = bx;
@@ -362,6 +375,34 @@ final class CutawaySurvey {
             // Never reach through a solid wall to erase the next room.
             return covered(bx, by, bz) ? null : Boolean.TRUE;
         });
+    }
+
+    // A horizontal sheet has clear faces above and below and spans both axes. Stay within
+    // three cells of the hit and never spread into a wall, a pane or the surrounding roof.
+    private void skylight(int x, int y, int z) {
+        if (!flatGlass(x, y, z)) return;
+        int left = x, right = x, back = z, front = z;
+        while (left > x - 3 && flatGlass(left - 1, y, z)) left--;
+        while (right < x + 3 && flatGlass(right + 1, y, z)) right++;
+        if (left == right) return;
+        while (back > z - 3 && glassRow(left, right, y, back - 1)) back--;
+        while (front < z + 3 && glassRow(left, right, y, front + 1)) front++;
+        if (back == front) return;
+        if (!previous.hides(x, y, z)) previous = Cutaway.NONE;
+        if (windows.isEmpty()) {
+            seedX = x;
+            seedZ = z;
+        }
+        add(new Window(left, y, back, right + 1, y + 1, front + 1));
+    }
+
+    private boolean glassRow(int left, int right, int y, int z) {
+        for (int x = left; x <= right; x++) if (!flatGlass(x, y, z)) return false;
+        return true;
+    }
+
+    private boolean flatGlass(int x, int y, int z) {
+        return y < height - 1 && grid.test(x, y, z) && grid.glass(x, y, z) && open(x, y - 1, z) && open(x, y + 1, z);
     }
 
     private boolean covered(int x, int y, int z) {

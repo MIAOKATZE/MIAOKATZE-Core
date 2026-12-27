@@ -110,7 +110,7 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
     static final class Stability {
 
         private static final long ENTRY = 200_000_000L, RELEASE = 400_000_000L, RISE = 1_200_000_000L,
-            ONE_BLOCK_RISE = 1_650_000_000L;
+            SMALL_RISE = 1_650_000_000L;
         private HeightSlice current = HeightSlice.disabled(), pending, climb;
         private long due, climbDue;
 
@@ -164,7 +164,7 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
                     || proposed.maximumY() <= pending.maximumY()) climb = null;
                 else if (climb == null) {
                     climb = proposed;
-                    climbDue = due;
+                    climbDue = now + RISE;
                 }
             }
             pending = proposed;
@@ -172,8 +172,10 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
 
         private long delay(HeightSlice proposed) {
             if (!current.enabled() || proposed.hasUpper() && !current.hasUpper()) return ENTRY;
-            if (current.hasUpper() && proposed.hasUpper() && proposed.maximumY() == current.maximumY() + 1)
-                return ONE_BLOCK_RISE;
+            // Orbiting under uneven rock can lift the sampled underside by two blocks at
+            // once. Give that ledge the same settling time as a one-block rise.
+            if (current.hasUpper() && proposed.hasUpper() && proposed.maximumY() <= current.maximumY() + 2)
+                return SMALL_RISE;
             return proposed.hasUpper() ? RISE : RELEASE;
         }
 
@@ -181,10 +183,10 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
             if (pending != null && now - due >= 0) {
                 current = pending;
                 pending = climb = null;
-            } else if (climb != null && now - climbDue >= 0) {
+            } else if (climb != null && pending.maximumY() > climb.maximumY() && now - climbDue >= 0) {
                 current = climb;
                 climb = null;
-                if (delay(pending) == ONE_BLOCK_RISE) due = now + ONE_BLOCK_RISE;
+                if (delay(pending) == SMALL_RISE) due = now + SMALL_RISE;
             }
             return current;
         }
@@ -220,6 +222,11 @@ final class AutomaticCutaway implements IWorldAccess, CutawaySurvey.Grid {
             .getMaterial()
             == world.getBlock(a, h, b)
                 .getMaterial();
+    }
+
+    @Override
+    public boolean glass(int x, int y, int z) {
+        return RoofShape.glass(world.getBlock(x, y, z));
     }
 
     @Override

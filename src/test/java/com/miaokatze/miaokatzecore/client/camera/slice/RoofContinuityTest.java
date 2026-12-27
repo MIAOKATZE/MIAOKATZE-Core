@@ -130,6 +130,81 @@ class RoofContinuityTest {
     }
 
     @Test
+    void turningPastTheJambAndWoodenEaveChangesTheContourOnlyOnce() {
+        Grid room = new Grid() {
+
+            @Override
+            public boolean opaque(int x, int y, int z) {
+                if (x >= 0) return wall(x, y, z);
+                int side = Math.abs(z);
+                if (x < -7 || side > 4) return false;
+                return y == 11 && !(x >= -5 && x <= -3 && side <= 1) || y == 12 && x >= -2 && side <= 2
+                    || (x == -7 || x == -2) && side == 3 && y >= 7 && y < 11;
+            }
+
+            @Override
+            public boolean sameRoof(int x, int y, int z, int a, int h, int b) {
+                return (x < 0) == (a < 0);
+            }
+        };
+        Cutaway cut = scan(room, 1.39, 27, 59, Cutaway.NONE);
+        cut = scan(room, .5, 28, 59, cut);
+        assertTrue(cut.hides(0, 11, 2));
+        int changes = 0;
+        for (int i = 1; i <= 100; i++) {
+            double u = i / 1190.0;
+            Cutaway next = scan(room, .5, 28 + 119 * u, 59 + 26 * Math.sin(Math.PI * u), cut);
+            if (!cut.equals(next)) changes++;
+            assertTrue(next.hides(-1, 11, 1));
+            assertFalse(next.hides(0, 9, 2));
+            cut = next;
+        }
+        assertEquals(1, changes);
+        assertTrue(cut.hides(-1, 12, 1));
+        assertFalse(cut.hides(0, 11, 2));
+    }
+
+    @Test
+    void skylightsNeedADirectPlayerRayAndAHorizontalSheet() {
+        Grid pane = glass((x, y, z) -> y == 11 && Math.abs(x) <= 1 && Math.abs(z) <= 1);
+        Cutaway cut = scan(pane, .5, 0, 90, Cutaway.NONE);
+        assertEquals(1, cut.size());
+        assertTrue(cut.hides(0, 11, 0));
+        assertTrue(cut.hides(1, 11, -1));
+        assertFalse(cut.hides(0, 10, 0));
+        assertFalse(cut.hides(2, 11, 0));
+        assertEquals(0, scan(pane, 4.5, 0, 90, cut).size());
+        for (Grid other : new Grid[] { glass((x, y, z) -> y == 11 && x == 0),
+            glass((x, y, z) -> x == 0 && y >= 10 && y <= 14), glass((x, y, z) -> y == 11 || y == 12),
+            glass((x, y, z) -> y == 30) }) {
+            assertEquals(0, scan(other, .5, 0, 90, Cutaway.NONE).size());
+        }
+        CameraBasis view = new CameraBasis(new CameraPose(.5, 8.6, .5, 0, 90));
+        Focus player = new Focus(0, 8, 0);
+        assertFalse(
+            new CutawaySurvey(pane, 256, view, LENS, false).scan(player, null, false)
+                .enabled());
+        assertFalse(
+            new CutawaySurvey(pane, 256, view, LENS, true).scan(new Focus(5, 8, 0), player, false)
+                .enabled());
+    }
+
+    private static Grid glass(Grid blocks) {
+        return new Grid() {
+
+            @Override
+            public boolean opaque(int x, int y, int z) {
+                return false;
+            }
+
+            @Override
+            public boolean glass(int x, int y, int z) {
+                return blocks.opaque(x, y, z);
+            }
+        };
+    }
+
+    @Test
     void noOpeningThroughAWindowMissingJambOrBlockedPassage() {
         for (Grid closed : new Grid[] { (x, y, z) -> wall(x, y, z) || x == 0 && y == 7 && Math.abs(z) < 2,
             (x, y, z) -> wall(x, y, z) && z >= -1, (x, y, z) -> wall(x, y, z) || x == -1 && y == 8 && z == 1 }) {

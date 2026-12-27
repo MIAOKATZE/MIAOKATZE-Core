@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockSlab;
 import net.minecraft.block.BlockStairs;
+import net.minecraft.init.Blocks;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.World;
 
@@ -19,6 +20,10 @@ import com.miaokatze.miaokatzecore.client.miaovisonlite.MiaoVisonLiteRenderScope
 final class RoofShape {
 
     private RoofShape() {}
+
+    static boolean glass(Block block) {
+        return block == Blocks.glass || block == Blocks.stained_glass;
+    }
 
     static boolean partial(Block block) {
         return (block instanceof BlockSlab || block instanceof BlockStairs) && !block.isOpaqueCube()

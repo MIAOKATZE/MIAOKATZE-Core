@@ -98,7 +98,7 @@ final class RoofOverlay {
                 for (int bz = w.minZ; bz < w.maxZ; bz++) for (int bx = w.minX; bx < w.maxX; bx++) {
                     if (!owns(geometry, i, bx, by, bz) || !world.blockExists(bx, by, bz)) continue;
                     Block block = world.getBlock(bx, by, bz);
-                    if (block.isOpaqueCube()
+                    if (block.isOpaqueCube() || RoofShape.glass(block)
                         || RoofShape.partial(block) && !block.hasTileEntity(world.getBlockMetadata(bx, by, bz)))
                         batch.block(block, bx, by, bz);
                 }

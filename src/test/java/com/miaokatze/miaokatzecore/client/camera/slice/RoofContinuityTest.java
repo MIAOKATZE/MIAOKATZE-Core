@@ -123,7 +123,9 @@ class RoofContinuityTest {
             assertTrue(cut.hides(0, 10, sign * 2), "torso at a tall opening");
             for (int y = 7; y <= 9; y++) assertFalse(cut.hides(0, y, sign * 2));
             assertFalse(cut.hides(0, 12, -sign * 2));
-            assertFalse(cut.hides(0, 12, sign * 3));
+            assertTrue(cut.hides(0, 12, sign * 3), "near sloping cap on the torso ray");
+            assertFalse(cut.hides(0, 11, sign * 3));
+            assertFalse(cut.hides(0, 12, -sign * 3));
         }
     }
 

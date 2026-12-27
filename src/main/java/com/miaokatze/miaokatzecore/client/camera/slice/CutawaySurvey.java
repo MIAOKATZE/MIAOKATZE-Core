@@ -68,6 +68,7 @@ final class CutawaySurvey {
     private int seedX, seedZ;
     private Cutaway previous = Cutaway.NONE;
     private int playerBudget;
+    private Window jambStep;
     private double px, py, pz;
 
     CutawaySurvey(Grid grid, int height, CameraBasis axes, OrthographicProjection projection, boolean roofs) {
@@ -280,6 +281,7 @@ final class CutawaySurvey {
         for (int i = 0; i < windows.size() && windows.size() < Cutaway.MAX_WINDOWS; i++) {
             if (i >= direct && i < reserved) continue;
             Window w = windows.get(i);
+            if (w == jambStep) continue;
             boolean crown = w.maxX - w.minX == 1 && w.maxZ - w.minZ == 1;
             if (!crown && w.maxY - w.minY > 2) continue;
             int y = crown ? w.maxY - 1 : w.minY;
@@ -416,6 +418,13 @@ final class CutawaySurvey {
                 int low = lintel >= y + 3 && high - lintel < 4 ? lintel - 1 : lintel;
                 if (hit < low || hit >= high || !open(x, high, z)) break;
                 add(new Window(x, low, z, x + 1, high, z + 1));
+                // A pitched doorway may have a second, lower cap just in front of the jamb.
+                // Remember only that one step. It must take a direct hit before it can fade.
+                int nearX = x - dx, nearZ = z - dz, cap = high - 2;
+                if (cap >= lintel && solid(nearX, cap, nearZ)
+                    && open(nearX, cap + 1, nearZ)
+                    && grid.sameRoof(x, cap, z, nearX, cap, nearZ))
+                    jambStep = new Window(nearX, cap, nearZ, nearX + 1, cap + 1, nearZ + 1);
                 return true;
             }
         }
@@ -444,6 +453,10 @@ final class CutawaySurvey {
     }
 
     private void roof(Focus point, int x, int hitY, int z, int budget) {
+        if (!spreading && jambStep != null && jambStep.contains(x, hitY, z)) {
+            add(jambStep);
+            return;
+        }
         int y = hitY;
         while (y > point.y && hitY - y < 4 && roofBlock(x, y - 1, z)) y--;
         if (y <= point.y || !underside(x, y, z)) {

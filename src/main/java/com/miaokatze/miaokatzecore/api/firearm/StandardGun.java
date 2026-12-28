@@ -6,6 +6,7 @@ package com.miaokatze.miaokatzecore.api.firearm;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.WeakHashMap;
 
@@ -29,7 +30,7 @@ import com.miaokatze.miaokatzecore.internal.firearm.GunControls.Input;
 import com.miaokatze.miaokatzecore.internal.firearm.GunScript;
 
 /** Paid rounds, cooldown and equipped objects travel with the individual stack. */
-final class StandardGun extends Item {
+final class StandardGun extends Item implements EnchantableGun {
 
     private static final String KEY = "miaokatzecore:firearm";
     final String name, ammo;
@@ -50,6 +51,16 @@ final class StandardGun extends Item {
         this.damage = damage;
         this.range = range;
         setMaxStackSize(1);
+    }
+
+    @Override
+    public int getItemEnchantability() {
+        return 16;
+    }
+
+    @Override
+    public boolean isItemTool(ItemStack stack) {
+        return true;
     }
 
     @Override
@@ -146,7 +157,7 @@ final class StandardGun extends Item {
             Double.isFinite(due) && due <= tick + Math.max(interval, reloadTicks) ? due : tick);
         if (!clock.ready(tick)) return;
         Magazine magazine = magazine(stack);
-        boolean fired = magazine.fire(Magazine.Bolt.CLOSED);
+        boolean fired = fire(stack, magazine, world.rand);
         if (fired) {
             clock.advance(tick, interval);
         } else {
@@ -163,7 +174,7 @@ final class StandardGun extends Item {
             fired ? script.fireSound : script.reloadSound,
             fired ? .65f : .5f,
             fired ? 1.8f : .8f);
-        if (fired && shoot(world, player, (float) damage(stack), 0)) data.setLong(Firearms.Action.HIT.name(), tick);
+        if (fired && shoot(world, player, stack, 0)) data.setLong(Firearms.Action.HIT.name(), tick);
     }
 
     long actionTick(ItemStack stack, Firearms.Action action) {
@@ -194,6 +205,22 @@ final class StandardGun extends Item {
         Magazine magazine = new Magazine(capacity(stack), state(stack).getInteger("rounds"), false);
         magazine.chamberRound();
         return magazine;
+    }
+
+    static boolean fire(ItemStack stack, Magazine magazine, Random random) {
+        return magazine.total() > 0
+            && (FirearmEnchantments.saveRound(stack, random) || magazine.fire(Magazine.Bolt.CLOSED));
+    }
+
+    private boolean fireDirect(ItemStack stack, EntityPlayer player) {
+        String ammo = ammunition(stack);
+        InventoryPlayer inventory = player.inventory;
+        for (int i = 0; i < inventory.mainInventory.length; i++) {
+            if (!kit.accepts(ammo, inventory.mainInventory[i])) continue;
+            if (!FirearmEnchantments.saveRound(stack, player.worldObj.rand)) inventory.decrStackSize(i, 1);
+            return true;
+        }
+        return false;
     }
 
     private void reload(InventoryPlayer inventory, Magazine magazine, String ammo) {
@@ -233,7 +260,9 @@ final class StandardGun extends Item {
             Firearms.Part part = fitting(list, i);
             if (part != null && slots.add(part.slot)) result.add(part.addend, 0, part.multiplier);
         }
-        return Math.max(0, Math.min(Float.MAX_VALUE, result.value()));
+        double base = Math.max(0, Math.min(Float.MAX_VALUE, result.value()));
+        return stack.isItemEnchanted() ? Math.min(Float.MAX_VALUE, FirearmEnchantments.damage(stack, (float) base))
+            : base;
     }
 
     private boolean refit(InventoryPlayer inventory, NBTTagCompound data) {
@@ -419,9 +448,9 @@ final class StandardGun extends Item {
             }
             if (dry || !trigger.wantsShot() || !clock.ready(tick)) return;
             NBTTagCompound data = state(stack);
-            Magazine paid = script.direct ? new Magazine(1, 0, false) : magazine(stack);
-            if (script.direct) reload(player.inventory, paid, ammunition(stack));
-            if (!paid.fire(Magazine.Bolt.CLOSED)) {
+            Magazine paid = script.direct ? null : magazine(stack);
+            boolean fired = script.direct ? fireDirect(stack, player) : fire(stack, paid, player.worldObj.rand);
+            if (!fired) {
                 dry = true;
                 trigger.discard();
                 data.setLong("DRY", tick);
@@ -437,22 +466,36 @@ final class StandardGun extends Item {
             clock.advance(tick, interval);
             data.setDouble("due", clock.nextShot());
             data.setLong("SHOT", tick);
-            data.setInteger("rounds", paid.total());
+            data.setInteger("rounds", script.direct ? 0 : paid.total());
             save(stack, data, player, false);
             player.worldObj.playSoundAtEntity(player, script.fireSound, .65f, 1.8f);
             data.setFloat("spread", (float) spread);
-            if (shoot(player.worldObj, player, (float) damage(stack), spread)) data.setLong("HIT", tick);
+            if (shoot(player.worldObj, player, stack, spread)) data.setLong("HIT", tick);
         }
     }
 
-    private boolean shoot(World world, EntityPlayer player, float amount, double spread) {
+    private boolean shoot(World world, EntityPlayer player, ItemStack stack, double spread) {
         Entity hit = trace(world, player, player.getLookVec(), spread);
-        if (hit == null || amount <= 0) return false;
+        if (hit == null) return false;
         if (hit instanceof EntityPlayer && !player.canAttackPlayer((EntityPlayer) hit)) return false;
-        return hit.attackEntityFrom(
-            DamageSource.causePlayerDamage(player)
-                .setProjectile(),
-            amount);
+        return hit(
+            hit,
+            DamageSource.causePlayerDamage(player),
+            (float) damage(stack),
+            FirearmEnchantments.penetration(stack, 1),
+            FirearmEnchantments.fireSeconds(stack));
+    }
+
+    static boolean hit(Entity target, DamageSource source, float amount, float penetration, int fireSeconds) {
+        if (amount <= 0) return false;
+        if (penetration > 1 && target instanceof EntityLivingBase) {
+            // With no built-in penetration, ignore a fraction of vanilla armor. Keep Forge armor hooks active.
+            int armor = Math.max(0, Math.min(20, ((EntityLivingBase) target).getTotalArmorValue()));
+            amount = Math.min(Float.MAX_VALUE, amount * (1 + (penetration - 1) * armor / (25 - armor)));
+        }
+        boolean accepted = target.attackEntityFrom(source.setProjectile(), amount);
+        if (accepted && fireSeconds > 0 && target instanceof EntityLivingBase) target.setFire(fireSeconds);
+        return accepted;
     }
 
     Entity trace(World world, EntityLivingBase shooter, Vec3 look, double spread) {

@@ -35,9 +35,11 @@ public final class CoreLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLo
     @Override
     public List<String> getMixins(Set<String> loadedCoreMods) {
         if (!FMLLaunchHandler.side()
-            .isClient()) return Collections.emptyList();
+            .isClient()) return Collections.singletonList("firearm.WeaponLootingApplicabilityMixin");
         List<String> mixins = new ArrayList<>(
             Arrays.asList(
+                "firearm.WeaponLootingApplicabilityMixin",
+                "firearm.WeaponCreativeBooksMixin",
                 "render.TessellatorAccessor",
                 "typography.MixinUnicodeFont",
                 "render.MixinTessellatorCapture",

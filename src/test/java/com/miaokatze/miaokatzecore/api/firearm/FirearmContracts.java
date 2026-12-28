@@ -14,9 +14,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
+import net.minecraft.enchantment.Enchantment;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.passive.EntityCow;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -176,7 +179,128 @@ public final class FirearmContracts {
         assertEquals(-1, other.actionTick(gun, Firearms.Action.RELOAD));
         fps(world, kit);
         feed(world, kit);
+        enchantedShots(kit);
         System.out.println("FirearmContracts PASS");
+    }
+
+    private static void enchantedShots(Firearms kit) throws Exception {
+        // This server fixture has no GT startup or book registry. Use isolated native enchantment slots.
+        for (int i = 240; i <= 243; i++) assertNull(Enchantment.enchantmentsList[i]);
+        try {
+            FirearmEnchantments.piercing = new FirearmEnchantments(240, "piercing");
+            FirearmEnchantments.incendiary = new FirearmEnchantments(241, "incendiary");
+            FirearmEnchantments.hollowPoint = new FirearmEnchantments(242, "hollowPoint");
+            FirearmEnchantments.economy = new FirearmEnchantments(243, "economy");
+            enchantedPlayerShots(kit);
+            enchantedMobShots(kit);
+        } finally {
+            for (int i = 240; i <= 243; i++) Enchantment.enchantmentsList[i] = null;
+            FirearmEnchantments.piercing = FirearmEnchantments.incendiary = null;
+            FirearmEnchantments.hollowPoint = FirearmEnchantments.economy = null;
+        }
+    }
+
+    private static void enchantedPlayerShots(Firearms kit) {
+        Arena world = new Arena();
+        Player user = new Player(world, "shooter", 4.5);
+        Player target = new Player(world, "target", 8.5);
+        world.getChunkFromBlockCoords(4, 8)
+            .addEntity(target);
+        target.setCurrentItemOrArmor(3, new ItemStack(Items.diamond_chestplate));
+        assertEquals(8, target.getTotalArmorValue());
+        ItemStack[] slots = user.inventory.mainInventory;
+        ItemStack gun = slots[0] = kit.stack("carbine");
+        assertTrue(gun.isItemEnchantable());
+        assertEquals(
+            16,
+            gun.getItem()
+                .getItemEnchantability());
+        assertTrue(FirearmEnchantments.piercing.canApplyAtEnchantingTable(gun));
+        assertFalse(FirearmEnchantments.piercing.canApply(kit.stack("round")));
+        assertFalse(FirearmEnchantments.piercing.canApply(kit.stack("barrel")));
+        gun.addEnchantment(FirearmEnchantments.piercing, 2);
+        gun.addEnchantment(FirearmEnchantments.economy, 5);
+        slots[1] = kit.stack("round");
+        user.use(1, false);
+        assertNull(slots[1]);
+        assertEquals(1, kit.loaded(gun));
+        // Random seeds 4096 and 0 produce first rolls below and above the 50% threshold, respectively.
+        world.rand.setSeed(4096);
+        user.use(21, false);
+        assertEquals(1, kit.loaded(gun));
+        assertEquals(20 - 5.5 * (25 - 8 * .6) / 25, target.getHealth(), .001);
+        world.rand.setSeed(0);
+        user.use(25, false);
+        assertEquals(0, kit.loaded(gun));
+        world.rand.setSeed(4096);
+        user.use(29, false);
+        assertEquals(25, kit.actionTick(gun, Firearms.Action.SHOT));
+
+        ItemStack feed = slots[0] = kit.stack("feed");
+        feed.addEnchantment(FirearmEnchantments.incendiary, 1);
+        feed.addEnchantment(FirearmEnchantments.economy, 5);
+        slots[1] = kit.stack("service_round");
+        target.hurtResistantTime = 0;
+        user.pvp = false;
+        world.rand.setSeed(4096);
+        user.input(40, Button.PRESS, Button.RELEASE);
+        assertEquals(40, kit.actionTick(feed, Firearms.Action.SHOT));
+        assertEquals(-1, kit.actionTick(feed, Firearms.Action.HIT));
+        assertFalse(target.isBurning());
+        assertEquals(1, slots[1].stackSize);
+        assertEquals(0, kit.loaded(feed));
+        user.pvp = true;
+        world.rand.setSeed(0);
+        user.input(50, Button.PRESS, Button.RELEASE);
+        assertEquals(50, kit.actionTick(feed, Firearms.Action.HIT));
+        assertTrue(target.isBurning());
+        assertNull(slots[1]);
+        world.rand.setSeed(4096);
+        user.input(60, Button.PRESS, Button.RELEASE);
+        assertEquals(60, kit.actionTick(feed, Firearms.Action.DRY));
+    }
+
+    private static void enchantedMobShots(Firearms kit) {
+        ItemStack gun = kit.stack("carbine");
+        gun.addEnchantment(FirearmEnchantments.economy, 5);
+        gun.addEnchantment(FirearmEnchantments.incendiary, 2);
+        ItemStack reserve = kit.stack("round");
+        assertFalse(
+            MobFirearms.prepare(gun, reserve, 1)
+                .fired());
+        assertEquals(0, reserve.stackSize);
+        MobFirearms.Use shot = MobFirearms.prepare(gun, null, 21, new Random(4096));
+        assertEquals(1, MobFirearms.loaded(gun));
+        gun.getTagCompound()
+            .removeTag("ench");
+        Arena world = new Arena();
+        EntityCow shooter = new EntityCow(world);
+        EntityCow target = new EntityCow(world);
+        shooter.setPosition(4.5, 64, 4.5);
+        target.setPosition(4.5, 64, 8.5);
+        world.getChunkFromBlockCoords(4, 8)
+            .addEntity(target);
+        float health = target.getHealth();
+        assertTrue(shot.apply(shooter, target, 1));
+        assertEquals(health - 5.5, target.getHealth(), .001);
+        assertTrue(target.isBurning());
+        assertFalse(shot.apply(shooter, target, 1));
+
+        ItemStack feed = kit.stack("feed");
+        feed.addEnchantment(FirearmEnchantments.economy, 5);
+        feed.addEnchantment(FirearmEnchantments.hollowPoint, 3);
+        assertEquals(1.75 * kit.damage(kit.stack("feed")), kit.damage(feed), .001);
+        ItemStack supply = kit.stack("service_round");
+        assertTrue(
+            MobFirearms.prepare(feed, supply, 100, new Random(4096))
+                .fired());
+        assertEquals(1, supply.stackSize);
+        assertEquals(0, kit.loaded(feed));
+        assertTrue(
+            MobFirearms.prepare(feed, supply, 120, new Random(0))
+                .fired());
+        assertEquals(0, supply.stackSize);
+        assertNull(MobFirearms.prepare(feed, supply, 140, new Random(4096)));
     }
 
     private static void fps(Arena world, Firearms kit) {
@@ -480,10 +604,17 @@ public final class FirearmContracts {
 
     private static final class Player extends EntityPlayer {
 
+        boolean pvp = true;
+
         Player(Arena world, String name, double z) {
             super(world, new GameProfile(UUID.randomUUID(), name));
             yOffset = 0;
             setPositionAndRotation(4.5, 64, z, 0, 0);
+        }
+
+        @Override
+        public boolean canAttackPlayer(EntityPlayer other) {
+            return pvp && super.canAttackPlayer(other);
         }
 
         ItemStack snapshot(int index) {

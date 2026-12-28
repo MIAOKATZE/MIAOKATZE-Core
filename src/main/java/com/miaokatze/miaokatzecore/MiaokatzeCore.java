@@ -3,10 +3,12 @@
 
 package com.miaokatze.miaokatzecore;
 
+import com.miaokatze.miaokatzecore.api.firearm.FirearmEnchantments;
 import com.miaokatze.miaokatzecore.api.recipe.RecipeRegistrationLifecycle;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
@@ -28,6 +30,11 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 public final class MiaokatzeCore {
 
     public static final String MODID = "miaokatzecore";
+
+    @Mod.EventHandler
+    public void init(FMLInitializationEvent event) {
+        FirearmEnchantments.init();
+    }
 
     @Mod.EventHandler
     public void postInit(FMLPostInitializationEvent event) {

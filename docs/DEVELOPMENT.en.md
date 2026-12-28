@@ -109,6 +109,11 @@ Vanilla repeats a held right-click about every 4 ticks. Put a compatible part on
 For custom controls, choose a `FireMode` and construct a `Trigger`. Feed edges and heartbeats to the trigger. When `wantsShot()` and `ShotClock.ready(tick)` are true, spend a real round with `Magazine.fire` before calling `Trigger.paid()` and `ShotClock.advance`. On a dry shot call `discard()`, and on a slot change call `cancel()`. `ShotTimeline` layers confirmed shots and `AimResponse` filters numeric aim weights. Neither requires a client API.
 
 Vanilla icons work by default. To override one, add `.texture("carbine", "range:carbine")` before registration and provide `assets/range/textures/items/carbine.png`. The localization key is `item.range.carbine.name`. Mods with custom controls, ballistics or persistence can use `FirearmCatalog`, `Magazine`, `ShotClock` and `Modifiers` independently. Run `./gradlew runFirearmContracts` to verify two independent registrations, assembly and firing.
+Since Core 1.0.35 standard guns support Armor Piercing, Incendiary, Hollow Point, Ammunition Conservation and vanilla Looting. The three bullet modifiers are mutually exclusive.
+
+- Implement `EnchantableGun` on the gun item, supply nonzero enchantability and override `isItemTool`. Use `isGun(stack)` to exclude ammo and parts on multi-purpose items. Return `false` from `supportsBulletEnchantments(stack)` for Looting alone.
+- For custom combat, capture `FirearmEnchantments.damage`, `penetration`, `fireSeconds` and the Looting level from the firing stack at server launch. Ignite only after a successful hit. The interface controls eligibility. The provider applies these effects.
+- Confirm ammunition is present, then call `saveRound` once at payment. For magazine purchases use `paidUnits` and refund only the paid amount. The four existing GregTech `IDs.cfg` entries keep their `GTSR.*` names and default IDs 240–243.
 
 ## Isometric camera transitions
 

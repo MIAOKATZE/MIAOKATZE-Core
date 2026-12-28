@@ -109,6 +109,11 @@ public final class Range {
 自定义输入时先选 `FireMode` 并创建 `Trigger`，把按下、松开和心跳交给它。当 `wantsShot()` 与 `ShotClock.ready(tick)` 均成立时，先用 `Magazine.fire` 扣弹。成功后调用 `Trigger.paid()` 和 `ShotClock.advance`，空击则调用 `discard()`，换手调用 `cancel()`。`ShotTimeline` 叠加已确认的射击动作，`AimResponse` 平滑开镜权重，两者均可脱离客户端使用。
 
 默认使用原版图标。可在注册前追加 `.texture("carbine", "range:carbine")`，把图片放在 `assets/range/textures/items/carbine.png`，语言文件中的名称键为 `item.range.carbine.name`。需要自行处理输入、弹道或存档的模组可直接使用 `FirearmCatalog`、`Magazine`、`ShotClock` 与 `Modifiers`。运行 `./gradlew runFirearmContracts` 可验证两套独立注册、装卸与射击。
+Core 1.0.35 起，标准枪自动支持穿甲、燃烧、空尖、弹药节约和原版抢夺。三种弹头互斥。独立枪械可按以下步骤接入。
+
+- 在枪物品上实现 `EnchantableGun`，设置非零附魔能力和 `isItemTool`。同一物品承载多种类型时，用 `isGun(stack)` 排除弹药与配件。将 `supportsBulletEnchantments(stack)` 设为 `false` 可只接受抢夺。
+- 在服务端发射时按枪栈读取 `FirearmEnchantments.damage`、`penetration` 和 `fireSeconds`，连同抢夺等级保存到弹体。命中成功后才点火。接口只声明适用性，独立伤害逻辑需主动使用这些值。
+- 确认有弹后，在实际扣弹时调用一次 `saveRound`。整匣支付可用 `paidUnits`，卸弹只退实付部分。沿用 GregTech 的 `IDs.cfg` 中 `GTSR.*` 四个配置项，默认编号 240–243。
 
 ## 等距镜头进出
 

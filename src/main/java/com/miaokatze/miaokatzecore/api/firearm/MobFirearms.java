@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
 import net.minecraft.entity.EntityLivingBase;
@@ -89,19 +91,24 @@ public final class MobFirearms {
 
     /** Reserves at most one magazine from one matching stack. A reload never also counts as a hit. */
     public static Use prepare(ItemStack gun, ItemStack ammo, long worldTime) {
+        return prepare(gun, ammo, worldTime, ThreadLocalRandom.current());
+    }
+
+    static Use prepare(ItemStack gun, ItemStack ammo, long worldTime, Random random) {
         if (!isGun(gun) || gun == ammo) return null;
         StandardGun g = (StandardGun) gun.getItem();
         ShotClock clock = new ShotClock(due(g, gun, worldTime));
         if (!clock.ready(worldTime)) return null;
         boolean direct = direct(g);
-        Magazine magazine = direct ? new Magazine(1, 0, false) : g.magazine(gun);
+        Magazine magazine = direct ? null : g.magazine(gun);
         boolean fired = direct || magazine.total() > 0;
-        if (magazine.total() == 0) {
+        if (direct || !fired) {
             if (!accepts(gun, ammo)) return null;
-            ammo.stackSize -= magazine.load(ammo.stackSize);
+            if (!direct) ammo.stackSize -= magazine.load(ammo.stackSize);
+            else if (!FirearmEnchantments.saveRound(gun, random)) ammo.stackSize--;
         }
         if (fired) {
-            if (!magazine.fire(Magazine.Bolt.CLOSED)) return null;
+            if (!direct && !StandardGun.fire(gun, magazine, random)) return null;
             clock.advance(worldTime, g.interval);
         } else clock.delayUntil(worldTime + reload(g));
 
@@ -110,12 +117,12 @@ public final class MobFirearms {
         double spread = g.fps() ? ShotSpread.angle(g.script.hipSpread, g.script.aimSpread, 1, age) : 0;
         NBTTagCompound state = StandardGun.state(gun);
         state.setDouble("due", clock.nextShot());
-        state.setInteger("rounds", magazine.total());
+        state.setInteger("rounds", direct ? 0 : magazine.total());
         state.setLong((fired ? Firearms.Action.SHOT : Firearms.Action.RELOAD).name(), worldTime);
         if (fired) state.setFloat("spread", (float) spread);
         StandardGun.save(gun, state);
         int wait = Math.max(1, (int) Math.ceil(clock.nextShot() - worldTime));
-        return new Use(g, fired, wait, g.damage(gun), spread);
+        return new Use(g, gun, fired, wait, spread);
     }
 
     /** One paid effect. The caller decides hostility. The trace cannot hit another entity in front. */
@@ -125,13 +132,17 @@ public final class MobFirearms {
         private final boolean fired;
         private final int wait;
         private final double damage, spread;
+        private final float penetration;
+        private final int fireSeconds;
         private boolean applied;
 
-        private Use(StandardGun gun, boolean fired, int wait, double damage, double spread) {
+        private Use(StandardGun gun, ItemStack stack, boolean fired, int wait, double spread) {
             this.gun = gun;
             this.fired = fired;
             this.wait = wait;
-            this.damage = damage;
+            this.damage = fired ? gun.damage(stack) : 0;
+            this.penetration = fired ? FirearmEnchantments.penetration(stack, 1) : 1;
+            this.fireSeconds = fired ? FirearmEnchantments.fireSeconds(stack) : 0;
             this.spread = spread;
         }
 
@@ -169,10 +180,12 @@ public final class MobFirearms {
                 target.posZ - shooter.posZ);
             if (aim.lengthVector() < .001 || gun.trace(shooter.worldObj, shooter, aim.normalize(), spread) != target)
                 return false;
-            return target.attackEntityFrom(
-                DamageSource.causeMobDamage(shooter)
-                    .setProjectile(),
-                (float) Math.min(Float.MAX_VALUE, damage * multiplier));
+            return StandardGun.hit(
+                target,
+                DamageSource.causeMobDamage(shooter),
+                (float) Math.min(Float.MAX_VALUE, damage * multiplier),
+                penetration,
+                fireSeconds);
         }
     }
 }

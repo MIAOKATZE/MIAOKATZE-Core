@@ -59,3 +59,8 @@ miaokatzecore.camera.iso.hint.2=Wheel to zoom · Alt + wheel to change slots
 miaokatzecore.camera.iso.hint.3=WASD to walk · F to follow · Esc to exit
 miaokatzecore.camera.iso.hint.4=Home for isometric view · End for overhead view
 miaokatzecore.camera.iso.shift=Home iso · End top · Shift-click + or - for 8 layers
+
+enchantment.gtsr.piercing=Armor Piercing
+enchantment.gtsr.incendiary=Incendiary
+enchantment.gtsr.hollowPoint=Hollow Point
+enchantment.gtsr.economy=Ammunition Conservation

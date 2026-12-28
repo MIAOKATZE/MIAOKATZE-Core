@@ -59,3 +59,8 @@ miaokatzecore.camera.iso.hint.2=滚轮缩放 · Alt + 滚轮切换快捷栏物�
 miaokatzecore.camera.iso.hint.3=WASD 移动 · F 跟随人物 · Esc 退出等距
 miaokatzecore.camera.iso.hint.4=Home 恢复等距角度 · End 俯视
 miaokatzecore.camera.iso.shift=Home 等距 · End 俯视 · 按住 Shift 点加减调整 8 层
+
+enchantment.gtsr.piercing=穿甲
+enchantment.gtsr.incendiary=燃烧
+enchantment.gtsr.hollowPoint=空尖
+enchantment.gtsr.economy=弹药节约

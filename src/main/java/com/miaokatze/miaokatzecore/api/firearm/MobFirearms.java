@@ -132,7 +132,6 @@ public final class MobFirearms {
         private final boolean fired;
         private final int wait;
         private final double damage, spread;
-        private final float penetration;
         private final int fireSeconds;
         private boolean applied;
 
@@ -141,7 +140,6 @@ public final class MobFirearms {
             this.fired = fired;
             this.wait = wait;
             this.damage = fired ? gun.damage(stack) : 0;
-            this.penetration = fired ? FirearmEnchantments.penetration(stack, 1) : 1;
             this.fireSeconds = fired ? FirearmEnchantments.fireSeconds(stack) : 0;
             this.spread = spread;
         }
@@ -184,7 +182,6 @@ public final class MobFirearms {
                 target,
                 DamageSource.causeMobDamage(shooter),
                 (float) Math.min(Float.MAX_VALUE, damage * multiplier),
-                penetration,
                 fireSeconds);
         }
     }

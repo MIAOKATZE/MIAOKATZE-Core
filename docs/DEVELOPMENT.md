@@ -112,7 +112,7 @@ public final class Range {
 Core 1.0.35 起，标准枪自动支持穿甲、燃烧、空尖、弹药节约和原版抢夺。三种弹头互斥。独立枪械可按以下步骤接入。
 
 - 在枪物品上实现 `EnchantableGun`，设置非零附魔能力和 `isItemTool`。同一物品承载多种类型时，用 `isGun(stack)` 排除弹药与配件。将 `supportsBulletEnchantments(stack)` 设为 `false` 可只接受抢夺。
-- 在服务端发射时按枪栈读取 `FirearmEnchantments.damage`、`penetration` 和 `fireSeconds`，连同抢夺等级保存到弹体。命中成功后才点火。接口只声明适用性，独立伤害逻辑需主动使用这些值。
+- 在服务端发射时按枪栈读取 `FirearmEnchantments.damage`、`penetration` 和 `fireSeconds`，连同抢夺等级保存到弹体。穿甲按基础穿甲值每级提升 20%，标准枪的基础穿甲为零，附魔后仍为零。命中成功后才点火。接口只声明适用性，独立伤害逻辑需主动使用这些值。
 - 确认有弹后，在实际扣弹时调用一次 `saveRound`。整匣支付可用 `paidUnits`，卸弹只退实付部分。沿用 GregTech 的 `IDs.cfg` 中 `GTSR.*` 四个配置项，默认编号 240–243。
 
 ## 等距镜头进出

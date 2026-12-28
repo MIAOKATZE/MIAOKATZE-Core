@@ -482,17 +482,12 @@ final class StandardGun extends Item implements EnchantableGun {
             hit,
             DamageSource.causePlayerDamage(player),
             (float) damage(stack),
-            FirearmEnchantments.penetration(stack, 1),
             FirearmEnchantments.fireSeconds(stack));
     }
 
-    static boolean hit(Entity target, DamageSource source, float amount, float penetration, int fireSeconds) {
+    static boolean hit(Entity target, DamageSource source, float amount, int fireSeconds) {
         if (amount <= 0) return false;
-        if (penetration > 1 && target instanceof EntityLivingBase) {
-            // With no built-in penetration, ignore a fraction of vanilla armor. Keep Forge armor hooks active.
-            int armor = Math.max(0, Math.min(20, ((EntityLivingBase) target).getTotalArmorValue()));
-            amount = Math.min(Float.MAX_VALUE, amount * (1 + (penetration - 1) * armor / (25 - armor)));
-        }
+        // Standard guns have zero base penetration. All armor calculations stay with the target.
         boolean accepted = target.attackEntityFrom(source.setProjectile(), amount);
         if (accepted && fireSeconds > 0 && target instanceof EntityLivingBase) target.setFire(fireSeconds);
         return accepted;

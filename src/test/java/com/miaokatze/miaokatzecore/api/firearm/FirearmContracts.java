@@ -228,7 +228,9 @@ public final class FirearmContracts {
         world.rand.setSeed(4096);
         user.use(21, false);
         assertEquals(1, kit.loaded(gun));
-        assertEquals(20 - 5.5 * (25 - 8 * .6) / 25, target.getHealth(), .001);
+        assertEquals(0, FirearmEnchantments.penetration(gun, 0), .001);
+        assertEquals(7, FirearmEnchantments.penetration(gun, 5), .001);
+        assertEquals(20 - 5.5 * (25 - 8) / 25, target.getHealth(), .001);
         world.rand.setSeed(0);
         user.use(25, false);
         assertEquals(0, kit.loaded(gun));
@@ -285,6 +287,18 @@ public final class FirearmContracts {
         assertEquals(health - 5.5, target.getHealth(), .001);
         assertTrue(target.isBurning());
         assertFalse(shot.apply(shooter, target, 1));
+
+        gun.addEnchantment(FirearmEnchantments.piercing, 3);
+        target.setCurrentItemOrArmor(3, new ItemStack(Items.diamond_chestplate));
+        target.hurtResistantTime = 0;
+        health = target.getHealth();
+        assertEquals(8, target.getTotalArmorValue());
+        assertEquals(0, FirearmEnchantments.penetration(gun, 0), .001);
+        assertEquals(12.8, FirearmEnchantments.penetration(gun, 8), .001);
+        assertTrue(
+            MobFirearms.prepare(gun, null, 60)
+                .apply(shooter, target, 1));
+        assertEquals(health - 5.75 * (25 - 8) / 25, target.getHealth(), .001);
 
         ItemStack feed = kit.stack("feed");
         feed.addEnchantment(FirearmEnchantments.economy, 5);

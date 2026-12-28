@@ -112,7 +112,7 @@ Vanilla icons work by default. To override one, add `.texture("carbine", "range:
 Since Core 1.0.35 standard guns support Armor Piercing, Incendiary, Hollow Point, Ammunition Conservation and vanilla Looting. The three bullet modifiers are mutually exclusive.
 
 - Implement `EnchantableGun` on the gun item, supply nonzero enchantability and override `isItemTool`. Use `isGun(stack)` to exclude ammo and parts on multi-purpose items. Return `false` from `supportsBulletEnchantments(stack)` for Looting alone.
-- For custom combat, capture `FirearmEnchantments.damage`, `penetration`, `fireSeconds` and the Looting level from the firing stack at server launch. Ignite only after a successful hit. The interface controls eligibility. The provider applies these effects.
+- For custom combat, capture `FirearmEnchantments.damage`, `penetration`, `fireSeconds` and the Looting level from the firing stack at server launch. Armor Piercing increases base penetration by 20% per level. Standard guns have zero base penetration and retain zero. Ignite only after a successful hit. The interface controls eligibility. The provider applies these effects.
 - Confirm ammunition is present, then call `saveRound` once at payment. For magazine purchases use `paidUnits` and refund only the paid amount. The four existing GregTech `IDs.cfg` entries keep their `GTSR.*` names and default IDs 240–243.
 
 ## Isometric camera transitions

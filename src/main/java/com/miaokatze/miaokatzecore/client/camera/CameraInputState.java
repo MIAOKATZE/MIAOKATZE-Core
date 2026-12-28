@@ -94,6 +94,9 @@ final class CameraInputState {
         CameraControls controls = session.controls();
         if (pointer.button() >= 0) {
             int capturedButton = pointer.button();
+            // A button held before the capture belongs to vanilla. A suppressed press's release
+            // would already have been consumed above. Do not strand a held attack or use key.
+            if (eventButton >= 0 && eventButton != capturedButton && !pressed) return false;
             if (eventButton >= 0 && eventButton != capturedButton && pressed) pointer.suppress(eventButton);
             if (overlay != null) {
                 int x = guiX(frame, eventX), y = guiY(frame, eventY);
@@ -178,6 +181,16 @@ final class CameraInputState {
                 return true;
             }
         }
+        IsometricCamera standalone = session.owner().source instanceof IsometricCamera
+            ? (IsometricCamera) session.owner().source
+            : null;
+        if (standalone != null && eventButton >= 0
+            && pressed
+            && (mc.gameSettings.keyBindAttack.getKeyCode() == eventButton - 100
+                || eventButton != 1 && mc.gameSettings.keyBindUseItem.getKeyCode() == eventButton - 100)) {
+            standalone.worldPress(mc, eventButton, eventX, eventY);
+            return false;
+        }
         CameraSettings.Navigation navigation = settings.navigation();
         if (pressed && eventButton >= 0
             && eventButton == navigation.rotateButton()
@@ -211,6 +224,7 @@ final class CameraInputState {
             controls.zoomAt(target / current, frame, eventX, eventY);
             return true;
         }
+        if (pressed && eventButton >= 0 && standalone != null) standalone.worldPress(mc, eventButton, eventX, eventY);
         return false;
     }
 

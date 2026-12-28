@@ -61,6 +61,13 @@ public final class MiaokatzeCore {
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Cannot install tooltip controls", exception);
         }
+        try {
+            Class.forName("com.miaokatze.miaokatzecore.client.camera.IsometricCamera")
+                .getMethod("install")
+                .invoke(null);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Cannot install isometric camera controls", exception);
+        }
         if (!Loader.isModLoaded("NotEnoughItems")) return;
         try {
             // String lookup prevents optional NEI/client types from entering the common class's signatures.

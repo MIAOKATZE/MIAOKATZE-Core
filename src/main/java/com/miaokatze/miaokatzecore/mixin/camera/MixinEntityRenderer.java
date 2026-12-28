@@ -15,10 +15,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.miaokatze.miaokatzecore.client.camera.IsometricCamera;
 import com.miaokatze.miaokatzecore.client.camera.WorldCameraHooks;
 
 @Mixin(EntityRenderer.class)
 public abstract class MixinEntityRenderer {
+
+    @Inject(method = "getMouseOver", at = @At("RETURN"))
+    private void core$cursorTarget(float partialTicks, CallbackInfo ci) {
+        IsometricCamera.mouseOver(Minecraft.getMinecraft());
+    }
 
     @WrapOperation(
         method = "updateCameraAndRender(F)V",

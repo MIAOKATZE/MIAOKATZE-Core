@@ -17,6 +17,7 @@ public final class CameraSettings {
     }
 
     private final Automatic automatic;
+    private final boolean automaticLighting;
     private final Render render;
     private final Input input;
     private final Hud hud;
@@ -26,6 +27,7 @@ public final class CameraSettings {
 
     private CameraSettings(Builder builder) {
         automatic = builder.automatic;
+        automaticLighting = builder.automaticLighting;
         render = builder.render;
         input = builder.input;
         hud = builder.hud;
@@ -56,6 +58,10 @@ public final class CameraSettings {
 
     public WorldCameras.GuiPolicy guiPolicy() {
         return guiPolicy;
+    }
+
+    boolean automaticLighting() {
+        return automaticLighting;
     }
 
     public Automatic automatic() {
@@ -100,6 +106,12 @@ public final class CameraSettings {
         private WorldCameras.GuiPolicy guiPolicy = WorldCameras.GuiPolicy.SUSPEND;
         private HeightSlice slice = HeightSlice.disabled();
         private Automatic automatic = Automatic.OFF;
+        private boolean automaticLighting = true;
+
+        Builder automaticLighting(boolean value) {
+            automaticLighting = value;
+            return this;
+        }
 
         /** Legacy sources opt out. A manual height band always takes precedence. */
         public Builder automatic(Automatic value) {

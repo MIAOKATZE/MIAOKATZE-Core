@@ -48,6 +48,7 @@ public final class WorldCameraHooks {
     }
 
     public static void worldChanging() {
+        IsometricCamera.leaveWorld();
         endKeyEvent();
         flight = null;
     }
@@ -87,6 +88,7 @@ public final class WorldCameraHooks {
     public static void lifecycle(Minecraft mc) {
         endKeyEvent();
         CameraClientEvents.install();
+        IsometricCamera.tick(mc);
         PAUSE.observe(mc.currentScreen, mc.theWorld);
         SliceBackend.tick(mc);
         SESSION.sample(mc);
@@ -178,7 +180,8 @@ public final class WorldCameraHooks {
             view.projection,
             revision,
             automatic ? owner.source.cutawayFocus() : null,
-            automatic && (flight != null || INPUT.captured() || owner.source.holdCutaway()));
+            automatic && (flight != null || INPUT.captured() || owner.source.holdCutaway()),
+            settings.automaticLighting());
         CameraFrame snapshot = new CameraFrame(
             owner.owner,
             owner.epoch,
@@ -429,6 +432,10 @@ public final class WorldCameraHooks {
         if (client.currentScreen instanceof com.miaokatze.miaokatzecore.client.camera.hud.HudPointerScreen)
             ((com.miaokatze.miaokatzecore.client.camera.hud.HudPointerScreen) client.currentScreen).movement(input);
         CameraSettings s = inputSettings(client);
+        if (s != null && SESSION.owner().source instanceof IsometricCamera) {
+            IsometricCamera.movement(input);
+            return;
+        }
         if (s == null || s.input()
             .movement() == WorldCameras.MovementPolicy.NONE) return;
         input.moveForward = input.moveStrafe = 0;
@@ -449,7 +456,7 @@ public final class WorldCameraHooks {
             .exclusiveKeyboard() || SESSION.owner().source.allowRawKey(keyCode);
     }
 
-    private static CameraFrame pickingFrame(String ownerId, Object worldToken) {
+    static CameraFrame pickingFrame(String ownerId, Object worldToken) {
         Minecraft mc = Minecraft.getMinecraft();
         CameraFrame f = frame(ownerId, worldToken);
         return f != null && SESSION.interactive(mc)

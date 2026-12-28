@@ -77,6 +77,12 @@ public final class SliceBackend {
 
     public static Snapshot freeze(Minecraft mc, long ownerEpoch, HeightSlice target, CameraSettings.Automatic policy,
         CameraBasis basis, OrthographicProjection projection, long transform, Cutaway.Focus focus, boolean hold) {
+        return freeze(mc, ownerEpoch, target, policy, basis, projection, transform, focus, hold, true);
+    }
+
+    public static Snapshot freeze(Minecraft mc, long ownerEpoch, HeightSlice target, CameraSettings.Automatic policy,
+        CameraBasis basis, OrthographicProjection projection, long transform, Cutaway.Focus focus, boolean hold,
+        boolean lighting) {
         Objects.requireNonNull(mc, "mc");
         Objects.requireNonNull(target, "target");
         long managerGeneration = SliceMeshes.managerGeneration();
@@ -112,6 +118,7 @@ public final class SliceBackend {
                 hold,
                 System.nanoTime());
             displayed = AUTOMATIC.roof.prepare(mc, displayed);
+            if (!lighting && displayed.enabled()) displayed = displayed.withLightCompensation(false);
         } else AUTOMATIC.detach();
         if (!changed && !lastDisplayed.equals(displayed)) displayedRevision = ++nextRevision;
         lastDisplayed = displayed;

@@ -10,6 +10,12 @@ MIAOKATZE Core is the required library for GTSR, GTMB, GTIT and GTSWN. All four 
 
 ## Cameras and animation
 
+Core includes a standalone isometric view. Assign **Toggle isometric view** under **Options → Controls → MIAOKATZE Core · Camera**. It starts unbound. Press the same key again or Esc to exit. The gear in the upper right opens settings for automatic cutaways, player tracking, shadow lighting, manual layers and camera speed.
+
+- Right-click to use items or interact with machines. Drag with the right button to rotate. Hold Ctrl before pressing the right button for continuous use.
+- Scroll to zoom and use Alt + scroll to change hotbar slots. Drag with the middle button to pan and press F to follow your character again.
+- WASD moves relative to the screen. Home restores the isometric angle and End looks straight down. Panning keeps your normal interaction range.
+
 GTMB shares projection data between its first-person view, isometric inset and full isometric view. Core also handles model animation and smooth camera transitions.
 
 The gear in the upper right opens settings in GTMB isometric view and GTSWN Factory Mode. When terrain blocks the view of both the player and the surrounding area, the camera hides the layers above the obstruction across the whole screen. GTMB can also fade the roof of a small room.

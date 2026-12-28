@@ -16,6 +16,7 @@ import net.minecraft.util.Vec3;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import com.cleanroommc.modularui.factory.ClientGUI;
 import com.miaokatze.miaokatzecore.client.camera.internal.IsometricUse;
 
 import cpw.mods.fml.client.registry.ClientRegistry;
@@ -201,8 +202,7 @@ public final class IsometricCamera implements WorldCameras.Source, CameraControl
 
     @Override
     public void openSettings() {
-        Minecraft.getMinecraft()
-            .displayGuiScreen(new IsometricSettingsScreen(prefs, this::configure, this::exit));
+        ClientGUI.open(new IsometricSettingsScreen(prefs, this::configure, this::exit));
     }
 
     @Override

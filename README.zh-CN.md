@@ -38,7 +38,7 @@ GTSR 的热化学致密蒸汽发生器流量终端把燃料消耗、蒸汽当量
 
 客户端与服务端共用 `miaokatzecore-v1.0.23.jar`。依赖 GregTech、GTNHLib 和 ModularUI 2。
 
-Core 还提供配方注册、BetterQuesting 任务预检与 Testlab 支持。
+Core 还提供配方注册、BetterQuesting 任务预检。
 
 [开发指南：依赖、构建与模块](./docs/DEVELOPMENT.md)
 

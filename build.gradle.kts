@@ -191,56 +191,16 @@ mapOf(
     tasks.named("check") { dependsOn(taskName) }
 }
 
-// A complete replacement variant, never an addon to the ordinary Core jar.
-val testlabSourceSet = sourceSets.create("testlab") {
-    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
-    runtimeClasspath += output + compileClasspath + sourceSets.main.get().runtimeClasspath
-}
-configurations.named(testlabSourceSet.implementationConfigurationName) { extendsFrom(configurations.implementation.get()) }
-configurations.named(testlabSourceSet.compileOnlyConfigurationName) { extendsFrom(configurations.compileOnly.get()) }
-configurations.named(testlabSourceSet.annotationProcessorConfigurationName) { extendsFrom(configurations.annotationProcessor.get()) }
-sourceSets.test {
-    compileClasspath += testlabSourceSet.output
-    runtimeClasspath += testlabSourceSet.output
-}
-val testlabJar = tasks.register<Jar>("testlabJar") {
-    group = "build"
-    description = "Complete opt-in testlab replacement; do not install alongside the ordinary jar."
-    archiveClassifier.set("testlab-dev")
-    // Reuse every production CopySpec, including convention-added injected tags and mixin source sets.
-    with(tasks.jar.get())
-    from(testlabSourceSet.output)
-    manifest.from(tasks.jar.get().manifest)
-    manifest.attributes("Miaokatze-Testlab-Variant" to "replacement")
-}
-// RFG 2.x creates and fully configures this task through its reobf<JarTaskName> rule.
-tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfTestlabJar") {
-    archiveClassifier.set("testlab")
-    referenceClasspath.from(testlabSourceSet.compileClasspath)
-    val productionReobf = tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfJar")
-    extraSrgFiles.from(productionReobf.map { it.extraSrgFiles })
-    extraSrgEntries.addAll(productionReobf.flatMap { it.extraSrgEntries })
-}
-val testlabSourceCommit = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.map { it.trim() }
-val testlabSourceDirty = providers.exec { commandLine("git", "status", "--porcelain", "--untracked-files=normal") }.standardOutput.asText.map { it.isNotBlank().toString() }
+val coreSourceCommit = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.map { it.trim() }
+val coreSourceDirty = providers.exec { commandLine("git", "status", "--porcelain", "--untracked-files=normal") }.standardOutput.asText.map { it.isNotBlank().toString() }
 tasks.withType<Jar>().configureEach {
-    manifest.attributes("Miaokatze-Source-Commit" to testlabSourceCommit.get(), "Miaokatze-Source-Dirty" to testlabSourceDirty.get())
+    manifest.attributes("Miaokatze-Source-Commit" to coreSourceCommit.get(), "Miaokatze-Source-Dirty" to coreSourceDirty.get())
 }
-tasks.register<JavaExec>("runTestlabContracts") {
-    group = "verification"
-    mainClass = "com.miaokatze.miaokatzecore.api.testlab.TestlabContracts"
-    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
-}
-tasks.named("check") { dependsOn("runTestlabContracts") }
-
-// Both complete variants share the main publication coordinate and are explicit replacement classifiers.
 extensions.configure<PublishingExtension> {
     publications.withType<MavenPublication>().configureEach {
         version = coreReleaseVersion.get()
         groupId = "com.miaokatze.miaokatzecore"
         artifactId = "miaokatzecore"
-        artifact(testlabJar)
-        artifact(tasks.named("reobfTestlabJar"))
     }
 }
 
@@ -251,17 +211,14 @@ afterEvaluate {
         publications.withType<MavenPublication>().configureEach { version = coreReleaseVersion.get() }
     }
 }
-// Local consumers need the four files of this build, even when the release version has not changed.
+// Local consumers need the runtime and dev files of this build, even when the release version has not changed.
 // Publish only a basename outside libs. Never overwrite a released JAR or pick a candidate by timestamp.
 val writeLocalCoreIndex = tasks.register("writeLocalCoreIndex") {
     group = "build"
     val normal = tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfJar")
-    val laboratory = tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfTestlabJar")
     val filesBySuffix = mapOf(
         ".jar" to normal.flatMap { it.archiveFile },
-        "-dev.jar" to tasks.jar.flatMap { it.archiveFile },
-        "-testlab.jar" to laboratory.flatMap { it.archiveFile },
-        "-testlab-dev.jar" to testlabJar.flatMap { it.archiveFile }
+        "-dev.jar" to tasks.jar.flatMap { it.archiveFile }
     )
     val index = layout.buildDirectory.file(coreReleaseVersion.map { "local-core/$it.txt" })
     inputs.files(filesBySuffix.values)

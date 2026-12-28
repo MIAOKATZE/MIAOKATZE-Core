@@ -26,7 +26,7 @@ def _seed_minimal_core(root: Path) -> None:
         guide = f"docs/DEVELOPMENT{suffix}.md"
         (root / home).write_text(f"# Core\n[Developer guide](./{guide})\n", encoding="utf-8")
         (root / guide).write_text(
-            "# Developer guide\n-PmiaokatzeCoreDevJar=a -PmiaokatzeCoreTestlabDevJar=b "
+            "# Developer guide\n-PmiaokatzeCoreDevJar=a "
             "-PmiaokatzeCoreRepository=c -PmiaokatzeCoreVersion=1.0.9\n",
             encoding="utf-8",
         )

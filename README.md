@@ -38,7 +38,7 @@ On GTSR’s TCDS Flow Terminal, a gold dot-matrix display shows the dense steam 
 
 Client and server JAR: `miaokatzecore-v1.0.23.jar`. Required mods: GregTech, GTNHLib and ModularUI 2.
 
-Core also supports recipe registration, BetterQuesting preflight checks and Testlab.
+Core also supports recipe registration and BetterQuesting preflight checks.
 
 [Developer guide: dependencies, builds and modules](./docs/DEVELOPMENT.en.md)
 

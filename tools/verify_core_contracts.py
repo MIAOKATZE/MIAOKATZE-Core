@@ -71,7 +71,7 @@ def _verify_documentation(repo: Path) -> list[CoreFinding]:
             content = ""
         else:
             content = _read_document(repo, guide, findings)
-        for option in ("miaokatzeCoreDevJar", "miaokatzeCoreTestlabDevJar", "miaokatzeCoreRepository", "miaokatzeCoreVersion"):
+        for option in ("miaokatzeCoreDevJar", "miaokatzeCoreRepository", "miaokatzeCoreVersion"):
             if not re.search(rf"(?<!\w)-P{option}=[^`\s]+", content):
                 findings.append(CoreFinding("readme.missing_core_input", guide, f"Document -P{option}= with a value"))
     return findings

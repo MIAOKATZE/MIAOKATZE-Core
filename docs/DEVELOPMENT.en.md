@@ -19,12 +19,11 @@ In a full CodeGT workspace, add `--with-mod-lint` to the contract verifier comma
 
 - **Runtime JAR** `miaokatzecore-v<ver>.jar`: the public release for clients and production servers.
 - **Development and source JARs** `-dev.jar` and `-sources.jar`: for compilation and IDE source attachments, not for gameplay.
-- **Testlab replacements** `-testlab.jar` and `-testlab-dev.jar`: local test builds with the test driver and `/miaotest`. Each is a complete replacement with the same `modId`, `miaokatzecore`. **Never install one alongside the normal Core JAR.**
 
 ## Downstream dependencies
 
-- **Side-by-side builds** use `./gradlew assemble` in Core. Once all four artifacts are present, `build/local-core/<version>.txt` records the common filename stem of this build. GTMD uses it to select matching development and runtime JARs under `build/libs`. The index stays local.
-- **Pinned build**: pass both `-PmiaokatzeCoreDevJar=<dev.jar>` and `-PmiaokatzeCoreTestlabDevJar=<testlab-dev.jar>` to the downstream build. Both JARs must come from the same commit. Explicit paths take priority.
+- **Side-by-side builds** use `./gradlew assemble` in Core. Once the runtime and development artifacts are present, `build/local-core/<version>.txt` records the common filename stem of this build. GTMD uses it to select matching development and runtime JARs under `build/libs`. The index stays local.
+- Pin the downstream development dependency with `-PmiaokatzeCoreDevJar=<dev.jar>`.
 - **Custom repository**: pass `-PmiaokatzeCoreRepository=<Maven directory or URL>` with `-PmiaokatzeCoreVersion=<version>` to bypass the sibling directory. If no explicit path, custom repository or matching local JAR is available, resolution falls back to `mavenLocal()`.
 
 ## MiaoUI V8 themes and world time
@@ -138,4 +137,4 @@ Override `walkWithPointer()` in a `HudPointerScreen` to enable movement keys. Re
 - **Rendering & FX**: `api.fx.RisingTrails`, `client.fx.RuneRenderer`, `client.fx.VoxelGeometry`, `client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`, `client.itemfx.AtlasGlintRenderer`, `client.preview.{PreviewRenderScope,ModelRendererMesh}`
 - **Camera & Visual Scenes**: `api.camera.*`, `client.camera.{WorldCameras,WorldCameraHooks}`, `client.camera.slice.SliceBackend`, `api.animation.*`, `api.miaovision.*`, `client.miaovisonlite.*`
 - **Tooltip & UI**: `api.tooltip.component.*`, `api.ui.*`, `ui.mui2.ScrollEdges`, `com.miaokatze.miaoui.*`
-- **Common Foundations**: `api.recipe.RecipeRegistration`, `api.bq.{QuestDefinitionPreflight,QuestPackPreflight}`, `api.io.AtomicFilePublisher`, `api.items.NativeItemIds`, `api.collection.BoundedMru`, `api.extension.ExtensionCatalog`, `api.work.WorkGovernor`, `api.testlab.*`, `testkit.Deadline`
+- **Common Foundations**: `api.recipe.RecipeRegistration`, `api.bq.{QuestDefinitionPreflight,QuestPackPreflight}`, `api.io.AtomicFilePublisher`, `api.items.NativeItemIds`, `api.collection.BoundedMru`, `api.extension.ExtensionCatalog`, `api.work.WorkGovernor`, `testkit.Deadline`

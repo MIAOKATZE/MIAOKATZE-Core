@@ -42,6 +42,10 @@ Core also supports recipe registration and BetterQuesting preflight checks.
 
 [Developer guide: dependencies, builds and modules](./docs/DEVELOPMENT.en.md)
 
+## Developer testing
+
+Maintainers use regular JARs with the private suite in `MiaoTestLab/README.md`. Linux sessions support script hot reload. Resubmit edits without restarting the client or server. Capture frames on demand and verify changes independently from a clean starting state.
+
 ## Licensing & credits
 
 **Code:** [AGPLv3](LICENSE) with [reasonable additional terms](AGPL-ADDITIONAL-TERMS.md). **Designated independent assets:** [CC BY-NC-ND 4.0](ASSET-LICENSE.md). These licenses cover different material from v0.2.10 onward. Earlier grants remain in effect. [Attribution, third-party exceptions and compliance](NOTICE.md) · [Asset scope](LICENSES/asset-scope.json)

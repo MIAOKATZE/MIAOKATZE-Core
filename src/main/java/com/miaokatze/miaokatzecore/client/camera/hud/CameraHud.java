@@ -212,7 +212,8 @@ public final class CameraHud {
                 mc.fontRenderer,
                 String.format(
                     Locale.ROOT,
-                    "相机 %.0f°/%.0f° %.1fx",
+                    "%s %.0f°/%.0f° %.1fx",
+                    hud("title"),
                     frame.pose()
                         .yawDegrees(),
                     frame.pose()
@@ -223,20 +224,20 @@ public final class CameraHud {
                 policy.textArgb());
             text(mc.fontRenderer, collapsed ? "+" : "-", 178, 5, policy.textArgb());
             if (collapsed) return;
-            button(mc.fontRenderer, 8, 23, 56, "左转", Control.YAW_MINUS, settings, controls, frame);
-            button(mc.fontRenderer, 68, 23, 56, "右转", Control.YAW_PLUS, settings, controls, frame);
-            button(mc.fontRenderer, 128, 23, 56, "重置", Control.RESET, settings, controls, frame);
-            button(mc.fontRenderer, 8, 43, 86, "俯角 -", Control.PITCH_MINUS, settings, controls, frame);
-            button(mc.fontRenderer, 98, 43, 86, "俯角 +", Control.PITCH_PLUS, settings, controls, frame);
-            button(mc.fontRenderer, 8, 63, 86, "缩小", Control.ZOOM_MINUS, settings, controls, frame);
-            button(mc.fontRenderer, 98, 63, 86, "放大", Control.ZOOM_PLUS, settings, controls, frame);
+            button(mc.fontRenderer, 8, 23, 56, hud("left"), Control.YAW_MINUS, settings, controls, frame);
+            button(mc.fontRenderer, 68, 23, 56, hud("right"), Control.YAW_PLUS, settings, controls, frame);
+            button(mc.fontRenderer, 128, 23, 56, hud("reset"), Control.RESET, settings, controls, frame);
+            button(mc.fontRenderer, 8, 43, 86, hud("pitch_down"), Control.PITCH_MINUS, settings, controls, frame);
+            button(mc.fontRenderer, 98, 43, 86, hud("pitch_up"), Control.PITCH_PLUS, settings, controls, frame);
+            button(mc.fontRenderer, 8, 63, 86, hud("zoom_out"), Control.ZOOM_MINUS, settings, controls, frame);
+            button(mc.fontRenderer, 98, 63, 86, hud("zoom_in"), Control.ZOOM_PLUS, settings, controls, frame);
             boolean auto = controls.supportsAutomatic();
             button(
                 mc.fontRenderer,
                 8,
                 84,
                 auto ? 56 : 70,
-                slice.enabled() ? "X光：开" : "X光：关",
+                hud(slice.enabled() ? "xray_on" : "xray_off"),
                 Control.SLICE_TOGGLE,
                 settings,
                 controls,
@@ -246,7 +247,7 @@ public final class CameraHud {
                 auto ? 68 : 82,
                 84,
                 auto ? 56 : 102,
-                hideAbove ? "隐藏上方" : "隐藏下方",
+                sliceDirection(),
                 Control.SLICE_DIRECTION,
                 settings,
                 controls,
@@ -267,14 +268,18 @@ public final class CameraHud {
             }
             boolean canSlice = controls.supports(CameraControl.SLICE) && frame.sliceSupported();
             String layer = slice.enabled() && slice.hasLower() && slice.hasUpper()
-                ? "保留Y" + slice.minimumY() + ".." + ((long) slice.maximumY() - 1)
-                : "隐藏Y" + (hideAbove ? ">" : "<") + selectedY;
+                ? StatCollector.translateToLocalFormatted(
+                    "miaokatzecore.camera.hud.keep",
+                    slice.minimumY(),
+                    (long) slice.maximumY() - 1)
+                : StatCollector
+                    .translateToLocalFormatted("miaokatzecore.camera.hud.hide", hideAbove ? ">" : "<", selectedY);
             text(mc.fontRenderer, layer, 10, 104, canSlice ? policy.textArgb() : disabledColor(policy.textArgb()));
             if (!frame.sliceSupported()) {
-                rightText(mc.fontRenderer, "剖面不可用", 182, 104, disabledColor(policy.textArgb()));
+                rightText(mc.fontRenderer, hud("unavailable"), 182, 104, disabledColor(policy.textArgb()));
             } else if (frame.sliceState() == SliceState.PREVIEW || frame.sliceState() == SliceState.APPLYING
                 || frame.sliceState() == SliceState.RESTORING) {
-                    rightText(mc.fontRenderer, "剖面更新中", 182, 104, policy.textArgb());
+                    rightText(mc.fontRenderer, hud("updating"), 182, 104, policy.textArgb());
                 }
             double span = (double) settings.navigation()
                 .sliceMaximumY() - 1
@@ -287,7 +292,14 @@ public final class CameraHud {
                         .sliceMinimumY()) / span,
                 policy.accentArgb(),
                 canSlice && slice.enabled());
-            text(mc.fontRenderer, String.format(Locale.ROOT, "微渐变 %.2f格", feather), 10, 135, policy.textArgb());
+            text(
+                mc.fontRenderer,
+                StatCollector.translateToLocalFormatted(
+                    "miaokatzecore.camera.hud.feather",
+                    String.format(Locale.ROOT, "%.2f", feather)),
+                10,
+                135,
+                policy.textArgb());
             slider(147, feather / SLIDER_MAX_FEATHER, policy.accentArgb(), canSlice && slice.enabled());
         } finally {
             if (shaderPrograms) GL20.glUseProgram(previousProgram);
@@ -407,14 +419,22 @@ public final class CameraHud {
         controls.zoom(CameraHudLayout.clamp(current * factor, navigation.minScale(), navigation.maxScale()) / current);
     }
 
+    private static String hud(String key) {
+        return StatCollector.translateToLocal("miaokatzecore.camera.hud." + key);
+    }
+
+    private static String sliceDirection() {
+        return hud(hideAbove ? "above" : "below");
+    }
+
     private static void renderSliceBar(FontRenderer font, CameraFrame frame, CameraSettings settings,
         CameraControls controls) {
         CameraSettings.Hud policy = settings.hud();
         rect(0, 0, 72, 220, policy.backgroundArgb());
         rect(0, 0, 72, 18, shade(policy.accentArgb(), .45));
-        text(font, "X光", 8, 5, policy.textArgb());
+        text(font, hud("xray"), 8, 5, policy.textArgb());
         if (policy.sliceDirectionVisible()) {
-            button(font, 4, 22, 64, hideAbove ? "隐藏上方" : "隐藏下方", Control.SLICE_DIRECTION, settings, controls, frame);
+            button(font, 4, 22, 64, sliceDirection(), Control.SLICE_DIRECTION, settings, controls, frame);
         }
         if (policy.sliceLabelVisible()) text(font, "Y " + selectedY, 8, 44, policy.textArgb());
         double span = (double) settings.navigation()

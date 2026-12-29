@@ -35,6 +35,25 @@ miaokatzecore.camera.auto.on=Auto on
 miaokatzecore.camera.auto.off=Auto off
 miaokatzecore.camera.auto.paused=Paused
 
+miaokatzecore.camera.hud.title=Camera
+miaokatzecore.camera.hud.left=Left
+miaokatzecore.camera.hud.right=Right
+miaokatzecore.camera.hud.reset=Reset
+miaokatzecore.camera.hud.pitch_down=Pitch -
+miaokatzecore.camera.hud.pitch_up=Pitch +
+miaokatzecore.camera.hud.zoom_out=Zoom out
+miaokatzecore.camera.hud.zoom_in=Zoom in
+miaokatzecore.camera.hud.xray=X-ray
+miaokatzecore.camera.hud.xray_on=X-ray on
+miaokatzecore.camera.hud.xray_off=X-ray off
+miaokatzecore.camera.hud.above=Cut above
+miaokatzecore.camera.hud.below=Cut below
+miaokatzecore.camera.hud.keep=Keep Y %s..%s
+miaokatzecore.camera.hud.hide=Hide Y%s%s
+miaokatzecore.camera.hud.unavailable=No slice
+miaokatzecore.camera.hud.updating=Updating
+miaokatzecore.camera.hud.feather=Feather %s blocks
+
 miaokatzecore.camera.key.category=MIAOKATZE Core · Camera
 miaokatzecore.camera.key.toggle=Toggle isometric view
 miaokatzecore.camera.iso.title=Isometric view

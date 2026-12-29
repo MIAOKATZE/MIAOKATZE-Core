@@ -35,6 +35,25 @@ miaokatzecore.camera.auto.on=自動避擋開
 miaokatzecore.camera.auto.off=自動避擋關
 miaokatzecore.camera.auto.paused=避擋暫停
 
+miaokatzecore.camera.hud.title=相機
+miaokatzecore.camera.hud.left=左轉
+miaokatzecore.camera.hud.right=右轉
+miaokatzecore.camera.hud.reset=重設
+miaokatzecore.camera.hud.pitch_down=俯角 -
+miaokatzecore.camera.hud.pitch_up=俯角 +
+miaokatzecore.camera.hud.zoom_out=縮小
+miaokatzecore.camera.hud.zoom_in=放大
+miaokatzecore.camera.hud.xray=X光
+miaokatzecore.camera.hud.xray_on=X光：開
+miaokatzecore.camera.hud.xray_off=X光：關
+miaokatzecore.camera.hud.above=隱藏上方
+miaokatzecore.camera.hud.below=隱藏下方
+miaokatzecore.camera.hud.keep=保留Y%s..%s
+miaokatzecore.camera.hud.hide=隱藏Y%s%s
+miaokatzecore.camera.hud.unavailable=剖面無法使用
+miaokatzecore.camera.hud.updating=剖面更新中
+miaokatzecore.camera.hud.feather=微漸變 %s格
+
 miaokatzecore.camera.key.category=MIAOKATZE Core · 相機
 miaokatzecore.camera.key.toggle=切換等距視角
 miaokatzecore.camera.iso.title=等距視角設定

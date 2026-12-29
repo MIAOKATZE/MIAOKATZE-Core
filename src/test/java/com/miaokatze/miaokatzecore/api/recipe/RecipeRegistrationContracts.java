@@ -3,8 +3,10 @@
 
 package com.miaokatze.miaokatzecore.api.recipe;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -12,14 +14,29 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.FluidRegistry;
+
+import com.miaokatze.miaokatzecore.ForgeServerFixture;
+
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.eventhandler.EventBus;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
+import gregtech.GTMod;
+import gregtech.api.enums.ItemList;
+import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTRecipeBuilder;
+import gregtech.api.util.GTRecipeConstants;
+import gregtech.common.GTProxy;
 
 /** No game instance: exercise the engine and adapter with actual FML tick event values. */
 public final class RecipeRegistrationContracts {
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        if (!ForgeServerFixture.bootstrap(RecipeRegistrationContracts.class, args)) return;
         orderAndOnce();
         fixedGtStages();
         invalidAndLate();
@@ -32,7 +49,60 @@ public final class RecipeRegistrationContracts {
         failedAdapterUnregisters();
         nativeAssemblyLineHooks();
         publicApi();
-        System.out.println("RecipeRegistrationContracts: PASS (native assembly line, first-tick order, sides, API)");
+        nativeNonCellDelta();
+        System.out.println("RecipeRegistrationContracts: PASS (assembly line, NonCell, first-tick order, sides, API)");
+    }
+
+    private static void nativeNonCellDelta() throws Exception {
+        // This JavaExec has no mod discovery. Supply GT's owner flags without starting its event handlers.
+        Field mods = Loader.class.getDeclaredField("namedMods");
+        mods.setAccessible(true);
+        mods.set(Loader.instance(), Collections.emptyMap());
+        Class<?> unsafe = Class.forName("sun.misc.Unsafe");
+        Field singleton = unsafe.getDeclaredField("theUnsafe");
+        singleton.setAccessible(true);
+        GTMod.proxy = (GTProxy) unsafe.getMethod("allocateInstance", Class.class)
+            .invoke(singleton.get(null), GTProxy.class);
+        ItemList.Cell_Empty.set(new ItemStack(Items.bucket));
+
+        GTNonCellRecipes gt = new GTNonCellRecipes();
+        RecipeMaps.coldTrapRecipes.add(bucketRecipe(750, false));
+        RecipeRegistrationEngine engine = new RecipeRegistrationEngine();
+        engine.register("consumer", () -> {
+            RecipeMaps.coldTrapRecipes.add(bucketRecipe(2500, false));
+            RecipeMaps.reactorProcessingUnitRecipes.add(bucketRecipe(2500, false));
+            RecipeMaps.reactorProcessingUnitRecipes.add(bucketRecipe(5000, false));
+            RecipeMaps.reactorProcessingUnitRecipes.add(bucketRecipe(10000, true));
+        }, null);
+        engine.run(gt::beforeMain, gt::derive, null);
+
+        List<Integer> chances = new ArrayList<>();
+        for (GTRecipe recipe : RecipeMaps.nuclearSaltProcessingPlantRecipes.getAllRecipes()) {
+            check(
+                recipe.mInputs.length == 0 && recipe.mFluidInputs.length == 1
+                    && recipe.mFluidInputs[0].isFluidStackIdentical(FluidRegistry.getFluidStack("water", 1000))
+                    && recipe.mOutputs.length == 1
+                    && recipe.mOutputs[0].getItem() == Items.redstone,
+                "NonCell converts the water bucket and removes the empty bucket");
+            check(
+                Boolean.FALSE.equals(recipe.getMetadata(GTRecipeConstants.SKIP_CELL_RECIPE_GENERATION)),
+                "NonCell retains explicit source metadata");
+            chances.add(recipe.getOutputChance(0));
+        }
+        Collections.sort(chances);
+        check(chances.equals(Arrays.asList(2500, 5000)), "Expected NonCell chances [2500, 5000], got " + chances);
+    }
+
+    private static GTRecipe bucketRecipe(int chance, boolean skip) {
+        return GTRecipeBuilder.builder()
+            .itemInputs(new ItemStack(Items.water_bucket))
+            .itemOutputs(new ItemStack(Items.redstone), new ItemStack(Items.bucket))
+            .outputChances(chance, 10000)
+            .metadata(GTRecipeConstants.SKIP_CELL_RECIPE_GENERATION, skip)
+            .duration(120)
+            .eut(30)
+            .build()
+            .get();
     }
 
     private static void fixedGtStages() {

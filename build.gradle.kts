@@ -102,10 +102,19 @@ tasks.register<JavaExec>("runWorkGovernorContracts") {
 }
 tasks.named("check") { dependsOn("runWorkGovernorContracts") }
 
+// GTProxy and GTUtility link these optional APIs during the isolated NonCell contract.
+val recipeContractRuntime = configurations.detachedConfiguration(
+    dependencies.create("com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:rv3-beta-1104-GTNH:dev"),
+    dependencies.create("com.falsepattern:chunkapi-mc1.7.10:0.8.4:dev"),
+    dependencies.create("curse.maven:ic2-242638:2353971")
+).apply { isTransitive = false }
 tasks.register<JavaExec>("runRecipeRegistrationContracts") {
     group = "verification"
     mainClass = "com.miaokatze.miaokatzecore.api.recipe.RecipeRegistrationContracts"
-    classpath = sourceSets.getByName("test").runtimeClasspath + sourceSets.getByName("main").compileClasspath
+    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath + recipeContractRuntime
+    val scratch = layout.buildDirectory.dir("recipe-contracts")
+    workingDir(scratch)
+    doFirst { scratch.get().asFile.mkdirs() }
 }
 
 tasks.named("check") { dependsOn("runRecipeRegistrationContracts") }

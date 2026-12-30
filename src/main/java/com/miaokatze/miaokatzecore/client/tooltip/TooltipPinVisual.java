@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-MIAOKATZE-BSD-3-Clause-Additional-Terms
 package com.miaokatze.miaokatzecore.client.tooltip;
 
 /** The reviewed 12x12 pin. Geometry never changes between the six pinned highlight cels. */

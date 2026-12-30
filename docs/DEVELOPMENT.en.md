@@ -137,6 +137,16 @@ For a custom perspective window, use `InsetCamera.create()` on the render thread
 
 Override `walkWithPointer()` in a `HudPointerScreen` to enable movement keys. Read `pointerRay` during world rendering and apply your own occlusion, reach and permission checks.
 
+## Animated multiblocks
+
+Acquire the model through `MiaoStructureAnimation.Models` with `MiaoStructureAnimation.capture(emit)` as the loader. Key by geometry, material, layer and baked orientation. Close the lease on removal and reacquire it after an atlas reload. Keep the block renderer's vertex colors. For authored faces use `MiaoStructureAnimation.shade(nx, ny, nz)` once per unit normal. The GTNHLib vertex format omits lightmap coordinates. Supply local JOML poses in radians and blocks.
+
+```java
+try (MiaoStructureAnimation batch = MiaoStructureAnimation.begin()) {
+    batch.render(lease.resource(), pose, MiaoStructureAnimation.Layer.OPAQUE);
+}
+```
+
 ## Modules
 
 - **Rendering & FX**: `api.fx.RisingTrails`, `client.fx.RuneRenderer`, `client.fx.VoxelGeometry`, `client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`, `client.itemfx.AtlasGlintRenderer`, `client.preview.{PreviewRenderScope,ModelRendererMesh}`

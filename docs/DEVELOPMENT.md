@@ -143,6 +143,16 @@ Core 1.0.35 起，标准枪自动支持穿甲、燃烧、空尖、弹药节约�
 
 在世界末尾渲染、尚未平移视点时，每个场景复用一个 `BlockMotionRenderer`。调用 `begin` 后按相对时间计算位移和角度，逐块 `add`，在 `finally` 中调 `end` 取实际顶点数。可选 `MiaoBlockMotion.pulse(t)` 在归一化时间内提供急起、回落和一次轻弹。每个盒占 24 个顶点，整块预算不足则跳过。结束、取消、资源重载及切换世界时丢弃快照。玩法命中与实体抬升由调用方的技能逻辑负责。
 
+## 多方块结构动画
+
+`MiaoStructureAnimation.Models` 按几何、材质、绘制层和已烘焙的朝向共享资源，首次加载时调用 `MiaoStructureAnimation.capture(emit)`。移除时关闭租约，图集重载后重新获取。保留方块渲染器的顶点色。自定义表面在建模时用单位法线调用 `MiaoStructureAnimation.shade(nx, ny, nz)`。GTNHLib 顶点格式不含光照贴图坐标。局部姿态使用 JOML 矩阵，转角用弧度，位移用格。
+
+```java
+try (MiaoStructureAnimation batch = MiaoStructureAnimation.begin()) {
+    batch.render(lease.resource(), pose, MiaoStructureAnimation.Layer.OPAQUE);
+}
+```
+
 ## 模块速览
 
 - **渲染与特效**：`api.fx.RisingTrails`、`client.fx.RuneRenderer`、`client.fx.VoxelGeometry`、`client.render.{SolidMesh,PackedVertexStream,GlScope,MatrixAttributeScope,ScreenLineStream,TessellatorSlice}`、`client.itemfx.AtlasGlintRenderer`、`client.preview.{PreviewRenderScope,ModelRendererMesh}`

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-MIAOKATZE-BSD-3-Clause-Additional-Terms
+// SPDX-License-Identifier: AGPL-3.0-only
 package com.miaokatze.miaokatzecore.client.tooltip.art;
 
 /** Pure author-mask and continuous palette checks; no GL context or shader creation. */

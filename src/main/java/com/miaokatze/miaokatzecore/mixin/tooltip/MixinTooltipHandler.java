@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-MIAOKATZE-BSD-3-Clause-Additional-Terms
+// SPDX-License-Identifier: AGPL-3.0-only
 package com.miaokatze.miaokatzecore.mixin.tooltip;
 
 import org.spongepowered.asm.mixin.Mixin;

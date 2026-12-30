@@ -1,4 +1,4 @@
-[English](./README.md) · 简体中文
+[English](./README.md) · 简体中文　|　[AGPL-3.0](LICENSE) · [CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND.txt)
 
 # MIAOKATZE Core
 
@@ -54,6 +54,6 @@ Core 还提供配方注册、BetterQuesting 任务预检。
 
 ## 许可与来源
 
-代码采用 [AGPLv3](LICENSE) 及[合理附加条款](AGPL-ADDITIONAL-TERMS.zh-CN.md)，指定独立素材采用 [CC BY-NC-ND 4.0](ASSET-LICENSE.zh-CN.md)。两项许可自 v0.2.10 起分别适用，既有有效授权不受影响。[署名、第三方例外与合规声明](NOTICE.zh-CN.md) · [素材范围](LICENSES/asset-scope.json)
+代码采用 [AGPL-3.0](LICENSE) 及[附加条款](AGPL-ADDITIONAL-TERMS.zh-CN.md)，指定独立素材采用 [CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND.txt)。详见[素材范围](legal/asset-scope.json)、[素材许可说明](legal/asset-notice.zh-CN.md)和[署名与例外](NOTICE.zh-CN.md)。
 
 界面示例来自 [GT-Steam-Reborn](https://github.com/MIAOKATZE/GT-Steam-Reborn)。感谢 GTNH、GTNHLib 与 ModularUI 2 的开发者。

@@ -1,4 +1,4 @@
-English · [简体中文](./README.zh-CN.md)
+English · [简体中文](./README.zh-CN.md)　|　[AGPL-3.0](LICENSE) · [CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND.txt)
 
 # MIAOKATZE Core
 
@@ -54,6 +54,6 @@ Maintainers use regular JARs with the private suite in `MiaoTestLab/README.md`. 
 
 ## Licensing & credits
 
-**Code:** [AGPLv3](LICENSE) with [reasonable additional terms](AGPL-ADDITIONAL-TERMS.md). **Designated independent assets:** [CC BY-NC-ND 4.0](ASSET-LICENSE.md). These licenses cover different material from v0.2.10 onward. Earlier grants remain in effect. [Attribution, third-party exceptions and compliance](NOTICE.md) · [Asset scope](LICENSES/asset-scope.json)
+Code uses [AGPL-3.0](LICENSE) with [additional terms](AGPL-ADDITIONAL-TERMS.md). Designated independent assets use [CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND.txt). See the [asset rules](legal/asset-scope.json), [asset notice](legal/asset-notice.md) and [credits and exceptions](NOTICE.md).
 
 Interface example from [GT-Steam-Reborn](https://github.com/MIAOKATZE/GT-Steam-Reborn). Thanks to the developers of GTNH, GTNHLib and ModularUI 2.

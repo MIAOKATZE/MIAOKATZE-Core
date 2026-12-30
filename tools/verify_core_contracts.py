@@ -24,10 +24,18 @@ OPT_IN_GL_PROBES = frozenset({"SceneOpacityNativeContracts"})
 CLIENT_IMPORT_RE = re.compile(r"^\s*import\s+(?:static\s+)?(net\.minecraft\.client\.|org\.lwjgl\.)", re.MULTILINE)
 REQUIRED_LEGAL_FILES = (
     "LICENSE",
+    "LICENSE-CC-BY-NC-ND.txt",
     "AGPL-ADDITIONAL-TERMS.md",
-    "ASSET-LICENSE.md",
+    "AGPL-ADDITIONAL-TERMS.zh-CN.md",
     "NOTICE.md",
-    "LICENSES/CC-BY-NC-ND-4.0.txt",
+    "NOTICE.zh-CN.md",
+    "legal/asset-notice.md",
+    "legal/asset-notice.zh-CN.md",
+    "legal/asset-scope.json",
+    "src/main/resources/assets/miaokatzecore/textures/COPYRIGHT.txt",
+    "src/main/resources/assets/miaoui/textures/COPYRIGHT.txt",
+    "src/main/resources/META-INF/licenses/LED-Segment-ASCII.txt",
+    "src/main/resources/META-INF/licenses/qrcodegen.txt",
 )
 
 

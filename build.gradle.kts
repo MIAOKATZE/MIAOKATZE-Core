@@ -8,7 +8,10 @@ extensions.configure<com.gtnewhorizons.retrofuturagradle.MinecraftExtension>("mi
 
 val coreReleaseVersion = providers.gradleProperty("RELEASE_VERSION")
 
-tasks.jar {
+val sourceSets = extensions.getByType<SourceSetContainer>()
+val devJar = tasks.named<Jar>("jar")
+
+devJar.configure {
     // IEarlyMixinLoader alone selects the client list. The convention's default config does not exist here.
     manifest.attributes.remove("MixinConfigs")
     manifest.attributes(
@@ -17,7 +20,7 @@ tasks.jar {
     )
 }
 
-tasks.processResources {
+tasks.named<ProcessResources>("processResources") {
     val release = coreReleaseVersion.get()
     val releaseTokens = mapOf("CORE_RELEASE" to release)
     inputs.property("coreRelease", release)
@@ -26,11 +29,11 @@ tasks.processResources {
     }
 }
 
-tasks.test {
+tasks.named<Test>("test") {
     useJUnitPlatform()
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     failOnNoDiscoveredTests = false
-    classpath += sourceSets.main.get().compileClasspath
+    classpath += sourceSets.getByName("main").compileClasspath
 }
 tasks.register<JavaExec>("runCoreContracts") {
     group = "verification"
@@ -43,7 +46,7 @@ tasks.register<JavaExec>("runNativePageContracts") {
     group = "verification"
     description = "Checks GT page ownership, chart inputs and the installed Chromatic converter API without OpenGL."
     mainClass = "com.miaokatze.miaokatzecore.api.tooltip.component.NativePageContracts"
-    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
+    classpath = sourceSets.getByName("test").runtimeClasspath + sourceSets.getByName("main").compileClasspath
 }
 tasks.named("check") { dependsOn("runNativePageContracts") }
 
@@ -51,7 +54,7 @@ tasks.register<JavaExec>("runTooltipPinContracts") {
     group = "verification"
     description = "Checks two tooltip pins, ordered unpin and cleanup when changing GUI or returning to play."
     mainClass = "com.miaokatze.miaokatzecore.client.tooltip.TooltipPinStateContracts"
-    classpath = sourceSets.test.get().runtimeClasspath
+    classpath = sourceSets.getByName("test").runtimeClasspath
 }
 tasks.named("check") { dependsOn("runTooltipPinContracts") }
 
@@ -111,7 +114,7 @@ val recipeContractRuntime = configurations.detachedConfiguration(
 tasks.register<JavaExec>("runRecipeRegistrationContracts") {
     group = "verification"
     mainClass = "com.miaokatze.miaokatzecore.api.recipe.RecipeRegistrationContracts"
-    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath + recipeContractRuntime
+    classpath = sourceSets.getByName("test").runtimeClasspath + sourceSets.getByName("main").compileClasspath + recipeContractRuntime
     val scratch = layout.buildDirectory.dir("recipe-contracts")
     workingDir(scratch)
     doFirst { scratch.get().asFile.mkdirs() }
@@ -149,7 +152,7 @@ tasks.register<JavaExec>("runMiaoUiContracts") {
     group = "verification"
     description = "Checks common MiaoUI construction with client classes and GL unavailable."
     mainClass = "com.miaokatze.miaoui.MiaoUiContracts"
-    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
+    classpath = sourceSets.getByName("test").runtimeClasspath + sourceSets.getByName("main").compileClasspath
 }
 tasks.named("check") { dependsOn("runMiaoUiContracts") }
 
@@ -227,7 +230,7 @@ val writeLocalCoreIndex = tasks.register("writeLocalCoreIndex") {
     val normal = tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfJar")
     val filesBySuffix = mapOf(
         ".jar" to normal.flatMap { it.archiveFile },
-        "-dev.jar" to tasks.jar.flatMap { it.archiveFile }
+        "-dev.jar" to devJar.flatMap { it.archiveFile }
     )
     val index = layout.buildDirectory.file(coreReleaseVersion.map { "local-core/$it.txt" })
     inputs.files(filesBySuffix.values)

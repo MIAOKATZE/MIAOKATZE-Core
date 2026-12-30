@@ -10,11 +10,18 @@
   "ruleOrder": "last matching rule wins; paths are relative to src/main/resources or the JAR root; ** also matches zero directories",
   "rules": [
     {
-      "pattern": "assets/miaokatzecore/textures/**",
+      "pattern": "assets/miaokatzecore/textures/**/*.png",
       "license": "CC-BY-NC-ND-4.0",
       "kind": "independent project artwork"
+    },
+    {
+      "pattern": "assets/miaoui/textures/**/*.png",
+      "license": "CC-BY-NC-ND-4.0",
+      "kind": "original MiaoUI icons, skins and controls"
     }
   ],
-  "notes": [],
+  "notes": [
+    "The GTSR artwork in assets/miaokatzecore/textures/fx/rune_glyphs.png and assets/miaokatzecore/textures/misc/glow_soft.png retains its earlier AGPL grant. See NOTICE.md."
+  ],
   "existingGrants": "No valid existing grant is revoked or narrowed. Existing third-party terms and statutory rights remain applicable."
 }

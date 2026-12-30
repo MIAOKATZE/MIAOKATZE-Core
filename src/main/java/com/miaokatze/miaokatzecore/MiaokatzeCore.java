@@ -5,6 +5,7 @@ package com.miaokatze.miaokatzecore;
 
 import com.miaokatze.miaokatzecore.api.firearm.FirearmEnchantments;
 import com.miaokatze.miaokatzecore.api.recipe.RecipeRegistrationLifecycle;
+import com.miaokatze.miaokatzecore.holo.Holograms;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
@@ -12,6 +13,8 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
+import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 
 /**
  * Common entry point deliberately does not reference client or optional adapter classes.
@@ -34,6 +37,26 @@ public final class MiaokatzeCore {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         FirearmEnchantments.init();
+        if (event.getSide()
+            .isClient()) {
+            try {
+                Class.forName("com.miaokatze.miaokatzecore.client.holo.HologramRenderer")
+                    .getMethod("install")
+                    .invoke(null);
+            } catch (ReflectiveOperationException exception) {
+                throw new IllegalStateException("Cannot install hologram renderer", exception);
+            }
+        }
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        Holograms.start(event);
+    }
+
+    @Mod.EventHandler
+    public void serverStopped(FMLServerStoppedEvent event) {
+        Holograms.stop();
     }
 
     @Mod.EventHandler
@@ -48,6 +71,7 @@ public final class MiaokatzeCore {
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
+        Holograms.install();
         if (!event.getSide()
             .isClient()) return;
         try {

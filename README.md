@@ -8,6 +8,20 @@ English · [简体中文](./README.zh-CN.md)　|　[AGPL-3.0](LICENSE) · [CC BY
 
 MIAOKATZE Core is the required library for GTSR, GTMB, GTIT and GTSWN. All four mods share its rendering, cameras, interfaces and item tooltips.
 
+## Holograms
+
+Use `/miaoholo` or `/miaoholo ui` at the desired location. Enter an ID and text, choose a component, preview it and save. Step back to see the result. Dedicated servers require operator level 2 or higher. The local single-player host can edit directly. Install the same Core version on both sides.
+
+Each hologram supports six lines in the game's font. Add an announcement, a log, a progress bar, local or in-game time, a countdown, a stopwatch or a two-option poll. Set the display range between 4 and 96 blocks. To vote, sneak with an empty hand within six blocks and right-click an option. Each player gets one vote. Changing the question or options resets the count.
+
+```text
+/miaoholo create gate here Meet at camp
+/miaoholo countdown gate 300
+/miaoholo ui gate
+```
+
+Use `/miaoholo help` for the full command list. Holograms only reach players watching their chunk and keep no chunks loaded.
+
 ## Cameras and animation
 
 Core includes a standalone isometric view. Assign **Toggle isometric view** under **Options → Controls → MIAOKATZE Core · Camera**. It starts unbound. Press the same key again or Esc to exit. The gear in the upper right opens settings for automatic cutaways, player tracking, shadow lighting, manual layers and camera speed.

@@ -34,12 +34,14 @@ public final class MiaoUiClient {
     public static void install() {
         if (installed) return;
         BuiltinSkins.registerAll();
+        com.miaokatze.miaokatzecore.client.ui.hud.MinecraftTopHudRenderer.install();
         MinecraftForge.EVENT_BUS.register(new MiaoUiClient());
         IResourceManager resources = Minecraft.getMinecraft()
             .getResourceManager();
         if (resources instanceof IReloadableResourceManager) {
             ((IReloadableResourceManager) resources).registerReloadListener(manager -> {
                 UiShaders.reload();
+                com.miaokatze.miaokatzecore.client.ui.hud.MinecraftTopHudRenderer.invalidate();
                 MiaoI18n.clearTranslations();
             });
         }

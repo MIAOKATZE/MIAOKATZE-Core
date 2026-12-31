@@ -159,3 +159,19 @@ try (MiaoStructureAnimation batch = MiaoStructureAnimation.begin()) {
 - **相机与可视场景**：`api.camera.*`、`client.camera.{WorldCameras,WorldCameraHooks}`、`client.camera.slice.SliceBackend`、`api.animation.*`、`api.miaovision.*`、`client.miaovisonlite.*`
 - **Tooltip 与 UI**：`api.tooltip.component.*`、`api.ui.*`、`ui.mui2.ScrollEdges`、`com.miaokatze.miaoui.*`
 - **通用基础与生态**：`api.recipe.RecipeRegistration`、`api.bq.{QuestDefinitionPreflight,QuestPackPreflight}`、`api.io.AtomicFilePublisher`、`api.items.NativeItemIds`、`api.collection.BoundedMru`、`api.extension.ExtensionCatalog`、`api.work.WorkGovernor`、`testkit.Deadline`
+
+## MiaoTopHUD 顶部提示
+
+从 1.0.42 起，客户端用 `api.ui.hud.MiaoTopHUD` 提交顶部提示。每个来源持有独立句柄。仅在内容、语言或键位改变时重建卡片，按键说明和输入判断使用同一份业务状态。
+
+```java
+private static final MiaoTopHUD.Handle GUIDE = MiaoTopHUD.open("example:guide");
+
+static MiaoTopHUD.Card guide(String title, String binding, String action) {
+    return MiaoTopHUD.card().title(title).actions(MiaoTopHUD.key(binding, action)).build();
+}
+```
+
+- 在世界 HUD 或目标界面绘制时调用 `GUIDE.offer(MiaoTopHUD.Priority.ACTIVE, card, dockBounds)`。仅本帧有效。占位使用 GUI 坐标的 `UiRect`。独立组件可调用 `MiaoTopHUD.reserve(rect)`。
+- 优先级从高到低为 CRITICAL、ACTIVE、RESULT、TOOL、PASSIVE。同级按来源 ID 字典序选择一张。可省略的说明放在 `hint`，退出操作放在 `actions`。
+- 常驻世界提示可用 `show(card)`，切换世界或重载资源后重新提交。`hide()` 暂时隐藏，`close()` 释放句柄。独占局部画布调用 `suppressFrame()` 后用 `MinecraftTopHudRenderer.draw` 在当前变换下绘制。

@@ -153,3 +153,19 @@ try (MiaoStructureAnimation batch = MiaoStructureAnimation.begin()) {
 - **Camera & Visual Scenes**: `api.camera.*`, `client.camera.{WorldCameras,WorldCameraHooks}`, `client.camera.slice.SliceBackend`, `api.animation.*`, `api.miaovision.*`, `client.miaovisonlite.*`
 - **Tooltip & UI**: `api.tooltip.component.*`, `api.ui.*`, `ui.mui2.ScrollEdges`, `com.miaokatze.miaoui.*`
 - **Common Foundations**: `api.recipe.RecipeRegistration`, `api.bq.{QuestDefinitionPreflight,QuestPackPreflight}`, `api.io.AtomicFilePublisher`, `api.items.NativeItemIds`, `api.collection.BoundedMru`, `api.extension.ExtensionCatalog`, `api.work.WorkGovernor`, `testkit.Deadline`
+
+## MiaoTopHUD
+
+Since 1.0.42, client code can open one `api.ui.hud.MiaoTopHUD` handle per namespaced source. Rebuild a card only when its content, translations or bindings change. Derive actions from the same state as input handling.
+
+```java
+private static final MiaoTopHUD.Handle GUIDE = MiaoTopHUD.open("example:guide");
+
+static MiaoTopHUD.Card guide(String title, String binding, String action) {
+    return MiaoTopHUD.card().title(title).actions(MiaoTopHUD.key(binding, action)).build();
+}
+```
+
+- Call `GUIDE.offer(MiaoTopHUD.Priority.ACTIVE, card, dockBounds)` in the world HUD or owning screen for one frame. Supply occupied GUI coordinates as `UiRect` values. Other surfaces can call `MiaoTopHUD.reserve(rect)`.
+- Priority descends from CRITICAL through ACTIVE, RESULT, TOOL and PASSIVE. Source ID breaks ties in ascending order. Use `hint` for optional detail and `actions` for essential controls.
+- Use `show(card)` for a persistent world prompt. Submit again on world change or resource reload. Use `hide()` to withdraw or `close()` to release. An exclusive local canvas calls `suppressFrame()` and draws via `MinecraftTopHudRenderer.draw` in its own transform.

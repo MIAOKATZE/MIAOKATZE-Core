@@ -130,7 +130,6 @@ public class MiaoVisonLiteComposite implements AutoCloseable {
     protected final void composite(MiaoVisonLiteRenderScope scope, float opacity, float red, float green, float blue) {
         sampleLayer();
         bindDestination();
-        GL11.glReadBuffer(destination == 0 ? GL11.GL_BACK : 0x8ce0);
         beforeComposite();
         scope.useProgram(0);
         scope.cleanTextureUnits();

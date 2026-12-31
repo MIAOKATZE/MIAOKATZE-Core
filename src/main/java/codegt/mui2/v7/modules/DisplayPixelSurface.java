@@ -17,6 +17,8 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GLContext;
 
+import com.miaokatze.miaokatzecore.client.render.FramebufferRead;
+
 /** Samples a finished instrument face at its logical resolution and enlarges the result with nearest filtering. */
 public final class DisplayPixelSurface {
 
@@ -87,26 +89,23 @@ public final class DisplayPixelSurface {
             int cols = (w + pitch - 1) / pitch, rows = (h + pitch - 1) / pitch;
             if ((right - left <= cols && top - bottom <= rows) || GL11.glGetInteger(GL13.GL_SAMPLE_BUFFERS) > 0) return;
 
-            int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-            int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+            try (FramebufferRead source = FramebufferRead.open()) {
+                if (source != null) resample(source.source(), left, bottom, right, top, cols, rows);
+            }
+        }
+
+        private void resample(int draw, int left, int bottom, int right, int top, int cols, int rows) {
             int binding = GL11.glGetInteger(GL30.GL_RENDERBUFFER_BINDING);
             boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
-            int drawBuffer = GL11.glGetInteger(GL11.GL_DRAW_BUFFER);
-            bind(GL30.GL_READ_FRAMEBUFFER, draw);
-            int oldReadBuffer = GL11.glGetInteger(GL11.GL_READ_BUFFER);
             try {
                 if (!prepare(cols, rows)) return;
                 if (scissor) GL11.glDisable(GL11.GL_SCISSOR_TEST);
-                if (drawBuffer != GL11.GL_FRONT_AND_BACK && drawBuffer != GL11.GL_NONE) GL11.glReadBuffer(drawBuffer);
                 blit(left, bottom, right, top, 0, 0, cols, rows, GL11.GL_LINEAR);
                 bind(GL30.GL_READ_FRAMEBUFFER, framebuffer);
                 bind(GL30.GL_DRAW_FRAMEBUFFER, draw);
                 if (scissor) GL11.glEnable(GL11.GL_SCISSOR_TEST);
                 blit(0, 0, cols, rows, left, bottom, right, top, GL11.GL_NEAREST);
             } finally {
-                bind(GL30.GL_READ_FRAMEBUFFER, draw);
-                GL11.glReadBuffer(oldReadBuffer);
-                bind(GL30.GL_READ_FRAMEBUFFER, read);
                 bind(GL30.GL_DRAW_FRAMEBUFFER, draw);
                 if (ext) EXTFramebufferObject.glBindRenderbufferEXT(GL30.GL_RENDERBUFFER, binding);
                 else GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, binding);

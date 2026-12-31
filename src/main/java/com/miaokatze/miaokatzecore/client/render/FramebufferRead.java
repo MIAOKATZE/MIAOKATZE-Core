@@ -48,6 +48,11 @@ public final class FramebufferRead implements AutoCloseable {
         return sdl ? Sdl.color() : GL11.glGetInteger(selector(caps.OpenGL20 || caps.GL_ARB_draw_buffers));
     }
 
+    /** Keep the query in a normal class so Angelica can redirect it even for late mixin callers. */
+    public static boolean depthWritable() {
+        return GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+    }
+
     /** Angelica SDL GPU implements single-sample targets and has no GL_SAMPLE_BUFFERS query. */
     public static boolean multisampled() {
         return !AngelicaFfpBridge.isSDLGPU() && GL11.glGetInteger(GL13.GL_SAMPLE_BUFFERS) > 0;

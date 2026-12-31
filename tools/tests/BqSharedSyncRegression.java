@@ -200,10 +200,13 @@ public final class BqSharedSyncRegression {
         check(loader.getMixins(Collections.emptySet()).isEmpty(), "BQ absent => no optional target loaded");
         check(loader.getMixins(Collections.singleton("Waila")).equals(
             Collections.singletonList("hud.MixinWailaBounds")), "Waila selects only the bounds observer");
+        check(loader.getMixins(Collections.singleton("journeymap")).equals(
+            Collections.singletonList("hud.MixinJourneyMapDisplay")), "JourneyMap selects only the display guard");
         check(loader.getMixins(Collections.singleton("betterquesting")).equals(
             Arrays.asList("bq.MixinNetQuestSync", "bq.MixinNetChapterSync")), "client BQ selects both guards");
         FMLLaunchHandler.current = Side.SERVER;
         check(loader.getMixins(Collections.singleton("Waila")).isEmpty(), "dedicated server has no Waila observer");
+        check(loader.getMixins(Collections.singleton("journeymap")).isEmpty(), "dedicated server has no display guard");
         check(loader.getMixins(Collections.singleton("betterquesting")).isEmpty(), "dedicated server loads no client guard");
         Minecraft mc = Minecraft.getMinecraft();
         mc.integrated = true; mc.handler = new NetHandlerPlayClient(); mc.handler.manager.local = false;

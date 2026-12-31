@@ -39,6 +39,7 @@ public final class CoreLateMixinLoader implements ILateMixinLoader {
             mixins.addAll(Arrays.asList("bq.MixinNetQuestSync", "bq.MixinNetChapterSync"));
         if (loadedMods.contains("gregtech")) mixins.add("tooltip.MixinMachineDescription");
         if (loadedMods.contains("Waila")) mixins.add("hud.MixinWailaBounds");
+        if (loadedMods.contains("journeymap")) mixins.add("hud.MixinJourneyMapDisplay");
         if (loadedMods.contains("chromatictooltips")) mixins.addAll(Arrays.asList("tooltip.MixinTooltipHandler"));
         return mixins;
     }

@@ -23,7 +23,14 @@ public final class MiaoVisonLiteTarget implements AutoCloseable {
     private boolean closed;
 
     public MiaoVisonLiteTarget(int width, int height) {
-        framebuffer = new Framebuffer(width, height, true);
+        // Framebuffer clears its depth attachment during construction, even inside a translucent pass.
+        boolean writable = FramebufferRead.depthWritable();
+        if (!writable) GL11.glDepthMask(true);
+        try {
+            framebuffer = new Framebuffer(width, height, true);
+        } finally {
+            if (!writable) GL11.glDepthMask(false);
+        }
     }
 
     public boolean sizeMatches(int width, int height) {

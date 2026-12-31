@@ -26,6 +26,7 @@ public final class QuestPreflightContracts {
         prerequisites();
         ownedPrerequisites();
         pack();
+        QuestChapterOrderContracts.verify();
         output
             .println("QuestPreflightContracts: PASS (JSON identity, native parsing, prerequisite and pack preflight)");
     }

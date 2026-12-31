@@ -31,6 +31,8 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GLContext;
 
+import com.miaokatze.miaokatzecore.client.render.internal.AngelicaFfpBridge;
+
 import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /** Private rendering scope: arbitrary native renderers may fail inside matrix, buffer, or lightmap changes. */
@@ -38,17 +40,57 @@ public class PreviewRenderScope {
 
     private static final int FRAMEBUFFER = 0x8d40, RENDERBUFFER = 0x8d41;
 
+    // SDL ignores the three trailing flags. Its client attribute stack preserves their logical GLSM state.
+    private static final int[] PIXEL_STORES = { GL11.GL_PACK_ALIGNMENT, GL11.GL_PACK_ROW_LENGTH, GL11.GL_PACK_SKIP_ROWS,
+        GL11.GL_PACK_SKIP_PIXELS, GL11.GL_PACK_SWAP_BYTES, GL11.GL_UNPACK_ALIGNMENT, GL11.GL_UNPACK_ROW_LENGTH,
+        GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS, GL11.GL_PACK_LSB_FIRST, GL11.GL_UNPACK_SWAP_BYTES,
+        GL11.GL_UNPACK_LSB_FIRST };
+    private static final int[] SDL_PIXEL_STORES = java.util.Arrays.copyOf(PIXEL_STORES, PIXEL_STORES.length - 3);
+
     protected PreviewRenderScope() {}
+
+    private static int[] pixelStores(boolean sdl) {
+        return sdl ? SDL_PIXEL_STORES : PIXEL_STORES;
+    }
+
+    private static int renderbufferBinding(boolean sdl) {
+        return sdl ? SdlRenderbuffer.binding() : GL11.glGetInteger(GL30.GL_RENDERBUFFER_BINDING);
+    }
+
+    /** Angelica 2.2.53 owns this binding but has no SDL query for it. Never restore a fabricated zero. */
+    private static final class SdlRenderbuffer {
+
+        private static final Object BACKEND = com.gtnewhorizons.angelica.glsm.backend.BackendManager.RENDER_BACKEND;
+        private static final Field BINDING = findBinding();
+
+        private static Field findBinding() {
+            try {
+                Field field = BACKEND.getClass()
+                    .getDeclaredField("boundRenderbufferId");
+                if (field.getType() != int.class) return null;
+                field.setAccessible(true);
+                return field;
+            } catch (ReflectiveOperationException | SecurityException absent) {
+                return null;
+            }
+        }
+
+        static int binding() {
+            try {
+                return BINDING == null ? -1 : BINDING.getInt(BACKEND);
+            } catch (IllegalAccessException inaccessible) {
+                return -1;
+            }
+        }
+    }
 
     /** Attribute stacks omit FBOs, buffer objects, programs, matrices, and Minecraft's lightmap cache. */
     public static class RenderState {
 
         private final ContextCapabilities caps = GLContext.getCapabilities();
         private final boolean pixelTransferAvailable = legacyPixelTransferAvailable(caps);
-        private final int[] pixelStoreNames = { GL11.GL_PACK_ALIGNMENT, GL11.GL_PACK_ROW_LENGTH, GL11.GL_PACK_SKIP_ROWS,
-            GL11.GL_PACK_SKIP_PIXELS, GL11.GL_PACK_SWAP_BYTES, GL11.GL_PACK_LSB_FIRST, GL11.GL_UNPACK_ALIGNMENT,
-            GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS, GL11.GL_UNPACK_SWAP_BYTES,
-            GL11.GL_UNPACK_LSB_FIRST };
+        private final boolean sdl = AngelicaFfpBridge.isSDLGPU();
+        private final int[] pixelStoreNames = pixelStores(sdl);
         private final int[] pixelStoreValues = new int[pixelStoreNames.length];
         private final boolean splitFramebuffer = caps.OpenGL30 || caps.GL_ARB_framebuffer_object
             || caps.GL_EXT_framebuffer_blit;
@@ -59,7 +101,7 @@ public class PreviewRenderScope {
         private final boolean vertexArrays = caps.OpenGL30 || caps.GL_ARB_vertex_array_object;
         private final int drawFramebuffer = framebuffers ? GL11.glGetInteger(0x8ca6) : 0;
         private final int readFramebuffer = splitFramebuffer ? GL11.glGetInteger(0x8caa) : drawFramebuffer;
-        private final int renderbuffer = framebuffers ? GL11.glGetInteger(0x8ca7) : 0;
+        private final int renderbuffer = framebuffers ? renderbufferBinding(sdl) : 0;
         private final int activeTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         private final int clientTexture = GL11.glGetInteger(GL13.GL_CLIENT_ACTIVE_TEXTURE);
         private final int matrixMode = GL11.glGetInteger(GL11.GL_MATRIX_MODE);
@@ -184,10 +226,10 @@ public class PreviewRenderScope {
                 OpenGlHelper.func_153171_g(0x8ca8, readFramebuffer);
                 OpenGlHelper.func_153171_g(0x8ca9, drawFramebuffer);
             } else if (framebuffers) OpenGlHelper.func_153171_g(FRAMEBUFFER, drawFramebuffer);
-            if (framebuffers) OpenGlHelper.func_153176_h(RENDERBUFFER, renderbuffer);
+            if (framebuffers && (!sdl || renderbuffer != -1)) OpenGlHelper.func_153176_h(RENDERBUFFER, renderbuffer);
             if (clientAttributes) GL11.glPopClientAttrib();
             if (attributes) GL11.glPopAttrib();
-            // Angelica's client attribute stack stores vertex state, not pixel-store parameters.
+            // Keep explicit restoration for native GL and older Angelica client attribute stacks.
             for (int index = 0; index < pixelStoreNames.length; index++)
                 GL11.glPixelStorei(pixelStoreNames[index], pixelStoreValues[index]);
             if (buffers) {
@@ -216,6 +258,7 @@ public class PreviewRenderScope {
         }
 
         private static List<Number> read() {
+            boolean sdl = AngelicaFfpBridge.isSDLGPU();
             List<Number> state = new ArrayList<>();
             int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
             int client = GL11.glGetInteger(GL13.GL_CLIENT_ACTIVE_TEXTURE);
@@ -237,7 +280,7 @@ public class PreviewRenderScope {
             if (GLContext.getCapabilities().OpenGL30 || GLContext.getCapabilities().GL_ARB_framebuffer_object
                 || GLContext.getCapabilities().GL_EXT_framebuffer_object) {
                 state.add(GL11.glGetInteger(0x8ca6));
-                state.add(GL11.glGetInteger(0x8ca7));
+                state.add(renderbufferBinding(sdl));
             }
             if (GLContext.getCapabilities().OpenGL30 || GLContext.getCapabilities().GL_ARB_framebuffer_object
                 || GLContext.getCapabilities().GL_EXT_framebuffer_blit) state.add(GL11.glGetInteger(0x8caa));
@@ -250,10 +293,7 @@ public class PreviewRenderScope {
             floats(state, GL11.GL_DEPTH_RANGE, 2);
             state.add(OpenGlHelper.lastBrightnessX);
             state.add(OpenGlHelper.lastBrightnessY);
-            for (int name : new int[] { GL11.GL_PACK_ALIGNMENT, GL11.GL_PACK_ROW_LENGTH, GL11.GL_PACK_SKIP_ROWS,
-                GL11.GL_PACK_SKIP_PIXELS, GL11.GL_PACK_SWAP_BYTES, GL11.GL_PACK_LSB_FIRST, GL11.GL_UNPACK_ALIGNMENT,
-                GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS,
-                GL11.GL_UNPACK_SWAP_BYTES, GL11.GL_UNPACK_LSB_FIRST }) state.add(GL11.glGetInteger(name));
+            for (int name : pixelStores(sdl)) state.add(GL11.glGetInteger(name));
             try {
                 for (int unit = 0; unit < GL11.glGetInteger(GL13.GL_MAX_TEXTURE_UNITS); unit++) {
                     OpenGlHelper.setActiveTexture(GL13.GL_TEXTURE0 + unit);

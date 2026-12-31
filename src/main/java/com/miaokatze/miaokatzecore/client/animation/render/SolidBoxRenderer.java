@@ -27,6 +27,7 @@ import com.miaokatze.miaokatzecore.api.camera.CameraPose;
 import com.miaokatze.miaokatzecore.api.camera.OrthographicProjection;
 import com.miaokatze.miaokatzecore.client.miaovision.SceneViewport;
 import com.miaokatze.miaokatzecore.client.preview.PreviewRenderScope;
+import com.miaokatze.miaokatzecore.client.render.FramebufferRead;
 import com.miaokatze.miaokatzecore.client.render.SolidMesh;
 import com.miaokatze.miaokatzecore.client.render.internal.AngelicaFfpBridge;
 
@@ -197,15 +198,8 @@ public final class SolidBoxRenderer implements AutoCloseable {
             throw new IllegalStateException("solid-box target requires a depth buffer");
         if (GL11.glIsEnabled(GL11.GL_STENCIL_TEST)) throw new IllegalStateException(
             "solid-box viewport supports scissor clipping, not active stencil clipping");
-        if (caps.OpenGL20 || caps.GL_ARB_draw_buffers) {
-            if (GL11.glGetInteger(GL20.GL_DRAW_BUFFER0) == GL11.GL_NONE)
-                throw new IllegalStateException("solid-box output zero is disabled");
-            int buffers = GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS);
-            for (int i = 1; i < buffers; i++) if (GL11.glGetInteger(GL20.GL_DRAW_BUFFER0 + i) != GL11.GL_NONE)
-                throw new IllegalStateException("solid-box renderer does not support MRT");
-        } else if (GL11.glGetInteger(GL11.GL_DRAW_BUFFER) == GL11.GL_NONE) {
-            throw new IllegalStateException("solid-box color output is disabled");
-        }
+        if (!FramebufferRead.singleColorTarget())
+            throw new IllegalStateException("solid-box renderer requires a single active color output");
         return angelica;
     }
 

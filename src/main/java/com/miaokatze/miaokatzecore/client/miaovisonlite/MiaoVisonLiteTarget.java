@@ -8,12 +8,12 @@ import java.nio.ByteBuffer;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.shader.Framebuffer;
 
-import org.lwjgl.opengl.ARBFramebufferObject;
 import org.lwjgl.opengl.ContextCapabilities;
-import org.lwjgl.opengl.EXTFramebufferBlit;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GLContext;
+
+import com.miaokatze.miaokatzecore.client.render.FramebufferRead;
 
 /** A depth-backed render target for previews and composition, with caller state managed by RenderState. */
 public final class MiaoVisonLiteTarget implements AutoCloseable {
@@ -62,15 +62,9 @@ public final class MiaoVisonLiteTarget implements AutoCloseable {
 
     public void copyDepthFrom(int source) {
         int width = framebuffer.framebufferWidth, height = framebuffer.framebufferHeight;
-        ContextCapabilities caps = GLContext.getCapabilities();
         OpenGlHelper.func_153171_g(GL30.GL_READ_FRAMEBUFFER, source);
         OpenGlHelper.func_153171_g(GL30.GL_DRAW_FRAMEBUFFER, framebuffer.framebufferObject);
-        if (caps.OpenGL30)
-            GL30.glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        else if (caps.GL_ARB_framebuffer_object) ARBFramebufferObject
-            .glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        else EXTFramebufferBlit
-            .glBlitFramebufferEXT(0, 0, width, height, 0, 0, width, height, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
+        FramebufferRead.blit(0, 0, width, height, 0, 0, width, height, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
     }
 
     public void readRgba(MiaoVisonLiteRenderScope scope, ByteBuffer pixels) {

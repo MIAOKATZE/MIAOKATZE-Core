@@ -3,6 +3,7 @@
 
 package codegt.mui2.v7.modules;
 
+import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.Map;
@@ -10,10 +11,10 @@ import java.util.WeakHashMap;
 
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.ContextCapabilities;
-import org.lwjgl.opengl.EXTFramebufferBlit;
 import org.lwjgl.opengl.EXTFramebufferObject;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GLContext;
 
@@ -87,7 +88,7 @@ public final class DisplayPixelSurface {
                 || right <= left
                 || top <= bottom) return;
             int cols = (w + pitch - 1) / pitch, rows = (h + pitch - 1) / pitch;
-            if ((right - left <= cols && top - bottom <= rows) || GL11.glGetInteger(GL13.GL_SAMPLE_BUFFERS) > 0) return;
+            if ((right - left <= cols && top - bottom <= rows) || FramebufferRead.multisampled()) return;
 
             try (FramebufferRead source = FramebufferRead.open()) {
                 if (source != null) resample(source.source(), left, bottom, right, top, cols, rows);
@@ -95,7 +96,6 @@ public final class DisplayPixelSurface {
         }
 
         private void resample(int draw, int left, int bottom, int right, int top, int cols, int rows) {
-            int binding = GL11.glGetInteger(GL30.GL_RENDERBUFFER_BINDING);
             boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
             try {
                 if (!prepare(cols, rows)) return;
@@ -107,8 +107,6 @@ public final class DisplayPixelSurface {
                 blit(0, 0, cols, rows, left, bottom, right, top, GL11.GL_NEAREST);
             } finally {
                 bind(GL30.GL_DRAW_FRAMEBUFFER, draw);
-                if (ext) EXTFramebufferObject.glBindRenderbufferEXT(GL30.GL_RENDERBUFFER, binding);
-                else GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, binding);
                 if (scissor) GL11.glEnable(GL11.GL_SCISSOR_TEST);
             }
         }
@@ -135,23 +133,44 @@ public final class DisplayPixelSurface {
         private boolean prepare(int cols, int rows) {
             if (framebuffer == 0) {
                 framebuffer = ext ? EXTFramebufferObject.glGenFramebuffersEXT() : GL30.glGenFramebuffers();
-                color = ext ? EXTFramebufferObject.glGenRenderbuffersEXT() : GL30.glGenRenderbuffers();
+                color = GL11.glGenTextures();
             }
             bind(GL30.GL_DRAW_FRAMEBUFFER, framebuffer);
             if (cols <= width && rows <= height) return true;
             int newWidth = Math.max(width, cols), newHeight = Math.max(height, rows);
             int target = GL30.GL_DRAW_FRAMEBUFFER;
+            // SDL GPU cannot query the bound renderbuffer. Attach a texture without touching that binding.
+            int binding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            ContextCapabilities caps = GLContext.getCapabilities();
+            int unpack = caps.OpenGL21 || caps.GL_ARB_pixel_buffer_object
+                ? GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING)
+                : 0;
+            try {
+                if (unpack != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, color);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+                GL11.glTexImage2D(
+                    GL11.GL_TEXTURE_2D,
+                    0,
+                    GL11.GL_RGBA8,
+                    newWidth,
+                    newHeight,
+                    0,
+                    GL11.GL_RGBA,
+                    GL11.GL_UNSIGNED_BYTE,
+                    (ByteBuffer) null);
+            } finally {
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, binding);
+                if (unpack != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, unpack);
+            }
             if (ext) {
-                EXTFramebufferObject.glBindRenderbufferEXT(GL30.GL_RENDERBUFFER, color);
-                EXTFramebufferObject.glRenderbufferStorageEXT(GL30.GL_RENDERBUFFER, GL11.GL_RGBA8, newWidth, newHeight);
                 EXTFramebufferObject
-                    .glFramebufferRenderbufferEXT(target, GL30.GL_COLOR_ATTACHMENT0, GL30.GL_RENDERBUFFER, color);
+                    .glFramebufferTexture2DEXT(target, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, color, 0);
                 if (EXTFramebufferObject.glCheckFramebufferStatusEXT(target) != GL30.GL_FRAMEBUFFER_COMPLETE)
                     return false;
             } else {
-                GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, color);
-                GL30.glRenderbufferStorage(GL30.GL_RENDERBUFFER, GL11.GL_RGBA8, newWidth, newHeight);
-                GL30.glFramebufferRenderbuffer(target, GL30.GL_COLOR_ATTACHMENT0, GL30.GL_RENDERBUFFER, color);
+                GL30.glFramebufferTexture2D(target, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, color, 0);
                 if (GL30.glCheckFramebufferStatus(target) != GL30.GL_FRAMEBUFFER_COMPLETE) return false;
             }
             width = newWidth;
@@ -165,9 +184,7 @@ public final class DisplayPixelSurface {
         }
 
         private void blit(int x0, int y0, int x1, int y1, int dx0, int dy0, int dx1, int dy1, int filter) {
-            if (ext) EXTFramebufferBlit
-                .glBlitFramebufferEXT(x0, y0, x1, y1, dx0, dy0, dx1, dy1, GL11.GL_COLOR_BUFFER_BIT, filter);
-            else GL30.glBlitFramebuffer(x0, y0, x1, y1, dx0, dy0, dx1, dy1, GL11.GL_COLOR_BUFFER_BIT, filter);
+            FramebufferRead.blit(x0, y0, x1, y1, dx0, dy0, dx1, dy1, GL11.GL_COLOR_BUFFER_BIT, filter);
         }
     }
 }

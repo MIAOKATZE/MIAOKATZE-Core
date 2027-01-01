@@ -28,6 +28,14 @@ public final class HoloView {
     public final long revision, value, max;
     public final List<String> lines;
 
+    /**
+     * An unregistered countdown for a caller-owned world renderer. Reuse it until the text, deadline or range
+     * changes. The caller supplies the camera-relative anchor at draw time.
+     */
+    public static HoloView localCountdown(List<String> lines, long endMillis, int range) {
+        return new HoloView("local", 0, 0, 0, 0, 1, "countdown", lines, range, endMillis, 0, "", "");
+    }
+
     HoloView(String id, int dimension, double x, double y, double z, long revision, String kind, List<String> lines,
         int range, long value, long max, String yes, String no) {
         check(

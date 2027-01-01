@@ -10,6 +10,7 @@ import java.util.WeakHashMap;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.culling.Frustrum;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.resources.IReloadableResourceManager;
@@ -25,6 +26,7 @@ import org.lwjgl.opengl.GL11;
 
 import com.miaokatze.miaokatzecore.client.camera.WorldCameras;
 import com.miaokatze.miaokatzecore.client.render.MatrixAttributeScope;
+import com.miaokatze.miaokatzecore.holo.HoloPanel;
 import com.miaokatze.miaokatzecore.holo.HoloView;
 import com.miaokatze.miaokatzecore.holo.Holograms;
 
@@ -101,6 +103,91 @@ public final class HologramRenderer {
         return rows;
     }
 
+    /**
+     * Draw a non-interactive label in the current world pass. Pass the camera-relative center of the bottom row
+     * before applying the host model transform. Use the same clock for nowMillis and the countdown deadline.
+     */
+    public static void drawLocal(HoloView view, double dx, double dy, double dz, long nowMillis) {
+        if (instance == null || view == null || !(dx * dx + dy * dy + dz * dz <= view.range * (double) view.range))
+            return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer == null || mc.theWorld == null || mc.renderViewEntity == null || mc.gameSettings.hideGUI)
+            return;
+        FontRenderer font = mc.fontRenderer;
+        HoloRows rows = instance.layout(view, font);
+        try (MatrixAttributeScope ignored = new MatrixAttributeScope(MASK)) {
+            // Tile renderers can still have the lightmap enabled, unlike the final world pass.
+            OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
+            billboard(dx, dy, dz);
+            rows.draw(view, font, nowMillis, mc.theWorld.getWorldTime(), 0);
+        }
+    }
+
+    /** Draw a fixed panel during RenderWorldLastEvent in the owner's world. No click target is retained. */
+    public static void drawPanel(HoloPanel panel, String title, String hint, String[] buttons, int[] pixels) {
+        drawPanel(panel, title, hint, buttons, pixels, null);
+    }
+
+    /**
+     * One to five buttons run left to right. Optional row-major RGB pixels (zero leaves the background visible)
+     * cover the 128 by 48 play field. Up to five lines of text can be overlaid on that field.
+     */
+    public static void drawPanel(HoloPanel panel, String title, String hint, String[] buttons, int[] pixels,
+        String[] rows) {
+        if (instance == null || panel == null
+            || buttons == null
+            || buttons.length == 0
+            || buttons.length > HoloPanel.MAX_BUTTONS
+            || pixels != null && pixels.length != HoloPanel.WIDTH * HoloPanel.HEIGHT) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer == null || mc.theWorld == null
+            || mc.renderViewEntity == null
+            || mc.gameSettings.hideGUI
+            || !panel.visibleFrom(RenderManager.renderPosX, RenderManager.renderPosY, RenderManager.renderPosZ)) return;
+        int hover = pickPanel(panel, buttons.length);
+        try (MatrixAttributeScope ignored = new MatrixAttributeScope(MASK)) {
+            plane(
+                panel.x - RenderManager.renderPosX,
+                panel.y - RenderManager.renderPosY,
+                panel.z - RenderManager.renderPosZ);
+            GL11.glRotatef(panel.face == 3 ? 0 : panel.face == 2 ? 180 : panel.face == 4 ? -90 : 90, 0, 1, 0);
+            GL11.glScaled(HoloPanel.SCALE, -HoloPanel.SCALE, HoloPanel.SCALE);
+            PanelRows.draw(mc.fontRenderer, title, hint, buttons, pixels, rows, hover);
+        }
+    }
+
+    /** Check on the actual mouse event. The server must separately call HoloPanel.pick with its own button count. */
+    public static int pickPanel(HoloPanel panel, int buttonCount) {
+        if (instance == null || panel == null) return -1;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!canPoint(mc)) return -1;
+        MovingObjectPosition selected = mc.objectMouseOver;
+        if (selected != null && selected.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY
+            && selected.hitVec != null
+            && panel.visibleFrom(selected.hitVec.xCoord, selected.hitVec.yCoord, selected.hitVec.zCoord)) return -1;
+        return panel.pick(mc.thePlayer, buttonCount);
+    }
+
+    private static void plane(double dx, double dy, double dz) {
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        GL11.glDepthMask(false);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_CULL_FACE);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glTranslated(dx, dy, dz);
+    }
+
+    private static void billboard(double dx, double dy, double dz) {
+        plane(dx, dy, dz);
+        GL11.glRotatef(-RenderManager.instance.playerViewY, 0, 1, 0);
+        GL11.glRotatef(RenderManager.instance.playerViewX, 1, 0, 0);
+        GL11.glScaled(-HoloLayout.SCALE, -HoloLayout.SCALE, HoloLayout.SCALE);
+    }
+
     @SubscribeEvent
     public void render(RenderWorldLastEvent event) {
         target = null;
@@ -126,17 +213,7 @@ public final class HologramRenderer {
                 continue;
             HoloRows rows = layout(view, font);
             try (MatrixAttributeScope ignored = new MatrixAttributeScope(MASK)) {
-                GL11.glEnable(GL11.GL_DEPTH_TEST);
-                GL11.glDepthMask(false);
-                GL11.glDisable(GL11.GL_LIGHTING);
-                GL11.glDisable(GL11.GL_CULL_FACE);
-                GL11.glEnable(GL11.GL_TEXTURE_2D);
-                GL11.glEnable(GL11.GL_BLEND);
-                GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-                GL11.glTranslated(dx, dy, dz);
-                GL11.glRotatef(-RenderManager.instance.playerViewY, 0, 1, 0);
-                GL11.glRotatef(RenderManager.instance.playerViewX, 1, 0, 0);
-                GL11.glScaled(-HoloLayout.SCALE, -HoloLayout.SCALE, HoloLayout.SCALE);
+                billboard(dx, dy, dz);
                 int hover = 0;
                 if (rows.voteEdge() != 0 && distanceSq <= 36 && canVote(mc)) {
                     GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, model);
@@ -152,7 +229,7 @@ public final class HologramRenderer {
         }
     }
 
-    private static boolean canVote(Minecraft mc) {
+    private static boolean canPoint(Minecraft mc) {
         return mc.theWorld != null && mc.thePlayer != null
             && mc.inGameHasFocus
             && mc.currentScreen == null
@@ -162,9 +239,11 @@ public final class HologramRenderer {
             && mc.renderViewEntity == mc.thePlayer
             && WorldCameras.currentOwnerId() == null
             && mc.thePlayer.isEntityAlive()
-            && !mc.thePlayer.isPlayerSleeping()
-            && mc.thePlayer.getHeldItem() == null
-            && mc.thePlayer.isSneaking();
+            && !mc.thePlayer.isPlayerSleeping();
+    }
+
+    private static boolean canVote(Minecraft mc) {
+        return canPoint(mc) && mc.thePlayer.getHeldItem() == null && mc.thePlayer.isSneaking();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

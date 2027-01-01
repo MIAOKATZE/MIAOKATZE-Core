@@ -118,7 +118,7 @@ final class HoloRows {
         line.draw(font, (left + right) / 2, 0, right - left - 6, color);
     }
 
-    private static final class Line {
+    static final class Line {
 
         private final String text;
         private final int width;

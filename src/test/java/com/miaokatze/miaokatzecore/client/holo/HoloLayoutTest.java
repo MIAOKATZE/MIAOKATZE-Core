@@ -4,9 +4,12 @@
 package com.miaokatze.miaokatzecore.client.holo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.FloatBuffer;
+import java.util.Arrays;
+import java.util.List;
 
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
@@ -14,7 +17,32 @@ import net.jqwik.api.constraints.IntRange;
 
 import org.junit.jupiter.api.Test;
 
+import com.miaokatze.miaokatzecore.holo.HoloView;
+import com.miaokatze.miaokatzecore.holo.Holograms;
+
 class HoloLayoutTest {
+
+    @Test
+    void localCountdownSnapshotsTextAndUsesTheSuppliedDeadlineWithoutPublishing() {
+        List<String> lines = Arrays.asList("First", "Second");
+        HoloView view = HoloView.localCountdown(lines, 86400000L, 6);
+        lines.set(0, "Changed");
+        assertEquals(Arrays.asList("First", "Second"), view.lines);
+        assertEquals("countdown", view.kind);
+        assertEquals(6, view.range);
+        assertEquals("24:00:00", HoloLayout.time(HoloLayout.secondsLeft(view.value, 0), true));
+        assertEquals("00:00:01", HoloLayout.time(HoloLayout.secondsLeft(view.value, 86399999), true));
+        assertEquals("00:00:00", HoloLayout.time(HoloLayout.secondsLeft(view.value, 86400000), true));
+        HologramRenderer.drawLocal(view, 0, 1, 0, 86399999);
+        assertTrue(
+            Holograms.visible()
+                .isEmpty());
+        assertTrue(
+            Holograms.ids()
+                .isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> HoloView.localCountdown(lines, 0, 6));
+        assertThrows(IllegalArgumentException.class, () -> HoloView.localCountdown(lines, 1, 3));
+    }
 
     @Property
     void barOnlyCompletesAtTheLimit(@ForAll @IntRange(min = 1, max = 1000000000) int max,

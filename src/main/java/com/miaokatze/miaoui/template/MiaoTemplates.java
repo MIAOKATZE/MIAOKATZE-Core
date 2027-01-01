@@ -101,6 +101,17 @@ public final class MiaoTemplates {
                 .child(toastStack);
         }
 
+        // All four edges follow the viewport. ModularUI only supports dragging fixed-size panels.
+        @Override
+        public boolean isDraggable() {
+            return false;
+        }
+
+        @Override
+        public boolean disablePanelsBelow() {
+            return !isMainPanel();
+        }
+
         public ParentWidget<?> topTabsHost() {
             return topTabsHost;
         }

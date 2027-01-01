@@ -26,6 +26,7 @@ import com.miaokatze.miaoui.fx.UiShaders;
 import com.miaokatze.miaoui.skin.BuiltinSkins;
 import com.miaokatze.miaoui.skin.UiSkin;
 import com.miaokatze.miaoui.skin.V8Skins;
+import com.miaokatze.miaoui.template.MiaoTemplates.FullscreenWorkbenchShell;
 import com.miaokatze.miaoui.widget.MiaoButton;
 import com.miaokatze.miaoui.widget.MiaoSlots;
 
@@ -187,6 +188,12 @@ public final class MiaoUiContracts {
         }
 
         private static void controls(UiSkin.Context context) {
+            FullscreenWorkbenchShell shell = new FullscreenWorkbenchShell("fullscreen", context);
+            require(
+                !shell.resizer()
+                    .hasFixedSize(),
+                "Fullscreen layout must follow the viewport");
+            require(!shell.isDraggable(), "A viewport-anchored panel must never start a drag");
             V7ModuleSkinAssets.Tokens ink = V7ModuleSkinAssets.tokens(context);
             for (int background : new int[] { ink.surfaceBg, ink.insetBg }) {
                 require(

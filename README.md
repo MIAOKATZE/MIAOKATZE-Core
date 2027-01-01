@@ -59,7 +59,7 @@ On GTSR’s TCDS Flow Terminal, a gold dot-matrix display shows the dense steam 
 
 ## Downloads and development
 
-[Source v1.0.55](https://github.com/MIAOKATZE/MIAOKATZE-Core/tree/v1.0.55) · [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [Mod family Wiki](https://miaokatze.com/en/wiki)
+[Source v1.0.56](https://github.com/MIAOKATZE/MIAOKATZE-Core/tree/v1.0.56) · [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [Mod family Wiki](https://miaokatze.com/en/wiki)
 
 **GTNH 2.9.0–2.9.3** (primarily tested on 2.9.3) · Minecraft 1.7.10 · Forge 10.13.4.1614 · Java 8+
 

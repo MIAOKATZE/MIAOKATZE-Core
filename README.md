@@ -8,9 +8,16 @@ English · [简体中文](./README.zh-CN.md)　|　[AGPL-3.0](LICENSE) · [CC BY
 
 MIAOKATZE Core is the required library for GTSR, GTMB, GTIT and GTSWN. All four mods share its rendering, cameras, interfaces and item tooltips.
 
+## Using several mods together
+
+Install the same `miaokatzecore-v<version>.jar` on the client and the server. Each needs just one copy. Use a version that meets the requirements of all installed mods. Remove the old JAR when updating. Skip the `-dev` and `-sources` files.
+
+- **Quest book** Chapters from installed mods appear at the top of BetterQuesting in the order GTSR, GTSWN, GTIT and GTMB. Other chapters keep their relative order.
+- **On-screen hints** The GTMB blueprint projector and GTSWN wireless terminal share the top of the screen. While you use the projector, its controls take priority over the Factory Mode tutorial.
+
 ## Holograms
 
-Use `/miaoholo` or `/miaoholo ui` at the desired location. Enter an ID and text, choose a component, preview it and save. Step back to see the result. Dedicated servers require operator level 2 or higher. The local single-player host can edit directly. Install the same Core version on both sides.
+Use `/miaoholo` or `/miaoholo ui` at the desired location. Enter an ID and text, choose a component, preview it and save. Step back to see the result. Dedicated servers require operator level 2 or higher. The local single-player host can edit directly.
 
 Each hologram supports six lines in the game's font. Add an announcement, a log, a progress bar, local or in-game time, a countdown, a stopwatch or a two-option poll. Set the display range between 4 and 96 blocks. To vote, sneak with an empty hand within six blocks and right-click an option. Each player gets one vote. Changing the question or options resets the count.
 
@@ -52,13 +59,11 @@ On GTSR’s TCDS Flow Terminal, a gold dot-matrix display shows the dense steam 
 
 ## Downloads and development
 
-[Version tags](https://github.com/MIAOKATZE/MIAOKATZE-Core/tags) · [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [Mod family Wiki](https://miaokatze.com/en/wiki)
+[Source v1.0.55](https://github.com/MIAOKATZE/MIAOKATZE-Core/tree/v1.0.55) · [Latest release](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [Mod family Wiki](https://miaokatze.com/en/wiki)
 
 **GTNH 2.9.0–2.9.3** (primarily tested on 2.9.3) · Minecraft 1.7.10 · Forge 10.13.4.1614 · Java 8+
 
-If the mod includes a Core JAR, install that same `miaokatzecore-v<version>.jar` on both the client and the server. Core requires GregTech, GTNHLib and ModularUI 2.
-
-Core also supports recipe registration and BetterQuesting preflight checks.
+Core requires GregTech, GTNHLib and ModularUI 2. It also supports recipe registration and BetterQuesting preflight checks.
 
 [Developer guide: dependencies, builds and modules](./docs/DEVELOPMENT.en.md)
 

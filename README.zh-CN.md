@@ -8,9 +8,16 @@
 
 MIAOKATZE 系列模组的必装前置库。GTSR、GTMB、GTIT 和 GTSWN 共用一套渲染、相机、界面和物品提示组件。
 
+## 一起安装多个模组
+
+客户端和服务端各装一份相同版本的 `miaokatzecore-v<版本号>.jar`。比较各模组要求的最低 Core 版本，选能同时满足所有要求的普通包。更新前先移走旧包，`-dev` 和 `-sources` 包无需安装。
+
+- **任务书** 已安装模组的章节按 GTSR、GTSWN、GTIT、GTMB 的顺序排在 BetterQuesting 列表顶部。其他章节之间的顺序不变。
+- **屏幕顶部提示** GTMB 蓝图投影仪和 GTSWN 无线终端共用一处提示。操作投影仪时，当前可用的按键优先于工厂模式的入门提示。
+
 ## 全息文字
 
-输入 `/miaoholo` 或 `/miaoholo ui` 打开编辑器。在想放置提示的位置填入 ID 和文字，选择组件，预览后保存。退后几步就能看到提示。专服需要 OP 2 级或以上，单机本地玩家可直接使用。客户端与服务端需安装同版 Core。
+输入 `/miaoholo` 或 `/miaoholo ui` 打开编辑器。在想放置提示的位置填入 ID 和文字，选择组件，预览后保存。退后几步就能看到提示。专服需要 OP 2 级或以上，单机本地玩家可直接使用。
 
 每条提示最多六行，使用游戏原生字体。支持公告、日志、进度条、本地时钟、游戏时间、倒计时、秒表和双选投票。可见距离可调为 4 到 96 格。投票时在 6 格内空手潜行，准星对准选项并右击。每名玩家限投一次，改题或改选项会清空原有票数。
 
@@ -52,13 +59,11 @@ GTSR 的热化学致密蒸汽发生器流量终端把燃料消耗、蒸汽当量
 
 ## 下载与开发
 
-[版本标签](https://github.com/MIAOKATZE/MIAOKATZE-Core/tags) · [最新发布版](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [系列模组 Wiki](https://miaokatze.com/wiki)
+[源码 v1.0.55](https://github.com/MIAOKATZE/MIAOKATZE-Core/tree/v1.0.55) · [最新发布版](https://github.com/MIAOKATZE/MIAOKATZE-Core/releases/latest) · [系列模组 Wiki](https://miaokatze.com/wiki)
 
 **GTNH 2.9.0–2.9.3**（主测 2.9.3） · Minecraft 1.7.10 · Forge 10.13.4.1614 · Java 8+
 
-模组随附 Core 时，客户端和服务端均安装随附的 `miaokatzecore-v<版本号>.jar`。依赖 GregTech、GTNHLib 和 ModularUI 2。
-
-Core 还提供配方注册、BetterQuesting 任务预检。
+Core 依赖 GregTech、GTNHLib 和 ModularUI 2，提供配方注册和 BetterQuesting 任务预检。
 
 [开发指南：依赖、构建与模块](./docs/DEVELOPMENT.md)
 

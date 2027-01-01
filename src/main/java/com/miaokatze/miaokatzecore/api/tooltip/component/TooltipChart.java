@@ -21,6 +21,7 @@ public final class TooltipChart implements TooltipBlock {
     public final String title, xAxis, yAxis;
     public final TooltipTable table;
     private final double[][] data;
+    private final double[][] pathX;
     private final double[] axis, previous;
     public final double maximum, xMax, yMax, markX, markY;
     public final List<String> legends, rowFluids, columnFluids, rowFactors, rowRates, columnFactors, columnRates;
@@ -36,6 +37,7 @@ public final class TooltipChart implements TooltipBlock {
 
     private static final class Options {
 
+        double[][] pathX;
         double xMax, yMax, markX = Double.NaN, markY = Double.NaN;
         List<String> rf = Collections.emptyList(), rr = rf, cf = rf, cr = rf, variants = rf;
         String id = "";
@@ -49,6 +51,7 @@ public final class TooltipChart implements TooltipBlock {
         Options() {}
 
         Options(TooltipChart c) {
+            pathX = c.pathX;
             xMax = c.xMax;
             yMax = c.yMax;
             markX = c.markX;
@@ -78,6 +81,7 @@ public final class TooltipChart implements TooltipBlock {
         this.table = table;
         this.data = data;
         this.axis = axis;
+        this.pathX = o.pathX;
         this.previous = previous;
         this.maximum = maximum;
         this.xAxis = xAxis;
@@ -200,6 +204,59 @@ public final class TooltipChart implements TooltipBlock {
             o);
     }
 
+    /**
+     * Ordered XY paths, each with its own coordinates. The path may turn back on itself or have vertical
+     * segments. Repeat its first point at the end to close it. If all series share a strictly increasing
+     * X axis, use {@link #lines} instead to retain the shared X probe.
+     */
+    public static TooltipChart paths(String title, String xAxis, String yAxis, double[][] xs, List<String> legends,
+        double[][] ys) {
+        require(xs != null && ys != null && xs.length == ys.length && xs.length > 0 && xs.length <= 16);
+        Options o = new Options();
+        o.pathX = new double[xs.length][];
+        double[][] data = new double[xs.length][];
+        for (int r = 0; r < xs.length; r++) {
+            require(xs[r] != null && xs[r].length >= 2 && xs[r].length <= 4096);
+            int n = xs[r].length;
+            o.pathX[r] = numbers(xs[r], n, false);
+            data[r] = numbers(ys[r], n, false);
+            for (int i = 0; i < n; i++) {
+                o.xMax = Math.max(o.xMax, o.pathX[r][i]);
+                o.yMax = Math.max(o.yMax, data[r][i]);
+            }
+        }
+        if (o.xMax == 0) o.xMax = 1;
+        if (o.yMax == 0) o.yMax = 1;
+        return new TooltipChart(
+            Kind.LINES,
+            title,
+            null,
+            data,
+            o.pathX[0],
+            EMPTY,
+            0,
+            Objects.requireNonNull(xAxis),
+            Objects.requireNonNull(yAxis),
+            labels(legends, xs.length),
+            NONE,
+            NONE,
+            o);
+    }
+
+    /** Assign line colors without enabling a shared X probe. */
+    public TooltipChart colors(int... colors) {
+        require(kind == Kind.LINES && colors != null && colors.length == legends.size());
+        Options o = new Options(this);
+        o.colors = palette(colors);
+        return options(o);
+    }
+
+    private static List<Integer> palette(int[] colors) {
+        List<Integer> copy = new ArrayList<>();
+        for (int rgb : colors) copy.add(rgb | 0xff000000);
+        return Collections.unmodifiableList(copy);
+    }
+
     public static TooltipChart heat(String title, TooltipTable table, double[][] values, double maximum,
         List<String> rowFluids, List<String> columnFluids) {
         require(Double.isFinite(maximum) && maximum > 0);
@@ -291,16 +348,14 @@ public final class TooltipChart implements TooltipBlock {
 
     /** Authored ticks, exact probe sample, localized readout per series and its RGB color. */
     public TooltipChart plot(double[] xTicks, double[] yTicks, double probe, List<String> readouts, int[] colors) {
-        require(kind == Kind.LINES && colors.length == legends.size());
+        require(kind == Kind.LINES && pathX == null && colors.length == legends.size());
         Options o = new Options(this);
         o.xTicks = ticks(xTicks, xMax);
         o.yTicks = ticks(yTicks, yMax);
         o.probeIndex = Arrays.binarySearch(axis, probe);
         require(o.probeIndex >= 0 && probe <= xMax);
         o.readouts = labels(readouts, legends.size());
-        List<Integer> copy = new ArrayList<>();
-        for (int rgb : colors) copy.add(rgb | 0xff000000);
-        o.colors = Collections.unmodifiableList(copy);
+        o.colors = palette(colors);
         return options(o);
     }
 
@@ -329,6 +384,19 @@ public final class TooltipChart implements TooltipBlock {
         return data[row][column];
     }
 
+    public boolean hasIndependentAxes() {
+        return pathX != null;
+    }
+
+    public double x(int series, int point) {
+        return pathX == null ? x(point) : pathX[series][point];
+    }
+
+    public int points(int series) {
+        return pathX == null ? points() : pathX[series].length;
+    }
+
+    /** Shared axis, or the first path for a chart with independent axes. */
     public double x(int point) {
         return axis[point];
     }
@@ -377,11 +445,11 @@ public final class TooltipChart implements TooltipBlock {
             out.add(xAxis + " / " + yAxis);
             for (int r = 0; r < data.length; r++) {
                 StringBuilder s = new StringBuilder(legends.get(r)).append(": ");
-                int n = Math.min(6, points());
+                int n = Math.min(6, points(r));
                 for (int k = 0; k < n; k++) {
-                    int i = k * (points() - 1) / (n - 1);
+                    int i = k * (points(r) - 1) / (n - 1);
                     if (k > 0) s.append("; ");
-                    s.append(number(x(i)))
+                    s.append(number(x(r, i)))
                         .append(" → ")
                         .append(Double.isNaN(value(r, i)) ? "—" : number(value(r, i)));
                 }
@@ -405,6 +473,7 @@ public final class TooltipChart implements TooltipBlock {
             && Objects.equals(table, c.table)
             && Arrays.deepEquals(data, c.data)
             && Arrays.equals(axis, c.axis)
+            && Arrays.deepEquals(pathX, c.pathX)
             && Arrays.equals(previous, c.previous)
             && maximum == c.maximum
             && xMax == c.xMax
@@ -434,6 +503,6 @@ public final class TooltipChart implements TooltipBlock {
 
     @Override
     public int hashCode() {
-        return Objects.hash(kind, title, table, chartId, active, Arrays.deepHashCode(data));
+        return Objects.hash(kind, title, table, chartId, active, Arrays.deepHashCode(data), Arrays.deepHashCode(pathX));
     }
 }

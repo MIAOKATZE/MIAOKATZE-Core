@@ -45,6 +45,19 @@ private MiaoPageStyle style = new MiaoPageStyle(skin);
 
 After initialization, rebuild `MiaoPageStyle` only when the theme changes. `MiaoSlots.itemSlot` adds contrast behind the native count on light themes, including during splits and drags. `MiaoSlots.skinItemSlot` styles existing slots in place. Native slots and the container handle input and permissions. In a standard 18 × 18 slot, the empty icon callback receives the 16 × 16 area inside the one-pixel rim. Batch solid geometry with `PixelFrame.pixels`. Draw text, textures and other widgets outside the batch.
 
+## Closed paths in MiaoUI and tooltips
+
+`TooltipChart.paths` connects points in order. Each series supplies its own X and Y coordinates, allowing vertical segments and reversals. Repeat the first point to close a path. Rebuild the chart when the data changes and share the snapshot between widgets and item tooltips. Use `TooltipChart.lines` for a shared X probe on single-valued functions.
+
+```java
+TooltipChart chart = TooltipChart.paths(title, xLabel, yLabel,
+    new double[][] { { 15, 78, 78, 15 }, { 34, 58, 57, 34 } },
+    Arrays.asList(outer, inner),
+    new double[][] { { 28, 47, 80, 28 }, { 40, 46, 55, 40 } })
+    .range(100, 100).colors(0xffbb55, 0x62deda);
+panel.child(new MiaoPathChart(skin, () -> chart).size(196, 92));
+```
+
 ## MiaoGun standard firearms
 
 From Core 1.0.24, call `MiaoGun.builder("range").standard("carbine").register()` once in your mod's `preInit` on both sides. See the [standalone R7 example](../examples/miaogun/README.md) and [complete script](../examples/miaogun/src/main/resources/assets/range/firearms/carbine.json). The server reads parameters only. The client loads the OBJ and optional PNG. Item sprites and sounds default to vanilla assets.

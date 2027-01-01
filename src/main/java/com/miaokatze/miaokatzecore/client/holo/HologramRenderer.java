@@ -43,6 +43,7 @@ public final class HologramRenderer {
 
     private static HologramRenderer instance;
     private final Map<HoloView, HoloRows> layouts = new WeakHashMap<>();
+    private final PanelRows panels = new PanelRows();
     private final FloatBuffer model = BufferUtils.createFloatBuffer(16);
     private FontRenderer measured;
     private boolean unicode;
@@ -65,6 +66,7 @@ public final class HologramRenderer {
         target = null;
         measured = null;
         layouts.clear();
+        panels.clear();
     }
 
     @SubscribeEvent
@@ -132,7 +134,8 @@ public final class HologramRenderer {
 
     /**
      * One to five buttons run left to right. Optional row-major RGB pixels (zero leaves the background visible)
-     * cover the 128 by 48 play field. Up to five lines of text can be overlaid on that field.
+     * cover the panel's pixelWidth by pixelHeight field. For large game panels, pass a new array only when the
+     * scene changes and never mutate a submitted frame. Up to five lines of text can be overlaid on the field.
      */
     public static void drawPanel(HoloPanel panel, String title, String hint, String[] buttons, int[] pixels,
         String[] rows) {
@@ -140,7 +143,7 @@ public final class HologramRenderer {
             || buttons == null
             || buttons.length == 0
             || buttons.length > HoloPanel.MAX_BUTTONS
-            || pixels != null && pixels.length != HoloPanel.WIDTH * HoloPanel.HEIGHT) return;
+            || pixels != null && pixels.length != panel.pixelWidth * panel.pixelHeight) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer == null || mc.theWorld == null
             || mc.renderViewEntity == null
@@ -153,8 +156,8 @@ public final class HologramRenderer {
                 panel.y - RenderManager.renderPosY,
                 panel.z - RenderManager.renderPosZ);
             GL11.glRotatef(panel.face == 3 ? 0 : panel.face == 2 ? 180 : panel.face == 4 ? -90 : 90, 0, 1, 0);
-            GL11.glScaled(HoloPanel.SCALE, -HoloPanel.SCALE, HoloPanel.SCALE);
-            PanelRows.draw(mc.fontRenderer, title, hint, buttons, pixels, rows, hover);
+            GL11.glScaled(panel.scale, -panel.scale, panel.scale);
+            instance.panels.draw(mc.fontRenderer, title, hint, buttons, pixels, rows, hover);
         }
     }
 

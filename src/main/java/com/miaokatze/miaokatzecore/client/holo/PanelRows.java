@@ -4,6 +4,8 @@
 package com.miaokatze.miaokatzecore.client.holo;
 
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 
 import org.lwjgl.opengl.GL11;
 
@@ -11,19 +13,34 @@ import com.cleanroommc.modularui.drawable.BufferBuilder;
 import com.miaokatze.miaokatzecore.holo.HoloPanel;
 import com.miaokatze.miaoui.core.PixelFrame;
 
-/** Draw one colored batch and then the native font on the same plane. */
+/** One colored batch, an optional game texture and the native font on the same plane. */
 final class PanelRows {
 
     private static final int[] BUTTONS = { 0xFF185F63, 0xFF234D76, 0xFF5B4771, 0xFF7B4E44, 0xFF365F48 };
+    private DynamicTexture game;
+    private int[] uploaded;
 
-    private PanelRows() {}
+    void clear() {
+        if (game != null) game.deleteGlTexture();
+        game = null;
+        uploaded = null;
+    }
 
-    static void draw(FontRenderer font, String title, String hint, String[] buttons, int[] pixels, String[] rows,
-        int hover) {
+    void draw(FontRenderer font, String title, String hint, String[] buttons, int[] pixels, String[] rows, int hover) {
+        boolean large = pixels != null && pixels.length == HoloPanel.GAME_WIDTH * HoloPanel.GAME_HEIGHT;
         PixelFrame.pixels(b -> {
-            PixelFrame.plate(b, -135, -92, 270, 184, 0xFF85D1C6, 0xED0A2533, 0xFFB1E4DB, 0xFF123442);
+            PixelFrame.plate(
+                b,
+                -HoloPanel.FRAME_WIDTH / 2,
+                -HoloPanel.FRAME_HEIGHT / 2,
+                HoloPanel.FRAME_WIDTH,
+                HoloPanel.FRAME_HEIGHT,
+                0xFF85D1C6,
+                0xED0A2533,
+                0xFFB1E4DB,
+                0xFF123442);
             PixelFrame.well(b, -129, -68, 258, 98, 0xFF081720, 0xFF020F16, 0xFF35535A);
-            if (pixels != null) scene(b, pixels);
+            if (pixels != null && !large) scene(b, pixels);
             for (int i = 0; i < buttons.length; i++) {
                 float left = (float) HoloPanel.buttonLeft(i, buttons.length);
                 float width = (float) HoloPanel.buttonWidth(buttons.length);
@@ -42,6 +59,7 @@ final class PanelRows {
                 if (lit) PixelFrame.box(b, left + 3, y + h - 3, width - 6, 2, 0xFFFFDD84);
             }
         });
+        if (large) drawGame(pixels);
         text(font, title, 0, -80, 248, 1.8, 0xFFDF78);
         text(font, hint, 0, 42, 252, 1.5, 0x95F6EF);
         if (rows != null) {
@@ -73,6 +91,32 @@ final class PanelRows {
         } finally {
             GL11.glPopMatrix();
         }
+    }
+
+    /** A single reusable texture bounds memory regardless of the number of stations visited. */
+    private void drawGame(int[] pixels) {
+        int width = HoloPanel.GAME_WIDTH, height = HoloPanel.GAME_HEIGHT;
+        if (game == null) game = new DynamicTexture(width, height);
+        if (uploaded != pixels) {
+            boolean changed = updatePixels(pixels, game.getTextureData());
+            if (uploaded == null || changed) game.updateDynamicTexture();
+            uploaded = pixels;
+        }
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glColor4f(1, 1, 1, 1);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, game.getGlTextureId());
+        Gui.func_146110_a(-width / 2, -67, 0, 0, width, height, width, height);
+    }
+
+    static boolean updatePixels(int[] pixels, int[] target) {
+        boolean changed = false;
+        for (int i = 0; i < pixels.length; i++) {
+            int color = pixels[i] == 0 ? 0 : pixels[i] | 0xFF000000;
+            changed |= color != target[i];
+            target[i] = color;
+        }
+        return changed;
     }
 
     private static void scene(BufferBuilder b, int[] pixels) {

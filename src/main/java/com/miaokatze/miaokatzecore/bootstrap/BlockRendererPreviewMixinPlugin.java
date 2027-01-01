@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 import com.miaokatze.miaokatzecore.client.preview.PreviewCacheHooks;
 
-/** Couples the optional adapter to the native BlockRenderer 1.4.25 drawing and world contracts. */
+/** Validate optional preview hooks after the target jars join the launch class path. */
 public final class BlockRendererPreviewMixinPlugin implements IMixinConfigPlugin {
 
     private static final String PREVIEW_WORLD_MIXIN = "com.miaokatze.miaokatzecore.mixin.blockrenderer.MixinTrackedPreviewWorld";
@@ -34,6 +34,7 @@ public final class BlockRendererPreviewMixinPlugin implements IMixinConfigPlugin
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.contains(".mixin.structurelib.")) return StructureLibHintShape.SUPPORTED;
         return BlockRendererPreviewShape.SUPPORTED;
     }
 
@@ -81,7 +82,6 @@ public final class BlockRendererPreviewMixinPlugin implements IMixinConfigPlugin
         return false;
     }
 
-    /** The optional optimization is coupled to the inspected 1.4.25 scene/batch contract. */
     private static final class BlockRendererPreviewShape {
 
         private static final boolean SUPPORTED = hasPreviewShape();
@@ -131,15 +131,9 @@ public final class BlockRendererPreviewMixinPlugin implements IMixinConfigPlugin
                         || method(world, "func_147455_a", "(IIILnet/minecraft/tileentity/TileEntity;)V"))
                     && (method(world, "removeTileEntity", "(III)V") || method(world, "func_147475_p", "(III)V"))
                     && method(world, "setVisibleYLevel", "(I)V");
-            } catch (IOException | IllegalArgumentException unreadable) {
+            } catch (IOException | RuntimeException | LinkageError unreadable) {
                 return false;
             }
-        }
-
-        private static boolean method(ClassNode node, String name, String descriptor) {
-            for (MethodNode method : node.methods)
-                if (method.name.equals(name) && method.desc.equals(descriptor)) return true;
-            return false;
         }
 
         private static boolean field(ClassNode node, String name, String descriptor) {
@@ -147,20 +141,26 @@ public final class BlockRendererPreviewMixinPlugin implements IMixinConfigPlugin
                 if (field.name.equals(name) && field.desc.equals(descriptor)) return true;
             return false;
         }
+    }
 
-        private static int calls(ClassNode node, String methodName, String owner, String name, String descriptor,
-            String... aliases) {
-            int matches = 0;
-            for (MethodNode method : node.methods) {
-                if (!method.name.equals(methodName)) continue;
-                for (AbstractInsnNode instruction : method.instructions.toArray()) {
-                    if (!(instruction instanceof MethodInsnNode)) continue;
-                    MethodInsnNode invocation = (MethodInsnNode) instruction;
-                    if (invocation.owner.equals(owner) && (invocation.name.equals(name) || Arrays.asList(aliases)
-                        .contains(invocation.name)) && invocation.desc.equals(descriptor)) matches++;
-                }
+    static boolean method(ClassNode node, String name, String descriptor) {
+        for (MethodNode method : node.methods)
+            if (method.name.equals(name) && method.desc.equals(descriptor)) return true;
+        return false;
+    }
+
+    static int calls(ClassNode node, String methodName, String owner, String name, String descriptor,
+        String... aliases) {
+        int matches = 0;
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals(methodName)) continue;
+            for (AbstractInsnNode instruction : method.instructions.toArray()) {
+                if (!(instruction instanceof MethodInsnNode)) continue;
+                MethodInsnNode invocation = (MethodInsnNode) instruction;
+                if (invocation.owner.equals(owner) && (invocation.name.equals(name) || Arrays.asList(aliases)
+                    .contains(invocation.name)) && invocation.desc.equals(descriptor)) matches++;
             }
-            return matches;
         }
+        return matches;
     }
 }

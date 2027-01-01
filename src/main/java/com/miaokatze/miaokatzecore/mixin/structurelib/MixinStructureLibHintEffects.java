@@ -5,9 +5,10 @@ package com.miaokatze.miaokatzecore.mixin.structurelib;
 import java.lang.ref.WeakReference;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.particle.EffectRenderer;
+import net.minecraft.client.particle.EntityFX;
 import net.minecraft.entity.player.EntityPlayer;
 
-import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -16,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.gtnewhorizon.structurelib.ClientProxy;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.miaokatze.miaokatzecore.client.preview.StructureLibHintLifecycle;
 
 @Mixin(value = ClientProxy.class, remap = false)
@@ -46,18 +48,17 @@ public abstract class MixinStructureLibHintEffects {
         StructureLibHintLifecycle.groupPublished(() -> allHintsDirty = false);
     }
 
-    @Inject(
+    // Limit only the effect submission. New code before or after it must still run.
+    @WrapWithCondition(
         method = "hintParticleTinted(Lnet/minecraft/world/World;III[Lnet/minecraft/util/IIcon;[S)V",
         at = @At(
-            value = "FIELD",
-            target = "Lcom/gtnewhorizon/structurelib/ClientProxy;allHintsDirty:Z",
-            opcode = Opcodes.PUTSTATIC,
-            shift = At.Shift.AFTER),
-        cancellable = true)
-    private void core$limitDecorativeEffects(CallbackInfo ci) {
-        // Registration, grouping, collision handling and tint are complete. Only the decorative EntityFX follows.
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/particle/EffectRenderer;addEffect(Lnet/minecraft/client/particle/EntityFX;)V",
+            remap = true),
+        require = 0)
+    private boolean core$limitDecorativeEffects(EffectRenderer renderer, EntityFX effect) {
         EntityPlayer player = Minecraft.getMinecraft().thePlayer;
-        if (player == null) return;
+        if (player == null) return true;
         int tick = player.ticksExisted;
         if (core$effectPlayer.get() != player) {
             core$effectPlayer = new WeakReference<>(player);
@@ -67,7 +68,8 @@ public abstract class MixinStructureLibHintEffects {
             core$effectTick = tick;
             core$remainingHintEffects = CORE_HINT_EFFECT_BUDGET;
         }
-        if (core$remainingHintEffects == 0) ci.cancel();
-        else core$remainingHintEffects--;
+        if (core$remainingHintEffects == 0) return false;
+        core$remainingHintEffects--;
+        return true;
     }
 }

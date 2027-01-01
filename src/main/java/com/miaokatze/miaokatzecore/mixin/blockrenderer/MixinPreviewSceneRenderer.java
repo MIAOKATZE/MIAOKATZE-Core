@@ -83,6 +83,4 @@ public abstract class MixinPreviewSceneRenderer {
         }
         callback.cancel();
     }
-
-    // BlockRenderer 1.4.25 traverses tileMap directly, including native pass and selection checks.
 }

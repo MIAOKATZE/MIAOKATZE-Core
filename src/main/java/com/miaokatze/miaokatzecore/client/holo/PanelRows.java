@@ -17,11 +17,15 @@ import com.miaokatze.miaoui.core.PixelFrame;
 final class PanelRows {
 
     private static final int[] BUTTONS = { 0xFF185F63, 0xFF234D76, 0xFF5B4771, 0xFF7B4E44, 0xFF365F48 };
-    private DynamicTexture game;
+    private final ArcadeSkin cabinet = new ArcadeSkin();
+    private DynamicTexture game, skin;
     private int[] uploaded;
 
     void clear() {
         if (game != null) game.deleteGlTexture();
+        if (skin != null) skin.deleteGlTexture();
+        cabinet.clear();
+        skin = null;
         game = null;
         uploaded = null;
     }
@@ -76,6 +80,44 @@ final class PanelRows {
                 HoloPanel.BUTTON_TOP + HoloPanel.BUTTON_HEIGHT / 2.0,
                 width - 6,
                 1.8,
+                i == hover ? 0xFFF1AE : 0xFFFFFF);
+        }
+    }
+
+    void arcade(FontRenderer font, String title, String status, String[] buttons, int[] pixels, String[] rows, int tab,
+        int score, int seconds, int hover, int pressed) {
+        if (skin == null) skin = new DynamicTexture(ArcadeSkin.WIDTH, ArcadeSkin.HEIGHT);
+        int size = rows == null ? 0 : Math.min(rows.length, 5);
+        if (cabinet.update(skin.getTextureData(), buttons.length, hover, pressed, score, seconds, tab, size))
+            skin.updateDynamicTexture();
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glColor4f(1, 1, 1, 1);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, skin.getGlTextureId());
+        int width = HoloPanel.ARCADE_FRAME_WIDTH, height = HoloPanel.ARCADE_FRAME_HEIGHT;
+        Gui.func_146110_a(-width / 2, -height / 2, 0, 0, width, height, width, height);
+        if (pixels != null) drawGame(pixels);
+        if (score >= 0) return;
+        text(font, title, -55, -78, 87, 1.30, 0xFFDF78);
+        text(font, status, 48, -78, 96, 1.12, 0x95F6EF);
+        for (int i = 0; i < size; ++i) {
+            boolean podium = tab == 1 && i > 0;
+            boolean award = tab == 2 && i < 3;
+            double y = (ArcadeSkin.rowCenter(i, size) - ArcadeSkin.HEIGHT / 2) * 0.5;
+            int color = podium ? ArcadeSkin.medal(i)
+                : award ? ArcadeSkin.medal(3 - i) : i == 0 ? 0xFFDF78 : i == size - 1 ? 0x95F6EF : 0xF1FAFD;
+            double scale = tab == 0 && i == 0 && size == 2 ? 2.40 : size <= 2 ? 1.68 : 1.45;
+            text(font, rows[i], podium || award ? 7 : 0, y, podium || award ? 188 : 224, scale, color);
+        }
+        for (int i = 0; i < buttons.length; ++i) {
+            HoloPanel.Key key = HoloPanel.key(i, buttons.length, false);
+            text(
+                font,
+                buttons[i],
+                key.x,
+                key.y + (i == pressed ? 1.25 : 0),
+                key.width - 5,
+                1.5,
                 i == hover ? 0xFFF1AE : 0xFFFFFF);
         }
     }

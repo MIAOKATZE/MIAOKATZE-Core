@@ -23,6 +23,8 @@ public final class HoloView {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,32}");
 
     public final String id, kind, yes, no;
+    /** Only present on caller-owned action labels. This does not add a world directory type. */
+    public final String actionHint;
     public final int dimension, range;
     public final double x, y, z;
     public final long revision, value, max;
@@ -36,8 +38,27 @@ public final class HoloView {
         return new HoloView("local", 0, 0, 0, 0, 1, "countdown", lines, range, endMillis, 0, "", "");
     }
 
+    /**
+     * Private, camera-facing action label. No vote counts or player state enter the global registry.
+     * Retain the immutable snapshot until the content changes.
+     */
+    public static HoloView localActions(List<String> lines, String hint, String left, String right, int range) {
+        checkText(hint, 64);
+        checkText(left, 8);
+        checkText(right, 8);
+        check(
+            !left.trim()
+                .equals(right.trim()));
+        return new HoloView("local", 0, 0, 0, 0, 1, "text", lines, range, 0, 0, left, right, hint);
+    }
+
     HoloView(String id, int dimension, double x, double y, double z, long revision, String kind, List<String> lines,
         int range, long value, long max, String yes, String no) {
+        this(id, dimension, x, y, z, revision, kind, lines, range, value, max, yes, no, null);
+    }
+
+    private HoloView(String id, int dimension, double x, double y, double z, long revision, String kind,
+        List<String> lines, int range, long value, long max, String yes, String no, String actionHint) {
         check(
             id != null && ID.matcher(id)
                 .matches() && KINDS.contains(kind));
@@ -65,8 +86,10 @@ public final class HoloView {
         this.lines = Collections.unmodifiableList(new ArrayList<>(lines));
         this.value = value;
         this.max = max;
-        this.yes = "vote".equals(kind) ? yes : "";
-        this.no = "vote".equals(kind) ? no : "";
+        this.actionHint = actionHint;
+        boolean pair = actionHint != null || "vote".equals(kind);
+        this.yes = pair ? yes : "";
+        this.no = pair ? no : "";
     }
 
     static void check(boolean valid) {
@@ -110,6 +133,7 @@ public final class HoloView {
     }
 
     NBTTagCompound encode() {
+        check(actionHint == null);
         NBTTagCompound tag = new NBTTagCompound();
         tag.setString("id", id);
         tag.setString("kind", kind);

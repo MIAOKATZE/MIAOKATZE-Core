@@ -3,6 +3,8 @@
 
 package com.miaokatze.miaokatzecore.client.camera;
 
+import java.util.function.BooleanSupplier;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.ScaledResolution;
@@ -378,7 +380,16 @@ public final class WorldCameraHooks {
             .disableVanillaFrustum();
     }
 
+    private static BooleanSupplier handMask;
+
+    /** Register once during client initialization. A mask must be false whenever its own view is closed. */
+    public static void addHandMask(BooleanSupplier mask) {
+        BooleanSupplier previous = handMask;
+        handMask = previous == null ? mask : () -> previous.getAsBoolean() || mask.getAsBoolean();
+    }
+
     public static boolean hideHand() {
+        if (handMask != null && handMask.getAsBoolean()) return true;
         Minecraft mc = Minecraft.getMinecraft();
         CameraFrameStore.Candidate f = candidate(mc);
         return f != null ? f.settings.render()

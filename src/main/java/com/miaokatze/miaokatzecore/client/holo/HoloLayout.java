@@ -5,13 +5,15 @@ package com.miaokatze.miaokatzecore.client.holo;
 
 import java.nio.FloatBuffer;
 
+import com.miaokatze.miaokatzecore.holo.HoloPanel;
+
 /** A 12 pixel baseline spacing corresponds to 0.3 blocks. The bottom row is centered on the anchor. */
 final class HoloLayout {
 
-    static final double SCALE = .025;
+    static final double SCALE = HoloPanel.ACTION_SCALE;
     static final int STEP = 12;
     static final int EDGE = 95;
-    static final int GAP = 3;
+    static final int GAP = HoloPanel.ACTION_GAP;
 
     private HoloLayout() {}
 

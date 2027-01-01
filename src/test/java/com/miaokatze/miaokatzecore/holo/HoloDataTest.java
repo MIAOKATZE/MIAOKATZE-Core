@@ -156,4 +156,20 @@ class HoloDataTest {
         assertFalse(Holograms.targetsRow(0, 1, 4, 0, 0, 24));
         assertFalse(Holograms.targetsRow(3, 0, 4, 0, 0, 24));
     }
+
+    @Test
+    void localActionLabelsReuseTheTwoChoicesWithoutEnteringAnyDirectory() {
+        List<String> copy = new java.util.ArrayList<>(TITLE);
+        HoloView label = HoloView.localActions(copy, "8 / 24", "采收", "详情", 8);
+        copy.clear();
+        assertEquals(TITLE, label.lines);
+        assertEquals("8 / 24", label.actionHint);
+        assertEquals("采收", label.yes);
+        assertEquals("详情", label.no);
+        assertThrows(IllegalArgumentException.class, label::encode);
+        assertThrows(IllegalArgumentException.class, () -> HoloView.localActions(TITLE, " ", "a", "b", 8));
+        assertThrows(IllegalArgumentException.class, () -> HoloView.localActions(TITLE, "c", "a", "a", 8));
+        assertThrows(IllegalArgumentException.class, () -> HoloView.localActions(TITLE, "c", "abcdefghi", "b", 8));
+        assertNull(HoloView.localCountdown(TITLE, 100, 8).actionHint);
+    }
 }

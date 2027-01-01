@@ -12,6 +12,7 @@ import net.minecraft.util.StatCollector;
 
 import org.lwjgl.opengl.GL11;
 
+import com.miaokatze.miaokatzecore.holo.HoloPanel;
 import com.miaokatze.miaokatzecore.holo.HoloView;
 
 /** Measured text for one immutable server snapshot. Holds no reference to the snapshot or world. */
@@ -30,7 +31,12 @@ final class HoloRows {
         for (int i = 0; i < lines.length; i++) {
             lines[i] = new Line(font, view.lines.get(i));
         }
-        if ("vote".equals(view.kind)) {
+        if (view.actionHint != null) {
+            yes = new Line(font, view.yes);
+            no = new Line(font, view.no);
+            hint = new Line(font, view.actionHint);
+            edge = HoloPanel.ACTION_EDGE;
+        } else if ("vote".equals(view.kind)) {
             yes = new Line(font, view.yes + "  " + view.value);
             no = new Line(font, view.no + "  " + view.max);
             hint = new Line(font, StatCollector.translateToLocal("miaokatzecore.holo.vote_hint"));
@@ -46,7 +52,7 @@ final class HoloRows {
     }
 
     int height(HoloView view) {
-        int extra = 0;
+        int extra = view.actionHint == null ? 0 : 2;
         switch (view.kind) {
             case "vote":
             case "progress":

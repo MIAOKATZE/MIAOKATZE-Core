@@ -127,6 +127,66 @@ public final class HologramRenderer {
         }
     }
 
+    /** Native MiaoHolo rows and two ballot-style choices, rendered on the camera-facing text plane. */
+    public static void drawActions(HoloPanel panel, HoloView view) {
+        if (view == null || view.actionHint == null || panel == null || !panel.actions || !inView(panel)) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        int choice = pickPanel(panel, 2);
+        FontRenderer font = mc.fontRenderer;
+        HoloRows rows = instance.layout(view, font);
+        try (MatrixAttributeScope ignored = new MatrixAttributeScope(MASK)) {
+            billboard(
+                panel.x - RenderManager.renderPosX,
+                panel.y - HoloPanel.ACTION_OFFSET - RenderManager.renderPosY,
+                panel.z - RenderManager.renderPosZ);
+            rows.draw(view, font, 0, 0, choice < 0 ? 0 : choice == 0 ? -1 : 1);
+        }
+    }
+
+    private static boolean inView(HoloPanel panel) {
+        Minecraft mc = Minecraft.getMinecraft();
+        return instance != null && mc.thePlayer != null
+            && mc.theWorld != null
+            && mc.renderViewEntity != null
+            && !mc.gameSettings.hideGUI
+            && panel.visibleFrom(RenderManager.renderPosX, RenderManager.renderPosY, RenderManager.renderPosZ);
+    }
+
+    /** Fixed game cabinet. A non-negative score selects the in-game key layout and hides all menu copy. */
+    public static void drawArcade(HoloPanel panel, String title, String status, String[] buttons, int[] pixels,
+        String[] rows, int tab, int score, int seconds, int pressed) {
+        if (panel == null || !panel.arcade || buttons == null || !inView(panel)) return;
+        boolean playing = score >= 0;
+        int n = buttons.length;
+        if (playing ? n != 4 && n != 5 && n != 7 : n < 2 || n > 4) return;
+        if (pixels != null && pixels.length != HoloPanel.GAME_WIDTH * HoloPanel.GAME_HEIGHT) return;
+        int hover = playing ? pickKeys(panel, n) : pickPanel(panel, n);
+        try (MatrixAttributeScope ignored = new MatrixAttributeScope(MASK)) {
+            fixed(panel);
+            instance.panels.arcade(
+                Minecraft.getMinecraft().fontRenderer,
+                title,
+                status,
+                buttons,
+                pixels,
+                rows,
+                tab,
+                score,
+                seconds,
+                hover,
+                pressed);
+        }
+    }
+
+    private static void fixed(HoloPanel panel) {
+        plane(
+            panel.x - RenderManager.renderPosX,
+            panel.y - RenderManager.renderPosY,
+            panel.z - RenderManager.renderPosZ);
+        GL11.glRotatef(panel.face == 3 ? 0 : panel.face == 2 ? 180 : panel.face == 4 ? -90 : 90, 0, 1, 0);
+        GL11.glScaled(panel.scale, -panel.scale, panel.scale);
+    }
+
     /** Draw a fixed panel during RenderWorldLastEvent in the owner's world. No click target is retained. */
     public static void drawPanel(HoloPanel panel, String title, String hint, String[] buttons, int[] pixels) {
         drawPanel(panel, title, hint, buttons, pixels, null);
@@ -140,37 +200,52 @@ public final class HologramRenderer {
     public static void drawPanel(HoloPanel panel, String title, String hint, String[] buttons, int[] pixels,
         String[] rows) {
         if (instance == null || panel == null
+            || panel.actions
+            || panel.arcade
             || buttons == null
             || buttons.length == 0
             || buttons.length > HoloPanel.MAX_BUTTONS
             || pixels != null && pixels.length != panel.pixelWidth * panel.pixelHeight) return;
+        if (!inView(panel)) return;
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null || mc.theWorld == null
-            || mc.renderViewEntity == null
-            || mc.gameSettings.hideGUI
-            || !panel.visibleFrom(RenderManager.renderPosX, RenderManager.renderPosY, RenderManager.renderPosZ)) return;
         int hover = pickPanel(panel, buttons.length);
         try (MatrixAttributeScope ignored = new MatrixAttributeScope(MASK)) {
-            plane(
-                panel.x - RenderManager.renderPosX,
-                panel.y - RenderManager.renderPosY,
-                panel.z - RenderManager.renderPosZ);
-            GL11.glRotatef(panel.face == 3 ? 0 : panel.face == 2 ? 180 : panel.face == 4 ? -90 : 90, 0, 1, 0);
-            GL11.glScaled(panel.scale, -panel.scale, panel.scale);
+            fixed(panel);
             instance.panels.draw(mc.fontRenderer, title, hint, buttons, pixels, rows, hover);
         }
     }
 
     /** Check on the actual mouse event. The server must separately call HoloPanel.pick with its own button count. */
     public static int pickPanel(HoloPanel panel, int buttonCount) {
+        return pick(panel, buttonCount, false);
+    }
+
+    public static int pickKeys(HoloPanel panel, int count) {
+        return pick(panel, count, true);
+    }
+
+    private static int pick(HoloPanel panel, int count, boolean playing) {
         if (instance == null || panel == null) return -1;
         Minecraft mc = Minecraft.getMinecraft();
         if (!canPoint(mc)) return -1;
+        int hit = playing ? panel.pickKey(mc.thePlayer, count) : panel.pick(mc.thePlayer, count);
+        if (hit < 0) return -1;
         MovingObjectPosition selected = mc.objectMouseOver;
         if (selected != null && selected.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY
-            && selected.hitVec != null
-            && panel.visibleFrom(selected.hitVec.xCoord, selected.hitVec.yCoord, selected.hitVec.zCoord)) return -1;
-        return panel.pick(mc.thePlayer, buttonCount);
+            && selected.hitVec != null) {
+            if (!panel.actions) {
+                if (panel.visibleFrom(selected.hitVec.xCoord, selected.hitVec.yCoord, selected.hitVec.zCoord))
+                    return -1;
+            } else {
+                Vec3 eye = mc.thePlayer.getPosition(1);
+                Vec3 look = mc.thePlayer.getLook(1);
+                double depth = (panel.x - eye.xCoord) * look.xCoord
+                    + (panel.y - HoloPanel.ACTION_OFFSET - eye.yCoord) * look.yCoord
+                    + (panel.z - eye.zCoord) * look.zCoord;
+                if (eye.distanceTo(selected.hitVec) <= depth) return -1;
+            }
+        }
+        return hit;
     }
 
     private static void plane(double dx, double dy, double dz) {

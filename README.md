@@ -29,6 +29,8 @@ Each hologram supports six lines in the game's font. Add an announcement, a log,
 
 Use `/miaoholo help` for the full command list. Holograms only reach players watching their chunk and keep no chunks loaded.
 
+Mods can show a personal countdown above a block or add two actions beneath floating text. Right-click an action to select it. Arcade games have their own fixed screen with a score, a timer and a bank of keys. Point at a key and right-click to press it.
+
 ## Cameras and animation
 
 Core includes a standalone isometric view. Assign **Toggle isometric view** under **Options → Controls → MIAOKATZE Core · Camera**. It starts unbound. Press the same key again or Esc to exit. The gear in the upper right opens settings for automatic cutaways, player tracking, shadow lighting, manual layers and camera speed.

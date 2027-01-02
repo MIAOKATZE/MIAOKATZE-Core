@@ -11,6 +11,7 @@ import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 import net.minecraft.client.gui.GuiScreen;
 
@@ -173,7 +174,6 @@ public final class MiaoControls {
         implements com.cleanroommc.modularui.api.layout.ILayoutWidget, UiBehaviors.TopDownLayout {
 
         private final UiSkin.Context skinCtx;
-        private final List<String> labels = new ArrayList<>();
         private final List<MiaoButton> buttons = new ArrayList<>();
         private final IntSupplier getter;
         private final IntConsumer setter;
@@ -188,8 +188,11 @@ public final class MiaoControls {
         }
 
         public MiaoSegmentedControl option(String widgetName, String label, String icon) {
-            int idx = labels.size();
-            labels.add(label);
+            return dynamicOption(widgetName, () -> label == null ? "" : label, icon);
+        }
+
+        public MiaoSegmentedControl dynamicOption(String widgetName, Supplier<String> label, String icon) {
+            int idx = buttons.size();
             MiaoButton btn = new MiaoButton(skinCtx).variant(MiaoButton.Variant.GHOST)
                 .label(label)
                 .icon(icon)

@@ -24,6 +24,7 @@ import com.miaokatze.miaoui.core.UiClock;
 import com.miaokatze.miaoui.fx.UiShaders;
 import com.miaokatze.miaoui.skin.UiSkin;
 
+import codegt.mui2.v7.modules.PixelDial;
 import codegt.mui2.v7.modules.V7ModuleSkinAssets;
 import codegt.mui2.v7.modules.V7ModuleSkinAssets.Tokens;
 
@@ -780,6 +781,10 @@ public final class MiaoExotic {
         private boolean dragging;
         private int dragStartY;
         private double dragStartVal;
+        private int dialMarks;
+        private int steps = 20;
+        private double dragAngle;
+        private boolean centerDrag;
 
         public MiaoRotaryKnob(UiSkin.Context skinCtx, String label, DoubleSupplier getter, DoubleConsumer setter) {
             this.skinCtx = skinCtx;
@@ -789,18 +794,38 @@ public final class MiaoExotic {
             this.wheel.setEnabled(true);
         }
 
+        /** Show the ceramic instrument face. Pass a null setter for a read-only display. */
+        public MiaoRotaryKnob precisionDial(int marks, int steps) {
+            if (marks < 1 || steps < 1) throw new IllegalArgumentException("Invalid dial divisions");
+            this.dialMarks = marks;
+            this.steps = steps;
+            return this;
+        }
+
         private void apply(double val) {
-            double snapped = Math.round(Math.max(0.0, Math.min(1.0, val)) * 20.0) / 20.0;
+            double snapped = Math.round(Math.max(0.0, Math.min(1.0, val)) * steps) / (double) steps;
             setter.accept(snapped);
         }
 
         @Override
         public Result onMousePressed(int mouseButton) {
+            if (setter == null) return Result.IGNORE;
             if (mouseButton == 0) {
                 dragging = true;
                 dragStartY = getContext().getMouseY();
                 dragStartVal = getter.getAsDouble();
-                apply(dragStartVal + 0.1);
+                if (dialMarks == 0) apply(dragStartVal + 0.1);
+                else {
+                    int x = getContext().getMouseX() - getArea().width / 2;
+                    int y = dragStartY - getArea().height / 2;
+                    double radius = Math.min(getArea().width, getArea().height) / 2d;
+                    centerDrag = Math.hypot(x, y) < radius * .23;
+                    dragAngle = Math.atan2(x, -y);
+                    if (Math.hypot(x, y) > radius * .65) {
+                        dragStartVal = Math.max(0, Math.min(1, .5 + dragAngle / (1.5 * Math.PI)));
+                        apply(dragStartVal);
+                    }
+                }
                 return Result.SUCCESS;
             }
             if (mouseButton == 1) {
@@ -814,20 +839,33 @@ public final class MiaoExotic {
         public void onMouseDrag(int mouseButton, long timeSinceClick) {
             if (dragging && mouseButton == 0) {
                 int dy = dragStartY - getContext().getMouseY();
-                apply(dragStartVal + dy * 0.015);
+                if (dialMarks == 0 || centerDrag) {
+                    apply(dragStartVal + dy * (dialMarks == 0 ? .015 : .007));
+                    return;
+                }
+                int x = getContext().getMouseX() - getArea().width / 2;
+                int y = getContext().getMouseY() - getArea().height / 2;
+                if (Math.hypot(x, y) < 3) return;
+                double angle = Math.atan2(x, -y);
+                double delta = angle - dragAngle;
+                dragAngle = angle;
+                double arc = Math.atan2(Math.sin(delta), Math.cos(delta));
+                dragStartVal = Math.max(0, Math.min(1, dragStartVal + arc / (1.5 * Math.PI)));
+                apply(dragStartVal);
             }
         }
 
         @Override
         public boolean onMouseRelease(int mouseButton) {
+            if (setter == null) return false;
             dragging = false;
             return true;
         }
 
         @Override
         public boolean onMouseScroll(UpOrDown scrollDirection, int amount) {
-            if (!wheel.shouldHandle(isHovering(), true)) return false;
-            apply(getter.getAsDouble() + (scrollDirection == UpOrDown.UP ? 0.05 : -0.05));
+            if (setter == null || !wheel.shouldHandle(isHovering(), true)) return false;
+            apply(getter.getAsDouble() + (scrollDirection == UpOrDown.UP ? 1d / steps : -1d / steps));
             return true;
         }
 
@@ -838,6 +876,11 @@ public final class MiaoExotic {
             int w = getArea().width;
             int h = getArea().height;
             double v = Math.max(0.0, Math.min(1.0, getter.getAsDouble()));
+
+            if (dialMarks > 0) {
+                PixelDial.draw(w / 2, h / 2, Math.min(w, h) / 2 - 2, 0, 1, v, dialMarks, dragging);
+                return;
+            }
 
             int plateSz = Math.min(88, Math.min(w - 2, h - 14)) & ~1;
             int px = (w - plateSz) / 2;
